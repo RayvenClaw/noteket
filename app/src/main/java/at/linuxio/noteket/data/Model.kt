@@ -16,7 +16,8 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 // Everything the app knows. The same classes are the tables of the database and the contents of a backup, so a backup
-// can never lack a field. New fields need a default: older backups do not have them.
+// can never lack a field. New fields need a default, because older backups do not have them; and a default never changes,
+// because what has its default value is left out of a backup.
 
 object DaySerializer : KSerializer<LocalDate> {
     override val descriptor = PrimitiveSerialDescriptor("Day", PrimitiveKind.STRING)

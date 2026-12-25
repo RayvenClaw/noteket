@@ -8,6 +8,7 @@ import java.io.File
 import java.io.IOException
 import java.time.LocalDate
 import java.time.LocalTime
+import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -112,6 +113,26 @@ class ArchiveTest {
         val read = Archive.read(ByteArrayInputStream(write(library)), noKey)
         assertEquals(listOf(name(2)), read.lost)
         assertEquals(2, read.files.size)
+    }
+
+    @Test fun `a picture the phone has damaged does not stop the backup`() {
+        val library = library()
+        file(name(1)).writeBytes(ByteArray(10))
+        val read = Archive.read(ByteArrayInputStream(write(library)), noKey) { packed, from -> if (packed.name == name(1)) assertEquals(10, from.readBytes().size) }
+        assertEquals(library, read.library)
+    }
+
+    @Test fun `currency and units come along to a phone from another country`() {
+        val before = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.forLanguageTag("de-AT"))
+            val bytes = write(library())
+            Locale.setDefault(Locale.US)
+            val read = Archive.read(ByteArrayInputStream(bytes), noKey).settings
+            assertEquals("EUR" to false, read.currency to read.imperial)
+        } finally {
+            Locale.setDefault(before)
+        }
     }
 
     @Test fun `pieces of every length`() {

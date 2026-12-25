@@ -147,6 +147,18 @@ fun BackupPage() = SubPage("Backup") {
         }
     }
 
+    @Composable
+    fun RestoreCard() = Card(spacing = 2.dp) {
+        Heading("Restore")
+        Muted(if (library.empty) "Choose the newest file from Download/noteket, or from wherever your backups go. You see what is in it before anything happens." else "A backup takes the place of everything in the app. Before that you see what is in it.")
+        for (one in found.orEmpty().take(8)) NavRow(Names.at(one.name)?.near(today) ?: one.name, parts(size(one.size), if (one.name.endsWith(".zip")) null else "encrypted"), Icons.History) { if (!busy) restore(one.uri) }
+        Button("Choose a file", Modifier.fillMaxWidth(), Icons.Folder, primary = library.empty, enabled = !busy) { choose.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }
+        remember(memory.changed) { backup.beforeRestore() }?.let { before ->
+            NavRow("What was there before", "Undo the last restoring, from ${Names.at(before.name)?.near(today)}", Icons.Undo) { if (!busy) restore(before.uri) }
+        }
+    }
+    // on a new phone that is what one is here for
+    if (library.empty) RestoreCard()
     Card {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             val good = memory.backupError.isEmpty()
@@ -188,15 +200,7 @@ fun BackupPage() = SubPage("Backup") {
         Button(if (sealed) "Change the passphrase" else "Set a passphrase", Modifier.fillMaxWidth(), Icons.Lock, enabled = !busy) { shell.askPassphrase() }
         if (sealed) Button("Do not encrypt any more", Modifier.fillMaxWidth(), enabled = !busy) { shell.run { backup.setPassphrase(null); shell.say("New backups are not encrypted") } }
     }
-    Card(spacing = 2.dp) {
-        Heading("Restore")
-        Muted("A backup takes the place of everything in the app. Before that you see what is in it.")
-        for (one in found.orEmpty().take(8)) NavRow(Names.at(one.name)?.near(today) ?: one.name, parts(size(one.size), if (one.name.endsWith(".zip")) null else "encrypted"), Icons.History) { if (!busy) restore(one.uri) }
-        Button("Choose a file", Modifier.fillMaxWidth(), Icons.Folder, enabled = !busy) { choose.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }
-        remember(memory.changed) { backup.beforeRestore() }?.let { before ->
-            NavRow("What was there before", "Undo the last restoring, from ${Names.at(before.name)?.near(today)}", Icons.Undo) { if (!busy) restore(before.uri) }
-        }
-    }
+    if (!library.empty) RestoreCard()
     val table = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) shell.run {
             withContext(Dispatchers.IO) {

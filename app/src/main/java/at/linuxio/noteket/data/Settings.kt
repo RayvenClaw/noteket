@@ -11,6 +11,8 @@ import kotlin.random.Random
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
 import kotlinx.serialization.json.Json
@@ -20,12 +22,14 @@ enum class Theme(val label: String) { SYSTEM("Like the phone"), LIGHT("Light"), 
 enum class BackupEvery(val label: String, val hours: Long) { NEVER("Never", 0), DAY("Every day", 24), WEEK("Every week", 7 * 24) }
 
 /** What can be chosen. It is part of a backup, except for what belongs to this phone only ([backupFolder]). */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class Settings(
     val theme: Theme = Theme.SYSTEM,
     val hue: Int = 0,
-    val imperial: Boolean = Locale.getDefault().country in setOf("US", "LR", "MM"),
-    val currency: String = runCatching { Currency.getInstance(Locale.getDefault()).currencyCode }.getOrNull() ?: "EUR",
+    // these two follow the phone at first, so a backup must name them always: the next phone may be from another country
+    @EncodeDefault val imperial: Boolean = Locale.getDefault().country in setOf("US", "LR", "MM"),
+    @EncodeDefault val currency: String = runCatching { Currency.getInstance(Locale.getDefault()).currencyCode }.getOrNull() ?: "EUR",
     /** When the phone tells about things that have no time of their own. */
     val remindAt: LocalTime = LocalTime.of(9, 0),
     val birthdays: Boolean = true,

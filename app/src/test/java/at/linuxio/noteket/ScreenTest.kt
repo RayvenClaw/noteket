@@ -179,6 +179,29 @@ class ScreenTest {
         assertEquals(LocalDate.of(2027, 12, 25), library.plans.first { it.title == "Leukaemia" }.due)
     }
 
+    @Test fun `days and times are chosen by touch`() {
+        open(example = true, Page.PlanForm(Kind.CARE))
+        tap("Rex")
+        tap("Nails")
+        rule.onNodeWithContentDescription("Day").performScrollTo().performClick()
+        shot("17-day")
+        rule.onNode(hasText("Thursday, December 31", substring = true) or hasText("Thursday, 31 December", substring = true)).performClick()
+        tap("OK")
+        rule.onNodeWithContentDescription("Time").performScrollTo().performClick()
+        shot("18-time")
+        tap("OK")
+        tap("Save")
+        waitFor("the plan") { library.plans.any { it.title == "Nails" && it.due == LocalDate.of(2026, 12, 31) } }
+        assertEquals(LocalTime.of(14, 0), library.plans.first { it.due == LocalDate.of(2026, 12, 31) }.dueTime)
+    }
+
+    @Test fun `restoring comes first on a new phone`() {
+        open(example = false)
+        tap("Restore a backup instead")
+        see("Choose the newest file from Download/noteket")
+        shot("19-restore")
+    }
+
     @Test fun `leaving with something typed asks first`() {
         open(example = true, Page.EntryForm(Kind.NOTE))
         type("Notes", "Something long")

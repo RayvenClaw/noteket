@@ -57,13 +57,13 @@ object Archive {
 
     /** Lists the files of a library with what they must be; [file] says where each one is. */
     fun contents(library: Library, settings: Settings, made: String, file: (String) -> File, sum: (File) -> String): Contents {
-        val known = library.attachments.associate { it.file to it.sha256 }
+        // As the files are now, not as they should be: one that the phone has damaged must not stop all backups.
         val (there, lost) = library.fileNames().sorted().partition { file(it).isFile }
         return Contents(
             made = made,
             library = library,
             settings = settings.copy(backupFolder = null),
-            files = there.map { Packed(it, file(it).length(), known[it]?.ifEmpty { null } ?: sum(file(it))) },
+            files = there.map { Packed(it, file(it).length(), sum(file(it))) },
             lost = lost,
         )
     }
