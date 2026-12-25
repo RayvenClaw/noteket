@@ -429,6 +429,8 @@ class ScreenTest {
         rule.onRoot().performTouchInput { swipeUp(startY = 1800f, endY = 1500f) }
         rule.waitForIdle()
         rule.onRoot().performTouchInput { down(Offset(width - 30f, 310f)) }
+        // a finger that rests on it for long does not lose it
+        rule.mainClock.advanceTimeBy(5000)
         for (i in 1..20) rule.onRoot().performTouchInput { moveBy(Offset(0f, 60f)) }
         rule.waitForIdle()
         shot("22b-handle")

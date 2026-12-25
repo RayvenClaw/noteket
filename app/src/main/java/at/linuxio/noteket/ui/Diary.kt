@@ -4,7 +4,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -46,6 +48,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -170,7 +173,7 @@ private fun Handle(list: LazyListState, months: Map<String, List<Entry>>, modifi
     var held by remember { mutableStateOf<Float?>(null) }
     var shown by remember { mutableStateOf(false) }
     val moves = list.isScrollInProgress || held != null
-    LaunchedEffect(moves) { if (moves) shown = true else { delay(1200); shown = false } }
+    LaunchedEffect(moves) { if (moves) shown = true else { delay(2000); shown = false } }
     val seen by animateFloatAsState(if (shown) 1f else 0f, tween(Motion.STATE), label = "seen")
     if (seen == 0f && !shown) return@BoxWithConstraints
     val room = constraints.maxHeight - with(LocalDensity.current) { 48.dp.toPx() }
@@ -186,7 +189,19 @@ private fun Handle(list: LazyListState, months: Map<String, List<Entry>>, modifi
     val y = { held ?: (room * list.firstVisibleItemIndex / (list.layoutInfo.totalItemsCount - list.layoutInfo.visibleItemsInfo.size).coerceAtLeast(1)).coerceIn(0f, room) }
     Box(
         Modifier.offset { IntOffset(0, y().toInt()) }.size(48.dp).graphicsLayer { alpha = seen }.clearAndSetSemantics { }
-            .pointerInput(months) { detectVerticalDragGestures({ held = y() }, { held = null }, { held = null }) { change, by -> change.consume(); lead((held ?: 0f) + by) } },
+            .pointerInput(months) {
+                awaitEachGesture {
+                    // from the first touch on, not only once the finger moves: a handle one rests on must not go away
+                    val down = awaitFirstDown()
+                    down.consume()
+                    held = y()
+                    try {
+                        verticalDrag(down.id) { lead((held ?: 0f) + it.positionChange().y); it.consume() }
+                    } finally {
+                        held = null
+                    }
+                }
+            },
         Alignment.CenterEnd,
     ) { Box(Modifier.padding(end = 6.dp).size(if (held != null) 10.dp else 6.dp, 40.dp).background(if (held != null) look.accent else look.borderControl, CircleShape)) }
     if (held != null) Text(
