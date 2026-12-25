@@ -9,7 +9,10 @@ An Android app about pets, in Kotlin and Compose. `README.md` says what it does 
   never changes, because what has its default is left out of a backup. A changed table needs a Room migration (`app/schemas/`); an incompatible format a higher `Archive.FORMAT`.
 - **A backup counts only after it was read again.** Old ones are deleted after that, never before.
 - **It has a look of its own**: colours, sizes and controls are in `ui/Theme.kt` and `ui/Parts.kt`. Use those, not Material's own.
-- **What can be deleted can be taken back** (`Shell.act`), and what was typed is not lost without a question (`FormPage`).
+- **What can be deleted can be taken back**: at once (`Shell.act`) and for 30 days (`Repo.discard`, `Trash`). What was typed is not lost without a question (`FormPage`).
+- **Nothing that grows with the number of entries runs on the main thread** (search, grouping, reading). `BigTest` prints how long things take with 15,000 entries.
+- **`Archive.flaw` is asked only before restoring**, never when a backup is made: whatever somebody has typed must be possible to back up.
+- **Whoever starts another app for a result uses `Shell.fetch` or `Shell.open`**, or the app lock shuts the app behind them.
 
 ## Before a commit
 

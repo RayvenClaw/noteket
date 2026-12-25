@@ -22,6 +22,8 @@ It has the same colours and the same controls everywhere, light and dark.
 * **Medicine** counts what is left in the package, **food** what is left in the cupboard, also if several pets eat from it, and the phone says so before it runs out.
 * **Report**: a PDF for the vet or for a sitter, with what you choose.
 * **Contacts** for a call, the way or a mail, those for emergencies on top. **Expenses** by month, purpose and pet.
+* **Search** finds entries, pets, plans, contacts and food, by any words in them, also a chip number or a phone number.
+* **Quick**: push a plan to the right to tick it off, swipe between the parts of a pet's page, enter the same thing again with one tap. *Save* says what is missing.
 * A widget with what is due next, shortcuts on the app's icon, and "share" from other apps to add a photo or a PDF.
 
 ## Backups
@@ -40,11 +42,20 @@ everything, into `Download/noteket`. Those files stay when the app is removed.
 
 After a new installation choose *Restore a backup instead*, *Choose a file*, and pick the newest one from `Download/noteket`.
 
+## Nothing gets lost
+
+* What you delete can be undone at once, and brought back from *Settings, Recently deleted* for 30 days, with its pictures.
+* Leaving a form with something typed asks first. Each change is saved completely or not at all.
+* If you remove the app, Android asks whether to keep its data.
+
 ## Privacy, in detail
 
 * No permission for the network; the build fails if a dependency ever brings one in (`checkNoNetwork` in [`app/build.gradle.kts`](app/build.gradle.kts)).
 * Pictures are written anew when they are added: at most 2560 pixels, and without the place and the camera they came from.
 * Google's cloud backup of Android gets nothing. Moving to a new phone directly from the old one works.
+* **App lock**, if you want: noteket opens with your finger, face or PIN, half a minute after you have left it. The phone itself asks, and the app learns only whether it was right.
+  While it is on, the list of recent apps shows nothing, and the widget only says how much is due.
+* A backup from elsewhere is looked at before anything of it is used: it cannot name files outside of the app, and what is impossible is refused.
 * Calling, maps, mail, the calendar and sharing open another app, and only when you tap on them.
 
 ## Installing

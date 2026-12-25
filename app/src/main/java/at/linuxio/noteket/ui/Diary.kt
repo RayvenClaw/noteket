@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
@@ -45,7 +45,8 @@ import at.linuxio.noteket.logic.stockLine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private class Listed(val hits: Hits, val narrowed: Boolean)
+/** [asked] is what it answers: another question is seen from its top. */
+private class Listed(val hits: Hits, val asked: String)
 
 /** All that has happened, newest first; and the search, which looks everywhere. */
 @Composable
@@ -71,7 +72,7 @@ fun DiaryPage() = Column(Modifier.fillMaxSize()) {
     val listed by produceState<Listed?>(null, library, index, query, pet, kind) {
         val hits = if (query.isBlank()) Hits(entries = library.entries) else index?.let { withContext(Dispatchers.Default) { it.find(query) } } ?: return@produceState
         val entries = if (pet == 0L && kind == null) hits.entries else withContext(Dispatchers.Default) { hits.entries.filter { (pet == 0L || it.petId == pet) && (kind == null || it.kind == kind) } }
-        value = Listed(if (pet == 0L && kind == null) hits.copy(entries = entries) else Hits(entries = entries), query.isNotBlank() || pet != 0L || kind != null)
+        value = Listed(if (pet == 0L && kind == null) hits.copy(entries = entries) else Hits(entries = entries), if (query.isBlank() && pet == 0L && kind == null) "" else "$query $pet $kind")
     }
     Column(Modifier.padding(vertical = 6.dp), Arrangement.spacedBy(8.dp)) {
         PetChips(pet) { pet = it }
@@ -82,7 +83,7 @@ fun DiaryPage() = Column(Modifier.fillMaxSize()) {
     }
     val shown = listed ?: return@Column
     if (shown.hits.nothing) Empty(Icons.Search, "Nothing found", if (query.isBlank()) "There is no entry like that." else "No entry, pet, plan, contact or food has these words.", modifier = Modifier.weight(1f))
-    else EntryList(shown.hits.entries, Modifier.weight(1f), if (shown.narrowed && shown.hits.entries.isNotEmpty()) count(shown.hits.entries.size, "entry", "entries") else null) { Others(shown.hits) }
+    else EntryList(shown.hits.entries, Modifier.weight(1f), if (shown.asked.isNotEmpty() && shown.hits.entries.isNotEmpty()) count(shown.hits.entries.size, "entry", "entries") else null, top = shown.asked) { Others(shown.hits) }
 }
 
 /** What else a search has found, above the entries. */
@@ -115,9 +116,9 @@ fun OnAgain(work: suspend () -> Unit) {
 }
 
 @Composable
-fun EntryList(entries: List<Entry>, modifier: Modifier = Modifier, head: String? = null, withPet: Boolean = true, before: LazyListScope.() -> Unit = {}) {
+fun EntryList(entries: List<Entry>, modifier: Modifier = Modifier, head: String? = null, withPet: Boolean = true, top: String = "", before: LazyListScope.() -> Unit = {}) {
     val shell = shell
-    val list = rememberLazyListState()
+    val list = rememberSaveable(top, saver = LazyListState.Saver) { LazyListState() }
     OnAgain { list.animateScrollToItem(0) }
     val months by produceState<Map<String, List<Entry>>?>(null, entries) { value = withContext(Dispatchers.Default) { entries.groupBy { it.date.month() } } }
     LazyColumn(modifier.fillMaxSize(), list, PaddingValues(bottom = 16.dp)) {

@@ -13,7 +13,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Many years with several pets. */
+/** Many years with several pets. It prints how long things take; on a phone it is five to ten times as much. */
 @RunWith(AndroidJUnit4::class)
 class BigTest {
     private val now = LocalDateTime.of(2026, 12, 25, 14, 0)

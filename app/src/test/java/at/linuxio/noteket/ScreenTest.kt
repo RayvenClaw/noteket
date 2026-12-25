@@ -240,7 +240,8 @@ class ScreenTest {
         press("Search")
         rule.onNode(hasSetTextAction()).performTextInput("huber")
         see("Contacts")
-        see("Planned")
+        // seen from the top
+        rule.onNodeWithText("Planned").assertIsDisplayed()
         shot("15b-search-all")
         rule.onNode(hasSetTextAction()).performTextReplacement("0400981")
         see("European shorthair")
