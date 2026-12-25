@@ -1,6 +1,7 @@
 package at.linuxio.noteket.backup
 
 import at.linuxio.noteket.data.Files
+import at.linuxio.noteket.data.Kind
 import at.linuxio.noteket.data.Library
 import at.linuxio.noteket.data.Settings
 import at.linuxio.noteket.data.hex
@@ -47,6 +48,7 @@ class BadBackup(message: String, cause: Throwable? = null) : IOException(message
 object Archive {
     const val FORMAT = 1
     private const val INDEX = "noteket.json"
+    private const val LARGEST_INDEX = 64 * 1024 * 1024
 
     @OptIn(ExperimentalSerializationApi::class)
     private val json = Json {
@@ -99,6 +101,7 @@ object Archive {
         input: InputStream,
         key: (salt: ByteArray, rounds: Int) -> Key,
         progress: (Float) -> Unit = {},
+        begin: (Contents) -> Unit = {},
         file: (Packed, InputStream) -> Unit = { _, from -> from.copyTo(Nowhere) },
     ): Contents {
         val start = BufferedInputStream(input, 64 * 1024)
@@ -110,9 +113,13 @@ object Archive {
             ZipInputStream(plain).use { zip ->
                 val first = zip.nextEntry
                 if (first?.name != INDEX) throw BadBackup("This is not a backup of noteket.")
-                val contents = json.decodeFromString<Contents>(zip.readBytes().decodeToString())
+                // a small file can unpack to more than any phone has
+                val index = zip.readNBytesCompat(LARGEST_INDEX + 1)
+                if (index.size > LARGEST_INDEX) throw BadBackup("The backup is damaged: its index is far too large.")
+                val contents = json.decodeFromString<Contents>(index.decodeToString())
                 if (contents.app != "noteket") throw BadBackup("This is not a backup of noteket.")
                 if (contents.format > FORMAT) throw BadBackup("This backup was made by a newer version of noteket. Update the app first.")
+                begin(contents)
                 val missing = contents.files.associateByTo(LinkedHashMap()) { it.name }
                 while (true) {
                     val entry = zip.nextEntry ?: break
@@ -140,6 +147,30 @@ object Archive {
             throw BadBackup("The backup is damaged.", e)
         } catch (e: IllegalArgumentException) {
             throw BadBackup("The backup is damaged.", e)
+        }
+    }
+
+    /**
+     * What this app would never have written. A backup may come from anywhere, and nothing in it may name a file outside of
+     * the app's folder, or hold a number or a day that makes the app stumble each time it is opened. Asked only before
+     * something is restored: whatever strange things somebody has typed, making a backup of them must not fail.
+     */
+    fun flaw(library: Library): String? {
+        val days = library.run {
+            pets.flatMap { listOf(it.birthday, it.adopted, it.died) } + entries.flatMap { listOf(it.date, it.until) } + plans.flatMap { listOf(it.due, it.anchor, it.last) } +
+                diets.flatMap { listOf(it.since, it.until) } + foods.map { it.stockDay } + attachments.map { it.day }
+        }
+        val numbers = library.run {
+            pets.flatMap { listOf(it.weightMin, it.weightMax) } + entries.map { it.value } + plans.flatMap { listOf(it.stock, it.perDose) } + foods.flatMap { listOf(it.kcal, it.pack, it.stock) } + diets.map { it.perDay }
+        }
+        return when {
+            library.fileNames().any { !Files.isName(it) } -> "it names a file that is none of this app's"
+            days.any { it != null && it.year !in 1800..9999 } -> "it has an impossible day"
+            numbers.any { it != null && (!it.isFinite() || it < 0 || it > 1e12) } -> "it has an impossible number"
+            library.plans.any { it.every !in 0..999 || it.before.size > 100 || it.times.size > 1440 || it.before.any { m -> m !in 0..525_600 } } -> "it has an impossible plan"
+            library.foods.any { (it.warn ?: 0) !in 0..365 } -> "it has an impossible food"
+            library.entries.any { (it.score ?: 1) !in 1..if (it.kind == Kind.WEIGHT) 9 else 3 } -> "it has an impossible entry"
+            else -> null
         }
     }
 

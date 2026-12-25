@@ -100,7 +100,13 @@ fun PlanForm(page: Page.PlanForm) {
 
     FormPage(
         if (old == null) "Plan" else "Edit plan", plan != initial || stock != initial.stock?.let { number(it, 3) }.orEmpty(),
-        pets.isNotEmpty() && (!needsTitle || plan.title.isNotBlank()) && !stockWrong && !everyWrong,
+        when {
+            pets.isEmpty() -> "Choose for whom it is."
+            needsTitle && plan.title.isBlank() -> "Say what is to be done."
+            everyWrong -> "How often? A number from 1 to 999."
+            stockWrong -> "What is in the package must be a number."
+            else -> null
+        },
         onSave = {
             // several times a day: the next one that is still to come
             val clocks = plan.times
@@ -262,6 +268,7 @@ private fun Shell.toCalendar(title: String, plan: Plan, place: String) {
 
 /** Hands something to another app. */
 fun Shell.open(intent: Intent, otherwise: String) {
+    app.lock.errand()
     try {
         app.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: android.content.ActivityNotFoundException) {

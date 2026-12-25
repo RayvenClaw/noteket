@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,8 +73,7 @@ private fun PlanList(plans: List<Plan>, modifier: Modifier) {
     val now = now
     val today = today
     val list = rememberLazyListState()
-    val again = shell.nav.again
-    LaunchedEffect(again) { if (again > 0) list.animateScrollToItem(0) }
+    OnAgain { list.animateScrollToItem(0) }
     var past by rememberSaveable { mutableStateOf(false) }
     val open = plans.filter { it.open }
     val groups = listOf(

@@ -63,8 +63,11 @@ fun EntryForm(page: Page.EntryForm) {
     val old = library.entry(page.id)
     val plan = library.plan(page.planId)
     val kind = page.kind
+    val before = library.entry(page.like)
     val initial = remember {
-        old ?: Entry(
+        old ?: before?.copy(
+            id = 0, date = today, time = now.toLocalTime().takeIf { before.time != null }, planId = null, note = "", until = null, batch = "", diagnosis = "", treatment = "", score = null,
+        ) ?: Entry(
             petId = page.petId.takeIf { it != 0L } ?: library.pets.filter { it.present }.let { here -> if (here.size == 1) here.single().id else 0 },
             kind = kind, date = today, time = now.toLocalTime().takeIf { kind in setOf(Kind.SYMPTOM, Kind.MEDICINE, Kind.MEASURE) },
             title = plan?.title.orEmpty(), dose = plan?.dose.orEmpty(), vetId = plan?.vetId, planId = plan?.id,
@@ -101,16 +104,18 @@ fun EntryForm(page: Page.EntryForm) {
     val grams = if (arm) grams(value, unit)?.let { both -> grams(alone, unit)?.let { both - it } }?.takeIf { it > 0 } else grams(value, unit)
     val number = readNumber(value)
     val cents = readMoney(cost, settings.currency)
-    val valid = pets.isNotEmpty() && (cost.isBlank() || cents != null) && when (kind) {
-        Kind.WEIGHT -> grams != null
-        Kind.MEASURE -> number != null
-        Kind.NOTE -> entry.title.isNotBlank() || entry.note.isNotBlank() || files.isNotEmpty()
-        else -> true
+    val missing = when {
+        pets.isEmpty() -> "Choose for whom it is."
+        kind == Kind.WEIGHT && grams == null -> if (arm && value.isNotBlank() && alone.isNotBlank()) "With the pet you must weigh more than alone." else "Type the weight first."
+        kind == Kind.MEASURE && number == null -> "Type the value first."
+        kind == Kind.NOTE && entry.title.isBlank() && entry.note.isBlank() && files.isEmpty() -> "Write something, or add a picture."
+        cost.isNotBlank() && cents == null -> "The cost is not an amount."
+        else -> null
     }
     val dirty = entry != initial || files != had || value != startValue || cost != startCost || alone.isNotEmpty()
 
     FormPage(
-        if (old == null) kind.add else "Edit ${kind.label.lowercase()}", dirty, valid,
+        if (old == null) kind.add else "Edit ${kind.label.lowercase()}", dirty, missing,
         onSave = {
             val again = when {
                 old != null -> null
@@ -130,7 +135,7 @@ fun EntryForm(page: Page.EntryForm) {
         PetsField(pets, many = old == null && plan == null && kind != Kind.WEIGHT && kind != Kind.MEASURE) { pets = it }
         when (kind) {
             Kind.WEIGHT -> {
-                WeightField(if (arm) "You with ${pet?.name ?: "the pet"}" else "Weight", value, unit, onText = { value = it }) { unit = it }
+                WeightField(if (arm) "You with ${pet?.name ?: "the pet"}" else "Weight", value, unit, now = old == null && pets.isNotEmpty(), onText = { value = it }) { unit = it }
                 if (arm) Field(alone, { alone = it }, "You alone (${unit.label})", typed = Typed.NUMBER)
                 if (grams != null && (arm || previous != null)) Label(
                     parts(if (arm) weight(grams, settings.imperial) else null, previous?.let { "${weightChange(grams - it.value!!, settings.imperial)} since ${it.date.text()}" }),
@@ -199,7 +204,6 @@ fun EntryForm(page: Page.EntryForm) {
                 if (next.isNotEmpty()) TimeField("At", nextTime.ifEmpty { null }?.let(LocalTime::parse), Modifier.weight(1f), clearable = false) { nextTime = it?.toString().orEmpty() }
             }
         }
-        if (pets.isEmpty()) Muted("Choose for whom it is, then you can save.")
     }
 }
 
@@ -277,6 +281,10 @@ fun EntryPage(id: Long) {
                     library.plan(entry.planId)?.takeIf { it.open }?.let { plan -> NavRow("Next time", planWhen(plan), Icons.Calendar) { shell.go(Page.OnePlan(plan.id)) } }
                 }
                 val day = today
+                // the same once more: the usual food, the same tablet
+                if (entry.kind in setOf(Kind.PURCHASE, Kind.MEDICINE, Kind.CARE, Kind.PARASITE, Kind.FOOD, Kind.SYMPTOM) && pet?.present == true) {
+                    Button("Enter it again for today", Modifier.fillMaxWidth(), Icons.Repeat) { shell.go(Page.EntryForm(entry.kind, petId = entry.petId, like = entry.id)) }
+                }
                 if (entry.kind == Kind.SYMPTOM && entry.until == null && pet?.present == true) Button("It is gone", Modifier.fillMaxWidth(), Icons.Check) {
                     shell.run { shell.repo.save(entry.copy(until = maxOf(day, entry.date)), listOf(entry.petId), files) }
                 }

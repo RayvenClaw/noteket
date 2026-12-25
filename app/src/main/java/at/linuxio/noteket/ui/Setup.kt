@@ -58,6 +58,8 @@ fun SetupPage() = SubPage("Settings") {
     val memory by store.memory.collectAsState()
     Card(spacing = 2.dp) {
         NavRow("Backup", backupLine(memory.backupAt, memory.backupError, memory.backupName), Icons.Shield, if (memory.backupError.isEmpty()) look.accent else look.danger) { shell.go(Page.BackupPage) }
+        val gone by shell.repo.trash.all.collectAsState()
+        NavRow("Recently deleted", if (gone.isEmpty()) "Nothing" else count(gone.size, "thing"), Icons.Trash) { shell.go(Page.TrashPage) }
         NavRow("Vets and contacts", icon = Icons.Call) { shell.go(Page.Vets) }
         NavRow("About noteket", "Version ${BuildConfig.VERSION_NAME}", Icons.Info) { shell.go(Page.About) }
     }
@@ -80,6 +82,7 @@ fun SetupPage() = SubPage("Settings") {
         }
         if (!shell.mayNotify) Notice("Notifications are off for noteket.", Icons.Bell, onClick = { openNotificationSettings(shell.app) })
     }
+    LockCard()
     Card {
         Heading("Units")
         Segments(listOf("g and kg", "oz and lb"), if (settings.imperial) 1 else 0) { i -> store.settings { it.copy(imperial = i == 1) } }
@@ -153,7 +156,7 @@ fun BackupPage() = SubPage("Backup") {
         Heading("Restore")
         Muted(if (library.empty) "Choose the newest file from Download/noteket, or from wherever your backups go. You see what is in it before anything happens." else "A backup takes the place of everything in the app. Before that you see what is in it.")
         for (one in found.orEmpty().take(8)) NavRow(Names.at(one.name)?.near(today) ?: one.name, parts(size(one.size), if (one.name.endsWith(".zip")) null else "encrypted"), Icons.History) { if (!busy) restore(one.uri) }
-        Button("Choose a file", Modifier.fillMaxWidth(), Icons.Folder, primary = library.empty, enabled = !busy) { choose.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }
+        Button("Choose a file", Modifier.fillMaxWidth(), Icons.Folder, primary = library.empty, enabled = !busy) { shell.fetch(choose, arrayOf("application/zip", "application/octet-stream", "*/*")) }
         remember(memory.changed) { backup.beforeRestore() }?.let { before ->
             NavRow("What was there before", "Undo the last restoring, from ${Names.at(before.name)?.near(today)}", Icons.Undo) { if (!busy) restore(before.uri) }
         }
@@ -190,7 +193,7 @@ fun BackupPage() = SubPage("Backup") {
     }
     Card(spacing = 6.dp) {
         Heading("Where")
-        NavRow(remember(settings.backupFolder) { backup.place().label }, if (settings.backupFolder == null) "On this phone. The files stay if the app is removed." else "The folder you chose", Icons.Folder) { folder.launch(null) }
+        NavRow(remember(settings.backupFolder) { backup.place().label }, if (settings.backupFolder == null) "On this phone. The files stay if the app is removed." else "The folder you chose", Icons.Folder) { shell.fetch(folder, null) }
         Muted("If the phone is lost, so are the files on it. Choose a folder on a memory card, or one that an app like Syncthing copies to your computer.")
         if (settings.backupFolder != null) TextButton("Use Download/noteket again") { store.settings { it.copy(backupFolder = null) } }
     }
@@ -213,7 +216,7 @@ fun BackupPage() = SubPage("Backup") {
     }
     Card(spacing = 2.dp) {
         Heading("For other programs")
-        NavRow("Save all entries as a table", "A CSV file for LibreOffice or Excel", Icons.Doc) { table.launch("noteket-${LocalDate.now()}.csv") }
+        NavRow("Save all entries as a table", "A CSV file for LibreOffice or Excel", Icons.Doc) { shell.fetch(table, "noteket-${LocalDate.now()}.csv") }
         Muted("The backup itself is an ordinary ZIP file, if it has no passphrase: noteket.json with all texts, and your pictures.")
     }
 }

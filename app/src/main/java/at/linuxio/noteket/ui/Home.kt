@@ -2,6 +2,8 @@ package at.linuxio.noteket.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +27,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -56,8 +57,7 @@ import java.time.temporal.ChronoUnit
 @Composable
 fun TabColumn(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     val scroll = rememberScrollState()
-    val again = shell.nav.again
-    LaunchedEffect(again) { if (again > 0) scroll.animateScrollTo(0) }
+    OnAgain { scroll.animateScrollTo(0) }
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(vertical = Sizes.pad), Arrangement.spacedBy(14.dp), content = content)
 }
 
@@ -82,7 +82,7 @@ fun HomePage() = Column(Modifier.fillMaxSize()) {
             return@TabColumn
         }
         PetCards(here)
-        Card(side, 2.dp) {
+        Card(side.animateContentSize(tween(Motion.STATE, easing = Motion.rest)), 2.dp) {
             CardHead("To do today")
             if (due.isEmpty()) Muted(if (open.isEmpty()) "Nothing planned. Reminders for medicine, care and appointments show up here." else "All done.", Modifier.padding(vertical = 6.dp))
             for (plan in due) PlanRow(plan, plain = true)
@@ -107,7 +107,24 @@ fun HomePage() = Column(Modifier.fillMaxSize()) {
             for (entry in recent) EntryRow(entry) { shell.go(Page.OneEntry(entry.id)) }
             if (recent.isEmpty()) Card { Heading("Write down the first thing"); Muted("What does it weigh? When was it at the vet? Photos and papers can go with every entry."); Button("Add an entry", Modifier.fillMaxWidth(), Icons.Plus, primary = true) { shell.adding = 0 } }
         }
+        BackupHint()
         BackupLine()
+    }
+}
+
+/** Once there is something to lose: a word about the one thing the app cannot do by itself. */
+@Composable
+private fun BackupHint() {
+    val shell = shell
+    val memory by shell.app.store.memory.collectAsState()
+    if (memory.hintRead || memory.backupAt == 0L || settings.backupFolder != null || library.entries.size < 15) return
+    Card(side) {
+        Heading("If this phone is lost")
+        Muted("Your backups lie on this phone only. Choose a folder on a memory card, or one that is copied to your computer, and they are safe there as well.")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button("Choose", Modifier.weight(1f), Icons.Folder) { shell.go(Page.BackupPage) }
+            Button("Not now", Modifier.weight(1f)) { shell.app.store.memory { it.copy(hintRead = true) } }
+        }
     }
 }
 

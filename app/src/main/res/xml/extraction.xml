@@ -9,6 +9,7 @@
     </cloud-backup>
     <device-transfer>
         <include domain="file" path="files" />
+        <include domain="file" path="trash" />
         <include domain="database" path="." />
         <include domain="sharedpref" path="." />
     </device-transfer>

@@ -168,7 +168,7 @@ class Backup(
         lock.withLock {
             _progress.value = 0f
             try {
-                open(uri).use { input -> Archive.read(input, keyFor(passphrase), { _progress.value = it }) }
+                open(uri).use { input -> Archive.read(input, keyFor(passphrase), { _progress.value = it }, ::sound) }
             } finally {
                 _progress.value = null
             }
@@ -191,7 +191,7 @@ class Backup(
                     write(Plain(safety), Names.make(phone, LocalDateTime.now(), false), before, null)
                 }
                 val contents = open(uri).use { input ->
-                    Archive.read(input, keyFor(passphrase), { _progress.value = it }) { packed, from -> files.restore(packed.name, packed.sha256, from) }
+                    Archive.read(input, keyFor(passphrase), { _progress.value = it }, { sound(it); roomFor(it) }) { packed, from -> files.restore(packed.name, packed.sha256, from) }
                 }
                 repo.replace(contents.library)
                 val folder = store.settings.value.backupFolder
@@ -202,6 +202,15 @@ class Backup(
                 _progress.value = null
             }
         }
+    }
+
+    private fun sound(contents: Contents) {
+        Archive.flaw(contents.library)?.let { throw BadBackup("This backup cannot be used: $it.") }
+    }
+
+    private fun roomFor(contents: Contents) {
+        val need = contents.files.sumOf { it.size } + 20_000_000
+        if (StatFs(context.filesDir.path).availableBytes < need) throw IOException("There is not enough free space: this backup needs about ${need / 1_000_000} MB.")
     }
 
     /** The state before the last restoring, if there was one. */

@@ -41,21 +41,4 @@ fun Entry.fact(library: Library): String = when (kind) {
 private val marks = Regex("\\p{Mn}+")
 
 /** Without accents and capitals, so that "leon" finds "León". */
-fun plain(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFD).replace(marks, "").replace("ß", "ss").lowercase(Locale.ROOT)
-
-/** Every word must be somewhere in it. */
-fun Library.search(query: String): List<Entry> {
-    val words = plain(query).split(Regex("\\s+")).filter(String::isNotEmpty)
-    if (words.isEmpty()) return entries
-    return entries.filter { entry ->
-        val text = plain(
-            listOf(
-                entry.kind.label, entry.heading(), entry.title, entry.note, entry.dose, entry.batch, entry.diagnosis, entry.treatment,
-                pet(entry.petId)?.name, vet(entry.vetId)?.name, entry.date.text(), entry.date.month(), fact(entry),
-            ).joinToString(" "),
-        )
-        words.all { it in text }
-    }
-}
-
-private fun Library.fact(entry: Entry) = entry.fact(this)
+fun plain(text: String): String = if (text.all { it.code < 128 }) text.lowercase(Locale.ROOT) else Normalizer.normalize(text, Normalizer.Form.NFD).replace(marks, "").replace("ß", "ss").lowercase(Locale.ROOT)

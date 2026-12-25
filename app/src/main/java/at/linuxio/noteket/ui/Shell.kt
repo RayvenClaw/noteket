@@ -1,5 +1,6 @@
 package at.linuxio.noteket.ui
 
+import androidx.activity.result.ActivityResultLauncher
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.Stable
@@ -40,7 +41,7 @@ sealed interface Page {
     @Serializable data class OnePet(val id: Long, val tab: Int = 0) : Page
     @Serializable data class PetForm(val id: Long = 0) : Page
     @Serializable data class OneEntry(val id: Long) : Page
-    @Serializable data class EntryForm(val kind: Kind, val id: Long = 0, val petId: Long = 0, val planId: Long = 0) : Page
+    @Serializable data class EntryForm(val kind: Kind, val id: Long = 0, val petId: Long = 0, val planId: Long = 0, /** Another entry to begin with. */ val like: Long = 0) : Page
     @Serializable data class OnePlan(val id: Long) : Page
     @Serializable data class PlanForm(val kind: Kind, val id: Long = 0, val petId: Long = 0) : Page
     @Serializable data object Foods : Page
@@ -53,19 +54,22 @@ sealed interface Page {
     @Serializable data object Setup : Page
     @Serializable data object BackupPage : Page
     @Serializable data object About : Page
+    @Serializable data object TrashPage : Page
 }
 
 /** A page where it lies. The key belongs to what the page remembers, e.g. how far it was scrolled. */
 @Serializable
-data class Spot(val page: Page, val key: String)
+data class Spot(val page: Page, val key: String, val depth: Int = 0)
 
 /** The pages that lie on each other. Home is always the lowest. */
 @Stable
-class Nav(spots: List<Spot> = listOf(spot(Page.Home, 0))) {
+class Nav(spots: List<Spot> = listOf(spot(Page.Home, 0, 0))) {
     private val stack = mutableStateListOf<Spot>().apply { addAll(spots) }
     private var number = spots.size
     val spots: List<Spot> get() = stack
     val top get() = stack.last()
+    /** What a step back leads to. */
+    val below get() = stack.getOrNull(stack.size - 2)
     val depth get() = stack.size
 
     /** Counts taps on the tab that is shown already: it goes back to its top. */
@@ -75,12 +79,12 @@ class Nav(spots: List<Spot> = listOf(spot(Page.Home, 0))) {
     fun go(page: Page) {
         if (page is Page.Tab) return choose(page)
         if (page == top.page) return
-        stack += spot(page, ++number)
+        stack += spot(page, ++number, stack.size)
     }
 
     /** Takes the place of the page that is shown, e.g. the new pet that of its form. */
     fun swap(page: Page) {
-        stack += spot(page, ++number)
+        stack += spot(page, ++number, stack.size - 1)
         stack.removeAt(stack.size - 2)
     }
 
@@ -90,8 +94,8 @@ class Nav(spots: List<Spot> = listOf(spot(Page.Home, 0))) {
             return
         }
         stack.clear()
-        stack += spot(Page.Home, 0)
-        if (tab != Page.Home) stack += spot(tab, 0)
+        stack += spot(Page.Home, 0, 0)
+        if (tab != Page.Home) stack += spot(tab, 0, 0)
     }
 
     fun back(): Boolean {
@@ -101,7 +105,7 @@ class Nav(spots: List<Spot> = listOf(spot(Page.Home, 0))) {
     }
 
     companion object {
-        private fun spot(page: Page, number: Int) = Spot(page, if (page is Page.Tab) page.toString() else "$number")
+        private fun spot(page: Page, number: Int, depth: Int) = Spot(page, if (page is Page.Tab) page.toString() else "$number", depth)
         val saver = Saver<Nav, String>({ Json.encodeToString(it.spots) }, { Nav(Json.decodeFromString<List<Spot>>(it)) })
     }
 }
@@ -124,10 +128,18 @@ class Shell(val app: App, val nav: Nav, private val scope: CoroutineScope, val c
     /** Pictures that came from another app and wait for an entry. */
     var shared by mutableStateOf<List<Attachment>>(emptyList())
     var searching by mutableStateOf(false)
+    /** A contact that was just made, for the form it was made from. */
+    var newVet by mutableStateOf<Long?>(null)
     /** Whether the phone lets the app remind; looked up again whenever the app comes back to the front. */
     var mayNotify by mutableStateOf(app.notices.allowed())
 
     val repo get() = app.repo
+
+    /** Leaves for another app and comes back with something, which is no reason to shut this one. */
+    fun <I> fetch(with: ActivityResultLauncher<I>, input: I) {
+        app.lock.errand()
+        with.launch(input)
+    }
 
     fun go(page: Page) = nav.go(page)
     fun back() = nav.back()

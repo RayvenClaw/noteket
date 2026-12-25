@@ -28,6 +28,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.robolectric.shadows.ShadowStatFs
 
 /** The database, the files and the backups as they work together on a phone. */
 @RunWith(AndroidJUnit4::class)
@@ -50,12 +51,13 @@ class PhoneTest {
     }
 
     @Before fun start() {
+        ShadowStatFs.registerStats(context.filesDir, 1_000_000, 900_000, 900_000)
         db = Room.inMemoryDatabaseBuilder(context, Db::class.java).allowMainThreadQueries().build()
         store = Store(context)
         store.memory { Memory() }
         store.settings { Settings(currency = "EUR", imperial = false) }
         files = Files(context)
-        repo = Repo(db, files, store)
+        repo = Repo(db, files, store, Trash(context))
         place = folder.newFolder("backups")
         backup = Backup(context, repo, files, store, OpenVault, "7f3a") { Plain(if (it == null) place else File(it)) }
     }
@@ -174,6 +176,59 @@ class PhoneTest {
         assertTrue(repo.now().diets.all { it.until != null })
     }
 
+    // ---- the trash ----
+
+    @Test fun `what was deleted can be brought back weeks later, with its picture`() = runBlocking {
+        val pet = pet()
+        val picture = files.take(picture())
+        val id = repo.save(Entry(kind = Kind.NOTE, title = "Moment", date = today), listOf(pet), listOf(picture), null, now)
+        val before = repo.now()
+        repo.removeEntry(id)
+        // the app was closed since, and has cleared up
+        files.file(picture.file).setLastModified(System.currentTimeMillis() - 20 * 24 * 3600_000L)
+        val later = Repo(db, files, store, Trash(context))
+        later.load()
+        later.clean()
+        val gone = later.trash.all.value.single()
+        assertEquals("Mimi: Moment", gone.title)
+        assertTrue(files.file(picture.file).exists())
+        later.bringBack(gone)
+        assertEquals(before, later.now())
+        assertTrue(later.trash.all.value.isEmpty())
+    }
+
+    @Test fun `after thirty days it is gone for good`() = runBlocking {
+        val pet = pet()
+        val picture = files.take(picture())
+        repo.save(Entry(kind = Kind.NOTE, title = "Moment", date = today), listOf(pet), listOf(picture), null, now)
+        repo.trash.keep("old", Library(attachments = repo.now().attachments, entries = repo.now().entries), LocalDateTime.now().minusDays(31))
+        repo.trash.keep("young", Library(), LocalDateTime.now().minusDays(29))
+        repo.clean()
+        assertEquals(listOf("young"), repo.trash.all.value.map { it.title })
+    }
+
+    @Test fun `undo empties the trash again`() = runBlocking {
+        val pet = pet()
+        val undo = repo.removePet(pet)
+        assertEquals(listOf("Mimi"), repo.trash.all.value.map { it.title })
+        undo()
+        assertTrue(repo.trash.all.value.isEmpty())
+        assertEquals(listOf("Mimi"), repo.now().pets.map { it.name })
+    }
+
+    @Test fun `an entry does not come back without its pet`() = runBlocking {
+        val pet = pet()
+        val id = repo.save(Entry(kind = Kind.NOTE, title = "Moment", date = today), listOf(pet), emptyList(), null, now)
+        repo.removeEntry(id)
+        repo.removePet(pet)
+        val (first, second) = repo.trash.all.value.sortedBy { it.what.pets.size }
+        assertThrows(IOException::class.java) { runBlocking { repo.bringBack(first) } }
+        assertEquals("it is still in the trash", 2, repo.trash.all.value.size)
+        repo.bringBack(second)
+        repo.bringBack(first)
+        assertEquals(1 to 1, repo.now().run { pets.size to entries.size })
+    }
+
     // ---- pictures ----
 
     @Test fun `a picture comes in small, upright, and without the place it was taken at`() = runBlocking {
@@ -283,6 +338,44 @@ class PhoneTest {
         val before = repo.now()
         file.writeBytes(file.readBytes().also { it[it.size / 2] = (it[it.size / 2] + 1).toByte() })
         assertThrows(IOException::class.java) { runBlocking { backup.restore(Uri.fromFile(file)) } }
+        assertEquals(before, repo.now())
+    }
+
+    @Test fun `a backup that names files elsewhere, or impossible things, is not taken`() = runBlocking {
+        fill()
+        val before = repo.now()
+        val pet = Pet(id = 1, name = "Rex")
+        val bad = mapOf(
+            "a file" to Library(pets = listOf(pet.copy(photo = "../../databases/noteket.db"))),
+            "a day" to Library(pets = listOf(pet.copy(birthday = LocalDate.of(1, 1, 1)))),
+            "a score" to Library(pets = listOf(pet), entries = listOf(Entry(1, 1, Kind.SYMPTOM, today, score = 9))),
+            "a plan" to Library(pets = listOf(pet), plans = listOf(Plan(1, 1, due = today, anchor = today, every = -1))),
+        )
+        for ((what, library) in bad) {
+            val file = File(folder.root, "bad.zip")
+            file.outputStream().use { Archive.write(it, Contents(library = library), null, files::file) }
+            assertThrows(what, BadBackup::class.java) { runBlocking { backup.check(Uri.fromFile(file)) } }
+            assertThrows(what, BadBackup::class.java) { runBlocking { backup.restore(Uri.fromFile(file)) } }
+            assertEquals(what, before, repo.now())
+        }
+    }
+
+    @Test fun `whatever somebody types can be backed up`() = runBlocking {
+        val pet = pet()
+        repo.save(Entry(kind = Kind.WEIGHT, date = today, value = 9_999_999.0 * 1000, note = "\u0000 \uD83D 🐈"), listOf(pet), emptyList(), null, now)
+        repo.save(Plan(title = "x".repeat(100_000), due = today.plusYears(999), anchor = today, every = 999, unit = Every.YEAR), listOf(pet))
+        backup.run()
+        assertEquals("", store.memory.value.backupError)
+        backup.check(Uri.fromFile(place.listFiles()!!.single()))
+        Unit
+    }
+
+    @Test fun `without room for all of it nothing is restored`() = runBlocking {
+        fill()
+        backup.run()
+        val before = repo.now()
+        ShadowStatFs.registerStats(context.filesDir, 1_000_000, 100, 100)
+        assertThrows(IOException::class.java) { runBlocking { backup.restore(Uri.fromFile(place.listFiles()!!.single())) } }
         assertEquals(before, repo.now())
     }
 

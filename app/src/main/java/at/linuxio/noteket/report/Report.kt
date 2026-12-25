@@ -76,7 +76,7 @@ const val HEIGHT = 842
 fun drawReport(pages: Pages, library: Library, pet: Pet, chosen: Set<Part>, from: LocalDate?, today: LocalDate, settings: Settings, photo: Bitmap?) {
     val paper = Paper(pages, "${pet.name}  ·  noteket  ·  ${today.text()}")
     val imperial = settings.imperial
-    val entries = library.entries.filter { it.petId == pet.id && (from == null || it.date >= from) }
+    val entries = library.entriesOf(pet.id).filter { from == null || it.date >= from }
     fun entries(vararg kinds: Kind) = entries.filter { it.kind in kinds }
     paper.title(pet.name, parts(pet.breed.ifBlank { pet.kindOfAnimal }, pet.sex.takeIf { it != Sex.UNKNOWN }?.label, if (pet.neutered) "neutered" else null, pet.age(today)), photo)
     if (Part.HEALTH in chosen && (pet.allergies.isNotBlank() || pet.conditions.isNotBlank())) {
@@ -113,7 +113,7 @@ fun drawReport(pages: Pages, library: Library, pet: Pet, chosen: Set<Part>, from
     }
     if (Part.VACCINES in chosen) {
         // which protection there is does not depend on the time chosen
-        val vaccines = library.entries.filter { it.petId == pet.id && it.kind == Kind.VACCINE }.let { all -> if (from == null) all else all.distinctBy { plain(it.title) } }
+        val vaccines = library.entriesOf(pet.id).filter { it.kind == Kind.VACCINE }.let { all -> if (from == null) all else all.distinctBy { plain(it.title) } }
         paper.table("Vaccinations", listOf("Against" to 0.34f, "Given" to 0.16f, "Protects until" to 0.18f, "Batch and vet" to 0.32f), vaccines.map {
             listOf(it.heading(), it.date.text(), it.until?.let { day -> day.text() + if (day < today) " (over)" else "" }.orEmpty(), parts(it.batch, library.vet(it.vetId)?.name))
         })
@@ -148,7 +148,7 @@ fun drawReport(pages: Pages, library: Library, pet: Pet, chosen: Set<Part>, from
 }
 
 /** How much there would be to read, so that nobody sends an empty report. */
-fun Library.reportEntries(pet: Pet, from: LocalDate?) = count(entries.count { it.petId == pet.id && (from == null || it.date >= from) }, "entry", "entries")
+fun Library.reportEntries(pet: Pet, from: LocalDate?) = count(entriesOf(pet.id).count { from == null || it.date >= from }, "entry", "entries")
 
 /** A4 pages that fill from top to bottom. All sizes are points. */
 private class Paper(private val pages: Pages, private val foot: String) {

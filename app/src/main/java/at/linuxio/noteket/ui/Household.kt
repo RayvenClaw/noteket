@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -105,12 +106,12 @@ fun FoodForm(id: Long, petId: Long) {
     var left by rememberSaveable { mutableStateOf(startLeft) }
     var amounts by rememberDraft { had.associate { it.petId to it.perDay?.let { g -> number(g, 1) }.orEmpty() } }
     fun wrong(text: String) = text.isNotBlank() && readNumber(text) == null
-    val valid = food.name.isNotBlank() && listOf(kcal, pack, left).none(::wrong) && diets.none { wrong(amounts[it.petId].orEmpty()) }
+    val missing = if (food.name.isBlank()) "Give it a name first." else if (listOf(kcal, pack, left).any(::wrong) || diets.any { wrong(amounts[it.petId].orEmpty()) }) "One of the numbers is not a number." else null
     val now = Triple(food, diets, listOf(kcal, pack, left))
     val before = remember { Triple(initial, had, listOf(initial.kcal?.let { number(it, 1) }.orEmpty(), initial.pack?.let { number(it, 0) }.orEmpty(), startLeft)) }
 
     FormPage(
-        if (old == null) "New food" else "Edit food", now != before || diets.any { amounts[it.petId].orEmpty() != it.perDay?.let { g -> number(g, 1) }.orEmpty() }, valid,
+        if (old == null) "New food" else "Edit food", now != before || diets.any { amounts[it.petId].orEmpty() != it.perDay?.let { g -> number(g, 1) }.orEmpty() }, missing,
         actions = {
             if (old != null) IconButton(Icons.Trash, "Delete ${old.name}") {
                 shell.back()
@@ -197,7 +198,7 @@ fun VetForm(id: Long) {
     val initial = remember { old ?: Vet(role = if (library.vets.isEmpty()) "Vet" else "") }
     var vet by rememberDraft { initial }
     FormPage(
-        if (old == null) "New contact" else "Edit contact", vet != initial, vet.name.isNotBlank(),
+        if (old == null) "New contact" else "Edit contact", vet != initial, if (vet.name.isBlank()) "Give it a name first." else null,
         actions = {
             if (old != null) IconButton(Icons.Trash, "Delete ${old.name}") {
                 shell.back()
@@ -205,7 +206,8 @@ fun VetForm(id: Long) {
             }
         },
         onSave = {
-            shell.repo.save(vet.copy(name = vet.name.trim()))
+            val saved = shell.repo.save(vet.copy(name = vet.name.trim()))
+            if (id == 0L) shell.newVet = saved
             shell.back()
             shell.say("Saved")
         },
@@ -226,10 +228,18 @@ fun VetForm(id: Long) {
 fun VetPicker(label: String, vetId: Long?, onChange: (Long?) -> Unit) {
     val shell = shell
     val vets = library.vets
+    // the one that was made from here is the one that was meant
+    var asked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(shell.newVet, asked) {
+        val made = shell.newVet ?: return@LaunchedEffect
+        if (asked) onChange(made)
+        asked = false
+        shell.newVet = null
+    }
     Ask(label) {
         Chips {
             for (vet in vets) Chip(vet.name, vet.id == vetId) { onChange(if (vet.id == vetId) null else vet.id) }
-            Chip("New contact", icon = Icons.Plus) { shell.go(Page.VetForm()) }
+            Chip("New contact", icon = Icons.Plus) { asked = true; shell.newVet = null; shell.go(Page.VetForm()) }
         }
     }
 }

@@ -120,6 +120,9 @@ class Notices(private val context: Context, private val store: Store) {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(open)
             .setAutoCancel(true)
+            // what a locked phone shows if its owner wants nothing private there
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(NotificationCompat.Builder(context, DUE).setSmallIcon(R.drawable.notification).setColor(0xff0b6e6a.toInt()).setContentTitle("Something is due").build())
         if (reminder) {
             notice.addAction(0, "Done", if (needsForm(plan.kind)) page(MainActivity.TICK, plan.id) else order(DONE, plan.id))
             notice.addAction(0, "In an hour", order(LATER, plan.id))

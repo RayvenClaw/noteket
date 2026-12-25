@@ -55,6 +55,10 @@ data class Memory(
     val toldUntil: Long = 0,
     /** The key for encrypted backups, itself encrypted by one that never leaves the phone's key store. */
     val sealedKey: String = "",
+    /** The app opens only with finger, face or PIN. */
+    val lock: Boolean = false,
+    /** The word about backups that lie on this phone only was read. */
+    val hintRead: Boolean = false,
     /** Four characters that tell this installation's backups from those of others. */
     val phone: String = "",
 )

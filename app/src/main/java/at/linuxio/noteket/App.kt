@@ -7,6 +7,7 @@ import at.linuxio.noteket.data.Db
 import at.linuxio.noteket.data.Files
 import at.linuxio.noteket.data.Repo
 import at.linuxio.noteket.data.Store
+import at.linuxio.noteket.data.Trash
 import at.linuxio.noteket.remind.NextWidget
 import at.linuxio.noteket.remind.Notices
 import kotlinx.coroutines.CoroutineScope
@@ -19,7 +20,8 @@ open class App : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val store by lazy { Store(this) }
     val files by lazy { Files(this) }
-    val repo by lazy { Repo(Db.open(this), files, store) }
+    val repo by lazy { Repo(Db.open(this), files, store, Trash(this)) }
+    val lock by lazy { Lock(this, store) }
     val notices by lazy { Notices(this, store) }
     val backup by lazy { Backup(this, repo, files, store, PhoneVault(), store.phone) }
 

@@ -2,13 +2,17 @@ package at.linuxio.noteket
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.view.View
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +21,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.core.content.IntentCompat
+import androidx.lifecycle.Lifecycle
 import at.linuxio.noteket.backup.Backup
 import at.linuxio.noteket.data.Kind
 import at.linuxio.noteket.data.Theme
@@ -48,8 +53,32 @@ class MainActivity : ComponentActivity() {
                 order?.let { obey(shell, it) }
                 order = null
             }
+            // the list of recent apps, and what records the screen, get nothing while there is a lock
+            val memory by app.store.memory.collectAsState()
+            LaunchedEffect(memory.lock) { hide(app.lock.on) }
+            val shut by app.lock.shut.collectAsState()
+            SideEffect { if (shut == app.lock.shut.value && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) cover(false) }
             Frame(shell)
         }
+    }
+
+    private fun hide(on: Boolean) {
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!on)
+        else if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    /** Nothing may be seen for even one picture before it is clear whether the app is shut. */
+    private fun cover(on: Boolean) {
+        findViewById<View>(android.R.id.content).visibility = if (on) View.INVISIBLE else View.VISIBLE
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val lock = (application as App).lock
+        val before = lock.shut.value
+        lock.come()
+        // otherwise the page that asks for the finger takes the cover away once it is there
+        if (lock.shut.value == before) cover(false)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -59,6 +88,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        val lock = (application as App).lock
+        if (!isChangingConfigurations) {
+            lock.leave()
+            if (lock.on) cover(true)
+        }
         if ((application as App).backup.due()) Backup.soon(this)
     }
 

@@ -1,12 +1,17 @@
 package at.linuxio.noteket.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -43,18 +48,32 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -75,7 +94,10 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Something to tap: its ground gets darker under the finger, as everywhere in the app. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -158,18 +180,22 @@ enum class Typed { TEXT, NAME, CODE, NUMBER, PHONE, EMAIL, SECRET }
 fun Field(
     value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier,
     placeholder: String = "", hint: String? = null, error: String? = null, typed: Typed = Typed.TEXT, lines: Int = 1, ground: Color = look.bg,
-    last: Boolean = false, onDone: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null,
+    last: Boolean = false, now: Boolean = false, onDone: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null,
 ) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val focus = LocalFocusManager.current
     val line by animateColorAsState(if (error != null) look.danger else if (focused) look.accent else look.borderControl, tween(Motion.TOUCH), label = "line")
     val single = lines == 1
+    val here = remember { FocusRequester() }
+    // the keyboard comes by itself, once
+    var came by rememberSaveable { mutableStateOf(false) }
+    if (now) LaunchedEffect(Unit) { if (!came) { came = true; here.requestFocus() } }
     Column(modifier, Arrangement.spacedBy(4.dp)) {
         Box {
             BasicTextField(
                 value, onChange,
-                Modifier.fillMaxWidth().padding(top = 8.dp).semantics { contentDescription = label },
+                Modifier.fillMaxWidth().padding(top = 8.dp).focusRequester(here).semantics { contentDescription = label },
                 textStyle = Type.label.copy(color = look.text), singleLine = single, minLines = lines, interactionSource = source,
                 cursorBrush = SolidColor(look.accent),
                 visualTransformation = if (typed == Typed.SECRET) PasswordVisualTransformation() else VisualTransformation.None,
@@ -318,23 +344,30 @@ fun Segments(options: List<String>, current: Int, modifier: Modifier = Modifier,
     }
 }
 
-/** Tabs below a title: as wide as their words if they do not fit side by side. */
+/** Tabs below a title: as wide as their words if they do not fit side by side. The line below slides to the one that is chosen. */
 @Composable
 fun Tabs(options: List<String>, current: Int, onSelect: (Int) -> Unit) = Column(Modifier.background(look.bg)) {
     val scrolls = options.size > 4
-    Row(if (scrolls) Modifier.horizontalScroll(rememberScrollState()) else Modifier.fillMaxWidth()) {
-        options.forEachIndexed { i, text ->
-            val shown = remember { BringIntoViewRequester() }
-            LaunchedEffect(current) { if (i == current) shown.bringIntoView() }
-            Box(
-                (if (scrolls) Modifier.bringIntoViewRequester(shown) else Modifier.weight(1f)).height(Sizes.control).tap(RoundedCornerShape(0.dp), role = Role.Tab) { onSelect(i) }
-                    .semantics { selected = i == current }.padding(horizontal = if (scrolls) 16.dp else 0.dp),
-                Alignment.Center,
-            ) {
-                Text(text, color = if (i == current) look.accentText else look.muted, style = Type.tab, maxLines = 1)
-                if (i == current) Box(Modifier.align(Alignment.BottomCenter).width(36.dp).height(3.dp).background(look.accent, CircleShape))
+    val places = remember(options) { mutableStateMapOf<Int, Pair<Float, Float>>() }
+    Column(if (scrolls) Modifier.horizontalScroll(rememberScrollState()) else Modifier.fillMaxWidth()) {
+        Row(if (scrolls) Modifier else Modifier.fillMaxWidth()) {
+            options.forEachIndexed { i, text ->
+                val shown = remember { BringIntoViewRequester() }
+                LaunchedEffect(current) { if (i == current) shown.bringIntoView() }
+                val ink by animateColorAsState(if (i == current) look.accentText else look.muted, tween(Motion.STATE), label = "ink")
+                Box(
+                    (if (scrolls) Modifier.bringIntoViewRequester(shown) else Modifier.weight(1f)).height(45.dp).tap(RoundedCornerShape(0.dp), role = Role.Tab) { onSelect(i) }
+                        .onPlaced { places[i] = it.positionInParent().x to it.size.width.toFloat() }.semantics { selected = i == current }.padding(horizontal = if (scrolls) 16.dp else 0.dp),
+                    Alignment.Center,
+                ) { Text(text, Modifier.padding(top = 3.dp), ink, style = Type.tab, maxLines = 1) }
             }
         }
+        val wide = with(LocalDensity.current) { 36.dp.toPx() }
+        val place = places[current]
+        if (place != null) {
+            val x by animateFloatAsState(place.first + (place.second - wide) / 2, tween(Motion.STATE, easing = Motion.rest), label = "line")
+            Box(Modifier.offset { IntOffset(x.toInt(), 0) }.width(36.dp).height(3.dp).background(look.accent, CircleShape))
+        } else Spacer(Modifier.height(3.dp))
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(look.border))
 }
@@ -447,11 +480,70 @@ fun Tag(text: String, ground: Color = look.surface2, ink: Color = look.muted) =
 fun Badge(icon: ImageVector, size: Dp = 40.dp, ground: Color = look.accentSoft, ink: Color = look.accentText) =
     Box(Modifier.size(size).background(ground, CircleShape), Alignment.Center) { Pic(icon, ink, size * 0.55f) }
 
-/** The round button that ticks something off. */
+/**
+ * The round button that ticks something off. With [done] it fills first, so that one sees what one has done, and the phone
+ * answers to the finger; without, it only leads to a form.
+ */
 @Composable
-fun CheckButton(label: String, onClick: () -> Unit) = Box(
-    Modifier.size(Sizes.control).tap(CircleShape, onTap = onClick).semantics { contentDescription = label }, Alignment.Center,
-) { Badge(Icons.Check) }
+fun CheckButton(label: String, done: Boolean = true, onClick: () -> Unit) {
+    var filled by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+    val ground by animateColorAsState(if (filled) look.accent else look.accentSoft, tween(Motion.TOUCH), label = "ground")
+    val ink by animateColorAsState(if (filled) look.onAccent else look.accentText, tween(Motion.TOUCH), label = "ink")
+    // whoever leaves the page in this moment has ticked it off all the same
+    val open = remember { booleanArrayOf(false) }
+    val finish by rememberUpdatedState(onClick)
+    DisposableEffect(Unit) { onDispose { if (open[0]) finish() } }
+    if (filled) LaunchedEffect(Unit) {
+        delay(Motion.STATE.toLong())
+        open[0] = false
+        finish()
+        // it may be due again at once, e.g. in the evening
+        delay(600)
+        filled = false
+    }
+    Box(
+        Modifier.size(Sizes.control).tap(CircleShape, enabled = !filled) {
+            if (done) {
+                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                open[0] = true
+                filled = true
+            } else onClick()
+        }.semantics { contentDescription = label },
+        Alignment.Center,
+    ) { Badge(Icons.Check, ground = ground, ink = ink) }
+}
+
+/** Pushing a row to the right does the same as its check mark. */
+@Composable
+fun Pushable(enabled: Boolean, shape: Shape, modifier: Modifier = Modifier, onDone: () -> Unit, content: @Composable () -> Unit) {
+    if (!enabled) return Box(modifier) { content() }
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val pushed = remember { Animatable(0f) }
+    BoxWithConstraints(modifier) {
+        val far = with(LocalDensity.current) { minOf(140.dp.toPx(), constraints.maxWidth * 0.35f) }
+        val enough = pushed.value > far
+        LaunchedEffect(enough) { if (enough) haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) }
+        if (pushed.value > 0f) Box(
+            Modifier.matchParentSize().clip(shape).background(if (enough) look.accent else look.accentSoft).padding(start = 22.dp), Alignment.CenterStart,
+        ) { Pic(Icons.Check, if (enough) look.onAccent else look.accentText) }
+        Box(
+            Modifier.offset { IntOffset(pushed.value.toInt(), 0) }.draggable(
+                rememberDraggableState { by -> scope.launch { pushed.snapTo((pushed.value + by).coerceAtLeast(0f)) } }, Orientation.Horizontal,
+                onDragStopped = { speed ->
+                    if (pushed.value > far || speed > 2500 && pushed.value > far / 3) {
+                        onDone()
+                        pushed.animateTo(constraints.maxWidth.toFloat(), tween(Motion.GO))
+                        // still there if it is due again, or if a form was opened
+                        delay(500)
+                        pushed.snapTo(0f)
+                    } else pushed.animateTo(0f, tween(Motion.GO, easing = Motion.rest))
+                },
+            ),
+        ) { content() }
+    }
+}
 
 /** A large number with what it counts. */
 @Composable

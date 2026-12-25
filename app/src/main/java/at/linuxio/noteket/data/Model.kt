@@ -288,12 +288,20 @@ data class Library(
 ) {
     val empty get() = pets.isEmpty() && vets.isEmpty() && foods.isEmpty()
 
-    fun pet(id: Long?) = pets.firstOrNull { it.id == id }
-    fun entry(id: Long?) = entries.firstOrNull { it.id == id }
+    // Looked up again and again while a list is drawn. What is delegated is no part of a backup and does not count when two are compared.
+    private val petById by lazy { pets.associateBy { it.id } }
+    private val entryById by lazy { entries.associateBy { it.id } }
+    private val entriesByPet by lazy { entries.groupBy { it.petId } }
+    private val filesByOwner by lazy { attachments.groupBy { it.owner to it.ownerId } }
+
+    fun pet(id: Long?) = petById[id]
+    fun entry(id: Long?) = entryById[id]
+    /** Newest first. */
+    fun entriesOf(petId: Long): List<Entry> = entriesByPet[petId].orEmpty()
     fun plan(id: Long?) = plans.firstOrNull { it.id == id }
     fun food(id: Long?) = foods.firstOrNull { it.id == id }
     fun vet(id: Long?) = vets.firstOrNull { it.id == id }
-    fun files(owner: Owner, id: Long) = attachments.filter { it.owner == owner && it.ownerId == id }
+    fun files(owner: Owner, id: Long): List<Attachment> = filesByOwner[owner to id].orEmpty()
 
     /** Every file something here refers to. */
     fun fileNames(): Set<String> =

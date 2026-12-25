@@ -71,7 +71,7 @@ fun ReportPage(petId: Long) {
             }
         }
         BottomAction {
-            Button("Save", Modifier.weight(1f), Icons.Folder, enabled = !busy && chosen.isNotEmpty()) { save.launch("${pet.name}-$today.pdf") }
+            Button("Save", Modifier.weight(1f), Icons.Folder, enabled = !busy && chosen.isNotEmpty()) { shell.fetch(save, "${pet.name}-$today.pdf") }
             Button("Share", Modifier.weight(1f), Icons.Share, primary = true, enabled = !busy && chosen.isNotEmpty()) {
                 busy = true
                 shell.run { try { shell.share(listOf(make()), "Report about ${pet.name}") } finally { busy = false } }

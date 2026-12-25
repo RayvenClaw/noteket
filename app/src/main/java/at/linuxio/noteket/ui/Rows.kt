@@ -103,8 +103,9 @@ fun PlanRow(plan: Plan, modifier: Modifier = Modifier, withPet: Boolean = true, 
     val library = library
     val pet = library.pet(plan.petId)
     val late = plan.overdue(now)
-    Row(
-        modifier.fillMaxWidth().heightIn(min = if (plain) 60.dp else 76.dp)
+    val form = needsForm(plan.kind)
+    Pushable(plan.open && !plain, RoundedCornerShape(Sizes.card), modifier, { shell.finish(library, plan) }) { Row(
+        Modifier.fillMaxWidth().heightIn(min = if (plain) 60.dp else 76.dp)
             .tap(RoundedCornerShape(if (plain) 8.dp else Sizes.card), if (plain) null else look.surface) { shell.go(Page.OnePlan(plan.id)) }
             .padding(horizontal = if (plain) 0.dp else 10.dp, vertical = if (plain) 8.dp else 10.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
@@ -120,8 +121,8 @@ fun PlanRow(plan: Plan, modifier: Modifier = Modifier, withPet: Boolean = true, 
             val more = parts(if (plan.title.isNotBlank()) planLabel(plan.kind) else null, if (plan.every > 0) plan.rhythm() else null)
             if (!plain && more.isNotEmpty()) Text(more, color = look.muted, style = Type.small)
         }
-        if (plan.open) CheckButton("Done with ${plan.name}") { shell.finish(library, plan) }
-    }
+        if (plan.open) CheckButton("Done with ${plan.name}", !form) { shell.finish(library, plan) }
+    } }
 }
 
 /** Ticks it off at once, or asks first what came of it. */

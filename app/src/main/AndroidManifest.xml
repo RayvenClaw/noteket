@@ -7,6 +7,8 @@
     <!-- reminders for medicine come at their minute -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- the app lock: the phone asks for finger, face or PIN, and tells only whether it was right -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <!-- which apps can be opened from here -->
     <queries>
@@ -15,12 +17,14 @@
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="geo" /></intent>
     </queries>
 
-    <!-- Google's cloud backup gets nothing. A copy from phone to phone by cable or Wi-Fi is fine. -->
+    <!-- Google's cloud backup gets nothing. A copy from phone to phone by cable or Wi-Fi is fine. When the app is removed,
+         Android asks whether its data shall stay. -->
     <application
         android:name=".App"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/extraction"
         android:fullBackupContent="@xml/old_extraction"
+        android:hasFragileUserData="true"
         android:icon="@mipmap/icon"
         android:label="@string/app"
         android:supportsRtl="true"

@@ -70,7 +70,8 @@ class Files(private val context: Context) {
                 decoder.setTargetSize((info.size.width * scale).toInt().coerceAtLeast(1), (info.size.height * scale).toInt().coerceAtLeast(1))
             }
         }
-        return keep(picture, taken)
+        // the small one is made from the large one while that is at hand, so that no list has to wait for it
+        return keep(picture, taken).also { runCatching { loadSmall(it.file, THUMB) } }
     }
 
     /** Writes a picture as a file of its own. */
@@ -134,9 +135,12 @@ class Files(private val context: Context) {
         val digest = MessageDigest.getInstance("SHA-256")
         write(name) { out ->
             val buffer = ByteArray(64 * 1024)
+            var size = 0L
             while (true) {
                 val n = input.read(buffer)
                 if (n < 0) break
+                size += n
+                if (size > LARGEST) throw IOException("$name is larger than anything this app has written")
                 digest.update(buffer, 0, n)
                 out.write(buffer, 0, n)
             }
@@ -204,6 +208,8 @@ class Files(private val context: Context) {
     companion object {
         const val LONGEST = 2560
         const val SMALL = 640
+        /** As long as the small pictures in lists are. */
+        const val THUMB = 320
         const val LARGEST = 50L * 1024 * 1024
         private val NAME = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|pdf)")
 

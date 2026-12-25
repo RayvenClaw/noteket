@@ -1,0 +1,55 @@
+package at.linuxio.noteket
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import at.linuxio.noteket.data.*
+import at.linuxio.noteket.logic.*
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import kotlin.system.measureNanoTime
+import kotlinx.coroutines.runBlocking
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Many years with several pets. */
+@RunWith(AndroidJUnit4::class)
+class BigTest {
+    private val now = LocalDateTime.of(2026, 12, 25, 14, 0)
+    private val today = now.toLocalDate()
+
+    private fun big(): Library {
+        val pets = (1L..6L).map { Pet(it, "Pet $it", Species.CAT, birthday = today.minusYears(it)) }
+        val entries = (1L..15000L).map {
+            val kind = Kind.entries[(it % Kind.entries.size).toInt()]
+            Entry(it, 1 + it % 6, kind, today.minusDays(it / 4), LocalTime.of(8, 0), "Title ${it % 50}", "Some words about what happened on this day, number $it", value = 4000.0 + it % 300, cost = it % 900)
+        }
+        val attachments = (1L..4000L).map { Attachment(it, Owner.ENTRY, it * 3, "%08x-0000-4000-8000-000000000000.jpg".format(it), size = 1000) }
+        val plans = (1L..120L).map { Plan(it, 1 + it % 6, Kind.CARE, "Plan $it", due = today.plusDays(it % 40 - 5), anchor = today, every = 1, unit = Every.WEEK) }
+        return Library(pets, entries, plans, attachments = attachments)
+    }
+
+    private fun time(name: String, times: Int = 5, work: () -> Unit) {
+        work()
+        val best = (1..times).minOf { measureNanoTime(work) } / 1e6
+        println("BIG %-34s %8.2f ms".format(name, best))
+    }
+
+    @Test fun `how long things take`() = runBlocking {
+        val library = big()
+        val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), Db::class.java).allowMainThreadQueries().build()
+        runBlocking { db.tables().replace(library) }
+        time("read all tables") { runBlocking { db.tables().library() } }
+        time("make the search index") { SearchIndex(library) }
+        val index = SearchIndex(library)
+        time("search typing 8 letters") { for (i in 1..8) index.find("happened".take(i)) }
+        time("40 rows: their files") { for (e in library.entries.take(40)) library.files(Owner.ENTRY, e.id) }
+        time("trend of 6 pets") { for (p in library.pets) library.trend(p, today) }
+        time("moments") { library.moments(LocalTime.of(9, 0), true, now) }
+        time("group by month") { library.entries.groupBy { it.date.month() } }
+        time("suggestions") { library.suggestions(Kind.CARE, Species.CAT) }
+        time("costs of a year") { costs(library.entries, today.minusYears(1), today) }
+        db.close()
+    }
+}

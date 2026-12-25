@@ -4,6 +4,8 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
@@ -127,9 +130,12 @@ fun TimeDialog(value: LocalTime, onClose: () -> Unit, onPick: (LocalTime) -> Uni
 @Composable
 fun Photo(name: String, longest: Int, modifier: Modifier = Modifier, description: String? = null, scale: ContentScale = ContentScale.Crop, ground: Color = look.surface2) {
     val files = shell.app.files
-    val picture by produceState(files.ready(name, longest), name, longest) { if (value == null) value = files.load(name, longest) }
+    val ready = remember(name, longest) { files.ready(name, longest) }
+    val picture by produceState(ready, name, longest) { if (value == null) value = files.load(name, longest) }
+    // one that was not there yet comes gently
+    val seen by animateFloatAsState(if (picture != null) 1f else 0f, tween(Motion.STATE), label = "seen")
     Box(modifier.background(ground)) {
-        picture?.let { Image(remember(it) { it.asImageBitmap() }, description, Modifier.fillMaxSize(), contentScale = scale) }
+        picture?.let { Image(remember(it) { it.asImageBitmap() }, description, Modifier.fillMaxSize().graphicsLayer { alpha = if (ready != null) 1f else seen }, contentScale = scale) }
     }
 }
 
@@ -172,7 +178,7 @@ fun rememberTaking(many: Boolean = true, onTaken: (List<Attachment>) -> Unit): T
     }
 
     val classic = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { take(if (many) it else it.take(1)) }
-    val otherWay = { classic.launch(arrayOf("image/*")) }
+    val otherWay = { shell.fetch(classic, arrayOf("image/*")) }
     val one = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { take(listOfNotNull(it), otherWay) }
     val several = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { take(it, otherWay) }
     val pdf = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { take(it) }
@@ -187,10 +193,10 @@ fun rememberTaking(many: Boolean = true, onTaken: (List<Attachment>) -> Unit): T
             val file = File(context.cacheDir, "camera/${UUID.randomUUID()}.jpg").apply { parentFile?.mkdirs() }
             shot = file.path
             // a phone without a camera app
-            runCatching { camera.launch(FileProvider.getUriForFile(context, "${context.packageName}.files", file)) }.onFailure { shell.say("There is no camera app on this phone.") }
+            runCatching { shell.fetch(camera, FileProvider.getUriForFile(context, "${context.packageName}.files", file)) }.onFailure { shell.say("There is no camera app on this phone.") }
         },
-        pictures = { runCatching { if (many) several.launch(images) else one.launch(images) }.onFailure { shell.say("There is no app to choose pictures with.") } },
-        document = { runCatching { pdf.launch(arrayOf("application/pdf")) }.onFailure { shell.say("There is no app to choose files with.") } },
+        pictures = { runCatching { shell.fetch(if (many) several else one, images) }.onFailure { shell.say("There is no app to choose pictures with.") } },
+        document = { runCatching { shell.fetch(pdf, arrayOf("application/pdf")) }.onFailure { shell.say("There is no app to choose files with.") } },
         busy = busy > 0,
     )
 }

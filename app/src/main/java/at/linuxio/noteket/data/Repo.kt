@@ -2,10 +2,13 @@ package at.linuxio.noteket.data
 
 import androidx.room.withTransaction
 import at.linuxio.noteket.logic.advance
+import at.linuxio.noteket.logic.heading
+import at.linuxio.noteket.logic.headline
 import at.linuxio.noteket.logic.name
 import at.linuxio.noteket.logic.plain
 import at.linuxio.noteket.logic.tick
 import at.linuxio.noteket.logic.usualReminders
+import java.io.IOException
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -30,7 +33,7 @@ data class Again(val due: LocalDate, val time: LocalTime? = null, val every: Int
  * The one way to read and change things. All of it is kept in memory: a life with several pets is a few thousand
  * entries, and so every page, the search, the reminders and the backup look at the same, whole picture.
  */
-class Repo(private val db: Db, private val files: Files, private val store: Store) {
+class Repo(private val db: Db, private val files: Files, private val store: Store, val trash: Trash) {
     private val tables = db.tables()
     private val _library = MutableStateFlow<Library?>(null)
     /** null until it has been read. */
@@ -64,6 +67,24 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
     /** Room answers -1 if the row was there already. */
     private fun rowId(answer: Long, old: Long) = if (answer == -1L) old else answer
 
+    /** Deletes, but keeps it in the trash for some weeks. */
+    private suspend fun discard(title: String, gone: Library): Undo {
+        val kept = withContext(Dispatchers.IO) { trash.keep(title, gone) }
+        tables.remove(gone)
+        return { bringBack(kept) }
+    }
+
+    /** Out of the trash again. What belongs to a pet needs that pet. */
+    suspend fun bringBack(gone: Gone) {
+        val all = load()
+        val pets = (all.pets + gone.what.pets).map { it.id }.toSet()
+        val needs = gone.what.run { entries.map { it.petId } + plans.map { it.petId } + diets.map { it.petId } + attachments.filter { it.owner == Owner.PET }.map { it.ownerId } }
+        // a food goes on without a pet that is not there any more
+        if (gone.what.foods.isEmpty() && needs.any { it !in pets }) throw IOException("The pet it belongs to is deleted as well. Bring that back first.")
+        change { tables.put(gone.what.copy(diets = gone.what.diets.filter { it.petId in pets })) }
+        trash.drop(gone.id)
+    }
+
     private fun undo(added: Library = Library(), old: Library = Library()): Undo = { change { tables.remove(added); tables.put(old) } }
 
     // ---- pets ----
@@ -86,8 +107,7 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
             diets = all.diets.filter { it.petId == petId },
             attachments = all.attachments.filter { if (it.owner == Owner.PET) it.ownerId == petId else it.ownerId in of },
         )
-        tables.remove(gone)
-        undo(old = gone)
+        discard(all.pet(petId)?.name.orEmpty(), gone)
     }
 
     // ---- entries ----
@@ -132,9 +152,9 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
     }
 
     suspend fun removeEntry(entryId: Long): Undo = change { all ->
-        val gone = Library(entries = all.entries.filter { it.id == entryId }, attachments = all.files(Owner.ENTRY, entryId))
-        tables.remove(gone)
-        undo(old = gone)
+        val entry = all.entry(entryId)
+        val title = listOfNotNull(all.pet(entry?.petId)?.name, entry?.heading(store.settings.value.imperial)).joinToString(": ")
+        discard(title, Library(entries = listOfNotNull(entry), attachments = all.files(Owner.ENTRY, entryId)))
     }
 
     // ---- plans ----
@@ -169,9 +189,7 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
     }
 
     suspend fun removePlan(planId: Long): Undo = change { all ->
-        val gone = Library(plans = all.plans.filter { it.id == planId })
-        tables.remove(gone)
-        undo(old = gone)
+        discard(all.plan(planId)?.let(all::headline).orEmpty(), Library(plans = all.plans.filter { it.id == planId }))
     }
 
     // ---- food ----
@@ -199,9 +217,7 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
     suspend fun save(diet: Diet): Long = change { rowId(tables.put(diet), diet.id) }
 
     suspend fun removeFood(foodId: Long): Undo = change { all ->
-        val gone = Library(foods = all.foods.filter { it.id == foodId }, diets = all.diets.filter { it.foodId == foodId })
-        tables.remove(gone)
-        undo(old = gone)
+        discard(all.food(foodId)?.name.orEmpty(), Library(foods = all.foods.filter { it.id == foodId }, diets = all.diets.filter { it.foodId == foodId }))
     }
 
     // ---- contacts and papers ----
@@ -209,27 +225,31 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
     suspend fun save(vet: Vet): Long = change { rowId(tables.put(vet), vet.id) }
 
     suspend fun removeVet(vetId: Long): Undo = change { all ->
-        val gone = Library(vets = all.vets.filter { it.id == vetId })
-        tables.remove(gone)
-        undo(old = gone)
+        discard(all.vet(vetId)?.name.orEmpty(), Library(vets = all.vets.filter { it.id == vetId }))
     }
 
     suspend fun addPapers(petId: Long, papers: List<Attachment>) =
         change { tables.putAttachments(papers.map { it.copy(id = 0, owner = Owner.PET, ownerId = petId) }) }
 
     suspend fun removeAttachment(id: Long): Undo = change { all ->
-        val gone = Library(attachments = all.attachments.filter { it.id == id })
-        tables.remove(gone)
-        undo(old = gone)
+        val gone = all.attachments.filter { it.id == id }
+        discard(listOfNotNull(all.pet(gone.firstOrNull()?.ownerId)?.name, gone.firstOrNull()?.name?.ifEmpty { "Picture" }).joinToString(": "), Library(attachments = gone))
     }
 
     // ---- all of it ----
 
-    suspend fun replace(all: Library) = change { tables.replace(all) }
+    /** The trash goes with what it came from: its numbers could mean something else in another library. */
+    suspend fun replace(all: Library) {
+        change { tables.replace(all) }
+        withContext(Dispatchers.IO) { trash.empty() }
+    }
 
     /** Deletes the files nothing refers to any more. */
     suspend fun clean() = lock.withLock {
-        withContext(Dispatchers.IO) { files.clean(tables.library().fileNames()) }
+        withContext(Dispatchers.IO) {
+            trash.clean()
+            files.clean(tables.library().fileNames() + trash.fileNames())
+        }
     }
 
     companion object {

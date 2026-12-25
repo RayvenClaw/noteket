@@ -38,10 +38,10 @@ import at.linuxio.noteket.logic.count
 import at.linuxio.noteket.logic.number
 import at.linuxio.noteket.logic.readNumber
 
-/** A page to fill in. Leaving it with something typed asks first. */
+/** A page to fill in. Leaving it with something typed asks first; saving it with something [missing] says what. */
 @Composable
 fun FormPage(
-    title: String, dirty: Boolean, canSave: Boolean = true, save: String = "Save", actions: @Composable RowScope.() -> Unit = {}, onSave: suspend () -> Unit,
+    title: String, dirty: Boolean, missing: String? = null, save: String = "Save", actions: @Composable RowScope.() -> Unit = {}, onSave: suspend () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shell = shell
@@ -54,7 +54,8 @@ fun FormPage(
         TopBar(title, { leave() }, actions)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(Sizes.pad), Arrangement.spacedBy(16.dp), content = content)
         BottomAction {
-            Button(save, Modifier.weight(1f), Icons.Check, primary = true, enabled = canSave && !saving) {
+            Button(save, Modifier.weight(1f), Icons.Check, primary = true, enabled = !saving) {
+                if (missing != null) return@Button shell.say(missing)
                 saving = true
                 shell.run { try { onSave() } finally { saving = false } }
             }
@@ -71,8 +72,8 @@ fun Ask(text: String, content: @Composable () -> Unit) = Column(verticalArrangem
 
 /** A weight with its unit; what is typed stays as it is until it is saved. */
 @Composable
-fun WeightField(label: String, text: String, unit: WeightUnit, modifier: Modifier = Modifier, ground: androidx.compose.ui.graphics.Color = look.bg, onText: (String) -> Unit, onUnit: (WeightUnit) -> Unit) = Field(
-    text, onText, label, modifier, typed = Typed.NUMBER, ground = ground, error = if (text.isNotBlank() && readNumber(text) == null) "Not a number" else null,
+fun WeightField(label: String, text: String, unit: WeightUnit, modifier: Modifier = Modifier, now: Boolean = false, onText: (String) -> Unit, onUnit: (WeightUnit) -> Unit) = Field(
+    text, onText, label, modifier, typed = Typed.NUMBER, now = now, error = if (text.isNotBlank() && readNumber(text) == null) "Not a number" else null,
     trailing = {
         Row(Modifier.padding(4.dp)) {
             for (u in WeightUnit.of(settings.imperial)) Box(
@@ -118,10 +119,10 @@ fun PetForm(id: Long) {
     val taking = rememberTaking(many = false) { taken -> pet = pet.copy(photo = taken.first().file) }
 
     FormPage(
-        if (old == null) "New pet" else "Edit ${old.name}", pet != initial || weightsChanged, pet.name.isNotBlank() && !wrong,
+        if (old == null) "New pet" else "Edit ${old.name}", pet != initial || weightsChanged, if (pet.name.isBlank()) "Give it a name first." else if (wrong) "Look at the target weight again." else null,
         actions = {
             if (old != null) IconButton(Icons.Trash, "Delete ${old.name}") {
-                val entries = library.entries.count { it.petId == id }
+                val entries = library.entriesOf(id).size
                 shell.question = Question("Delete ${old.name}?", "With ${count(entries, "entry", "entries")}, all pictures and plans. If ${old.name} died or moved away, you can say so on this page instead, and keep everything.", "Delete", danger = true) {
                     shell.act("${old.name} deleted") { shell.repo.removePet(id).also { shell.nav.choose(Page.Pets) } }
                 }

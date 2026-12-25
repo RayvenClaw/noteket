@@ -40,7 +40,7 @@ fun weightChange(grams: Double, imperial: Boolean = false, locale: Locale = Loca
 }
 
 fun Library.weights(petId: Long): List<Entry> =
-    entries.filter { it.petId == petId && it.kind == Kind.WEIGHT && it.value != null }.sortedWith(compareBy({ it.date }, { it.time }, { it.id }))
+    entriesOf(petId).filter { it.kind == Kind.WEIGHT && it.value != null }.sortedWith(compareBy({ it.date }, { it.time }, { it.id }))
 
 data class Trend(
     val latest: Entry,

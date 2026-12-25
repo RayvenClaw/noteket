@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -22,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,12 +58,14 @@ import at.linuxio.noteket.logic.weight
 import at.linuxio.noteket.logic.weightChange
 import at.linuxio.noteket.logic.weights
 import java.time.temporal.ChronoUnit
+import kotlinx.coroutines.launch
 
 /** Everybody, and what is about all of them. */
 @Composable
 fun PetsPage() = Column(Modifier.fillMaxSize()) {
     val shell = shell
     val library = library
+    var ordering by rememberSaveable { mutableStateOf(false) }
     MainBar("Pets")
     if (library.pets.isEmpty()) {
         Empty(Icons.Paw, "Nobody here yet", "Dogs, cats, rabbits, birds, fish, tortoises: every pet gets a page of its own.", "Add your first pet", Modifier.weight(1f)) { shell.go(Page.PetForm()) }
@@ -73,10 +78,16 @@ fun PetsPage() = Column(Modifier.fillMaxSize()) {
             val some = groups[i] ?: continue
             Column(side, Arrangement.spacedBy(10.dp)) {
                 if (title.isNotEmpty()) Text(title, Modifier.padding(top = 6.dp), look.muted, style = Type.muted.strong())
-                for (pet in some) PetRow(pet)
+                for ((at, pet) in some.withIndex()) if (ordering) OrderRow(pet, at > 0, at < some.lastIndex) { by ->
+                    val new = library.pets.toMutableList().apply { val a = indexOf(pet); val b = indexOf(some[at + by]); this[a] = some[at + by]; this[b] = pet }
+                    shell.run { shell.repo.order(new) }
+                } else PetRow(pet)
             }
         }
-        Button("Add a pet", side.fillMaxWidth(), Icons.Plus) { shell.go(Page.PetForm()) }
+        Row(side.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            Button("Add a pet", Modifier.weight(1.4f), Icons.Plus) { shell.go(Page.PetForm()) }
+            if (library.pets.size > 1) Button(if (ordering) "Done" else "Order", Modifier.weight(1f), if (ordering) Icons.Check else Icons.Sort) { ordering = !ordering }
+        }
         Card(side, 2.dp) {
             Heading("Around your pets")
             NavRow("Vets and contacts", "Numbers and addresses, also for an emergency", Icons.Call) { shell.go(Page.Vets) }
@@ -88,7 +99,7 @@ fun PetsPage() = Column(Modifier.fillMaxSize()) {
 }
 
 @Composable
-private fun PetRow(pet: Pet) {
+fun PetRow(pet: Pet) {
     val shell = shell
     Row(
         Modifier.fillMaxWidth().tap(RoundedCornerShape(Sizes.card), look.surface) { shell.go(Page.OnePet(pet.id)) }.padding(14.dp),
@@ -105,6 +116,16 @@ private fun PetRow(pet: Pet) {
     }
 }
 
+@Composable
+private fun OrderRow(pet: Pet, up: Boolean, down: Boolean, onMove: (Int) -> Unit) = Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(Sizes.card)).background(look.surface).padding(14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+) {
+    Avatar(pet, 44.dp)
+    Text(pet.name, Modifier.weight(1f), look.text, style = Type.heading, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    IconButton(Icons.Up, "Move ${pet.name} up", enabled = up) { onMove(-1) }
+    IconButton(Icons.Down, "Move ${pet.name} down", enabled = down) { onMove(1) }
+}
+
 private val petTabs = listOf("Overview", "Diary", "Weight", "Health", "Food", "Pictures")
 
 /** One pet, with all that is known about it. */
@@ -113,7 +134,9 @@ fun PetPage(id: Long, start: Int) {
     val shell = shell
     val library = library
     val pet = library.pet(id) ?: return
-    var tab by rememberSaveable { mutableStateOf(start) }
+    val pager = rememberPagerState(start) { petTabs.size }
+    val scope = rememberCoroutineScope()
+    fun turn(to: Int) { scope.launch { pager.animateScrollToPage(to) } }
     Hued(pet.hue) {
         Column(Modifier.fillMaxSize()) {
             TopBar(pet.name, { shell.back() }) {
@@ -121,18 +144,20 @@ fun PetPage(id: Long, start: Int) {
                 IconButton(Icons.Edit, "Edit ${pet.name}") { shell.go(Page.PetForm(id)) }
                 if (pet.present) IconButton(Icons.Plus, "Add for ${pet.name}") { shell.adding = id }
             }
-            Tabs(petTabs, tab) { tab = it }
-            when (tab) {
-                0 -> Overview(pet)
-                1 -> {
-                    val entries = library.entries.filter { it.petId == id }
-                    if (entries.isEmpty()) Empty(Icons.Note, "Nothing about ${pet.name} yet", "Whatever you want to find again.", "Add an entry") { shell.adding = id }
-                    else EntryList(entries, Modifier.weight(1f).padding(top = 6.dp), withPet = false)
+            Tabs(petTabs, pager.targetPage, ::turn)
+            HorizontalPager(pager, Modifier.weight(1f), verticalAlignment = Alignment.Top) { page ->
+                when (page) {
+                    0 -> Overview(pet) { turn(2) }
+                    1 -> {
+                        val entries = library.entriesOf(id)
+                        if (entries.isEmpty()) Empty(Icons.Note, "Nothing about ${pet.name} yet", "Whatever you want to find again.", "Add an entry") { shell.adding = id }
+                        else EntryList(entries, Modifier.padding(top = 6.dp), withPet = false)
+                    }
+                    2 -> WeightTab(pet)
+                    3 -> HealthTab(pet)
+                    4 -> FoodTab(pet)
+                    5 -> PicturesTab(pet)
                 }
-                2 -> WeightTab(pet)
-                3 -> HealthTab(pet)
-                4 -> FoodTab(pet)
-                5 -> PicturesTab(pet)
             }
         }
     }
@@ -143,7 +168,7 @@ private fun TabPage(content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Sizes.pad), Arrangement.spacedBy(14.dp), content = content)
 
 @Composable
-private fun Overview(pet: Pet) = TabPage {
+private fun Overview(pet: Pet, onWeight: () -> Unit) = TabPage {
     val shell = shell
     val library = library
     val today = today
@@ -160,7 +185,7 @@ private fun Overview(pet: Pet) = TabPage {
     if (pet.allergies.isNotBlank()) Notice(pet.allergies, Icons.Alert, danger = true, title = "Allergies")
     if (pet.conditions.isNotBlank()) Notice(pet.conditions, Icons.Pulse, title = "Conditions")
     library.trend(pet, today)?.let { trend ->
-        Card(onClick = { shell.nav.swap(Page.OnePet(pet.id, 2)) }) {
+        Card(onClick = onWeight) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column {
                     Text(weight(trend.latest.value!!, settings.imperial), color = look.text, style = Type.figure)
@@ -293,7 +318,7 @@ private fun HealthTab(pet: Pet) = TabPage {
     val shell = shell
     val library = library
     val today = today
-    val entries = library.entries.filter { it.petId == pet.id }
+    val entries = library.entriesOf(pet.id)
     val plans = library.plans.filter { it.petId == pet.id && it.open }
 
     @Composable
@@ -379,7 +404,7 @@ private fun FoodTab(pet: Pet) = TabPage {
             NavRow(parts(food.name, food.brand), parts(diet.perDay?.let { "${number(it, 0)} g a day" }, "${diet.since.text()} to ${diet.until?.text() ?: "today"}", diet.verdict?.label), Icons.History, look.muted) { shell.go(Page.FoodForm(food.id)) }
         }
     }
-    val notes = library.entries.filter { it.petId == pet.id && it.kind == Kind.FOOD }.take(6)
+    val notes = library.entriesOf(pet.id).filter { it.kind == Kind.FOOD }.take(6)
     Card(spacing = 2.dp) {
         CardHead("Appetite and treats", if (pet.present) "Add" else null) { shell.go(Page.EntryForm(Kind.FOOD, petId = pet.id)) }
         if (notes.isEmpty()) Muted("If it eats less than usual, or does not tolerate something.")
@@ -392,7 +417,7 @@ private fun PicturesTab(pet: Pet) {
     val shell = shell
     val library = library
     val pictures = remember(library, pet.id) {
-        val dates = library.entries.filter { it.petId == pet.id }.associate { it.id to it.date }
+        val dates = library.entriesOf(pet.id).associate { it.id to it.date }
         library.attachments.filter { it.owner == Owner.ENTRY && it.isImage && it.ownerId in dates }.distinctBy { it.file }.map { it to (it.day ?: dates.getValue(it.ownerId)) }.sortedByDescending { it.second }
     }
     if (pictures.isEmpty()) {

@@ -40,12 +40,14 @@ class NextWidget : AppWidgetProvider() {
         fun refresh(context: Context, library: Library, now: LocalDateTime = LocalDateTime.now()) {
             val manager = AppWidgetManager.getInstance(context) ?: return
             val ids = manager.getAppWidgetIds(ComponentName(context, NextWidget::class.java))
-            if (ids != null && ids.isNotEmpty()) manager.updateAppWidget(ids, views(context, library, now))
+            if (ids != null && ids.isNotEmpty()) manager.updateAppWidget(ids, views(context, library, now, (context.applicationContext as App).lock.on))
         }
 
-        fun views(context: Context, library: Library, now: LocalDateTime): RemoteViews {
+        /** While the app has a lock, the home screen says only how much there is. */
+        fun views(context: Context, library: Library, now: LocalDateTime, hidden: Boolean = false): RemoteViews {
             val here = library.pets.filter { it.present }.map { it.id }.toSet()
-            val plans = library.plans.filter { it.open && it.petId in here }.take(rows.size)
+            val open = library.plans.filter { it.open && it.petId in here }
+            val plans = if (hidden) emptyList() else open.take(rows.size)
             val views = RemoteViews(context.packageName, R.layout.widget)
             for ((i, row) in rows.withIndex()) {
                 val plan = plans.getOrNull(i)
@@ -56,8 +58,10 @@ class NextWidget : AppWidgetProvider() {
                 views.setTextColor(row.third, context.getColor(if (plan.overdue(now)) R.color.widget_warn else R.color.widget_muted))
             }
             views.setViewVisibility(R.id.nothing, if (plans.isEmpty()) View.VISIBLE else View.GONE)
-            val open = Intent(context, MainActivity::class.java).setAction(MainActivity.PLANNER).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            views.setOnClickPendingIntent(R.id.widget, PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            val due = open.count { it.due <= now.toLocalDate() }
+            views.setTextViewText(R.id.nothing, if (!hidden || open.isEmpty()) context.getString(R.string.nothing) else if (due == 0) "Nothing due today" else "$due due today")
+            val page = Intent(context, MainActivity::class.java).setAction(MainActivity.PLANNER).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            views.setOnClickPendingIntent(R.id.widget, PendingIntent.getActivity(context, 0, page, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             return views
         }
     }

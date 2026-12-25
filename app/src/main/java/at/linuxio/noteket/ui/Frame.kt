@@ -1,15 +1,18 @@
 package at.linuxio.noteket.ui
 
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.SeekableTransitionState
+import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -50,6 +53,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,7 +72,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import at.linuxio.noteket.data.Theme
 import at.linuxio.noteket.logic.overdue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Everything on the screen. */
 @Composable
@@ -76,6 +82,7 @@ fun Frame(shell: Shell) {
     val settings by shell.app.store.settings.collectAsState()
     val library by shell.repo.library.collectAsState()
     var now by remember { mutableStateOf(shell.clock()) }
+    val holder = rememberSaveableStateHolder()
     LaunchedEffect(shell) {
         while (true) {
             now = shell.clock().withSecond(0).withNano(0)
@@ -95,13 +102,16 @@ fun Frame(shell: Shell) {
     }
     Themed(dark, settings.hue) {
         Box(Modifier.fillMaxSize().background(look.bg)) {
+            val shut by shell.app.lock.shut.collectAsState()
+            if (shut) return@Box LockedPage()
             val all = library ?: return@Box
-            CompositionLocalProvider(LocalShell provides shell, LocalSettings provides settings, LocalLibrary provides all, LocalNow provides now) {
+            // what is being typed is still there after it was opened again
+            holder.SaveableStateProvider("app") { CompositionLocalProvider(LocalShell provides shell, LocalSettings provides settings, LocalLibrary provides all, LocalNow provides now) {
                 Pages(shell.nav)
                 AddSheet()
                 ToastLine(Modifier.align(Alignment.BottomCenter))
                 shell.question?.let { Ask(it) { shell.question = null } }
-            }
+            } }
         }
     }
 }
@@ -109,7 +119,6 @@ fun Frame(shell: Shell) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Pages(nav: Nav) {
-    BackHandler(nav.depth > 1) { nav.back() }
     val holder = rememberSaveableStateHolder()
     var known by remember { mutableStateOf(nav.spots.map { it.key }) }
     LaunchedEffect(nav.spots.toList()) {
@@ -127,25 +136,43 @@ private fun Pages(nav: Nav) {
                 .windowInsetsPadding(bottom.only(WindowInsetsSides.Bottom)),
             Alignment.TopCenter,
         ) {
-            var depth by remember { mutableStateOf(nav.depth) }
-            AnimatedContent(
-                nav.top, Modifier.fillMaxSize(), contentKey = { it.key }, label = "page",
+            val shown = remember { SeekableTransitionState(nav.top) }
+            LaunchedEffect(nav.top) { shown.animateTo(nav.top) }
+            val scope = rememberCoroutineScope()
+            // the page goes along with the finger, and one sees what it uncovers
+            PredictiveBackHandler(nav.depth > 1) { gesture ->
+                val below = nav.below
+                try {
+                    gesture.collect { if (below != null) shown.seekTo(it.progress * 0.6f, below) }
+                    nav.back()
+                } catch (e: CancellationException) {
+                    scope.launch { shown.animateTo(nav.top) }
+                    throw e
+                }
+            }
+            rememberTransition(shown, "page").AnimatedContent(
+                Modifier.fillMaxSize(), contentKey = { it.key },
                 transitionSpec = {
-                    val deeper = nav.depth.compareTo(depth)
-                    val both = initialState.page is Page.Tab && targetState.page is Page.Tab
-                    // what lies deeper comes from the right, what was below it from the left
                     val slide = tween<IntOffset>(Motion.COME, easing = Motion.rest)
-                    val enter = fadeIn(tween(Motion.STATE), 0.35f) +
-                        if (both || deeper == 0) slideInVertically(slide) { 36 } else slideInHorizontally(slide) { if (deeper > 0) 130 else -130 }
-                    ContentTransform(enter, fadeOut(tween(1)), sizeTransform = SizeTransform(clip = false))
+                    when {
+                        // what lies on a page goes to the side, off that page
+                        targetState.depth < initialState.depth -> ContentTransform(
+                            slideInHorizontally(slide) { -it / 6 } + fadeIn(tween(Motion.COME), 0.5f), slideOutHorizontally(slide) { it },
+                            targetContentZIndex = targetState.depth.toFloat(), sizeTransform = null,
+                        )
+                        targetState.depth > initialState.depth -> ContentTransform(
+                            slideInHorizontally(slide) { 130 } + fadeIn(tween(Motion.STATE), 0.35f), ExitTransition.KeepUntilTransitionsFinished,
+                            targetContentZIndex = targetState.depth.toFloat(), sizeTransform = null,
+                        )
+                        else -> ContentTransform(slideInVertically(slide) { 36 } + fadeIn(tween(Motion.STATE), 0.35f), fadeOut(tween(1)), sizeTransform = null)
+                    }
                 },
                 contentAlignment = Alignment.TopCenter,
             ) { spot ->
                 holder.SaveableStateProvider(spot.key) {
-                    Box(Modifier.fillMaxSize().widthIn(max = 720.dp)) { Content(spot.page) }
+                    Box(Modifier.fillMaxSize().background(look.bg), Alignment.TopCenter) { Box(Modifier.fillMaxSize().widthIn(max = 720.dp)) { Content(spot.page) } }
                 }
             }
-            LaunchedEffect(nav.depth) { depth = nav.depth }
         }
         AnimatedVisibility(tab && !typing, enter = slideInVertically(tween(Motion.STATE)) { it }, exit = slideOutVertically(tween(Motion.STATE)) { it }) { TabBar(nav) }
     }
@@ -173,6 +200,7 @@ private fun Content(page: Page) = when (page) {
     Page.Setup -> SetupPage()
     Page.BackupPage -> BackupPage()
     Page.About -> AboutPage()
+    Page.TrashPage -> TrashPage()
 }
 
 @Composable

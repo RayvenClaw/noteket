@@ -297,10 +297,24 @@ class LogicTest {
             pets = listOf(mimi, Pet(id = 2, name = "León")),
             entries = listOf(Entry(1, 1, Kind.VET, day("2026-12-01"), title = "Check-up", diagnosis = "Zahnstein"), Entry(2, 2, Kind.SYMPTOM, day("2026-11-01"), title = "Limping", note = "left paw")),
         )
-        assertEquals(listOf(2L), library.search("leon paw").map { it.id })
-        assertEquals(listOf(1L), library.search("zahn december").map { it.id })
-        assertEquals(2, library.search("  ").size)
-        assertTrue(library.search("nothing").isEmpty())
+        val index = SearchIndex(library)
+        assertEquals(listOf(2L), index.find("leon paw").entries.map { it.id })
+        assertEquals(listOf(1L), index.find("zahn december").entries.map { it.id })
+        assertEquals(2, index.find("  ").entries.size)
+        assertTrue(index.find("nothing").nothing)
+    }
+
+    @Test fun `search finds more than entries`() {
+        val library = Library(
+            pets = listOf(mimi.copy(chip = "040098100123456")), plans = listOf(Plan(1, 1, Kind.CARE, "Nails"), Plan(2, 1, Kind.CARE, "Nails long ago", done = true)),
+            vets = listOf(Vet(1, "Dr. Huber", phone = "+43 1 555 0123")), foods = listOf(Food(1, "Crunchies", "Miez")),
+        )
+        val index = SearchIndex(library)
+        assertEquals(listOf("Mimi"), index.find("0400981").pets.map { it.name })
+        assertEquals(listOf(1L), index.find("nails").plans.map { it.id })
+        assertEquals(listOf(1L), index.find("nails mimi").plans.map { it.id })
+        assertEquals("Dr. Huber", index.find("5550123").vets.single().name)
+        assertEquals("Crunchies", index.find("miez").foods.single().name)
     }
 
     @Test fun `expenses by month and kind`() {

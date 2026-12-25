@@ -95,7 +95,8 @@ class ScreenTest {
         shot("00-welcome")
         tap("Add your first pet")
         shot("01-new-pet")
-        rule.onNode(hasText("Save") and hasClickAction()).assertIsNotEnabled()
+        tap("Save")
+        see("Give it a name first.")
         type("Name", "Mimi")
         tap("Cat")
         tap("Female")
@@ -108,7 +109,10 @@ class ScreenTest {
         shot("03-add")
         // the tab of the page behind the sheet has the same name
         rule.onAllNodes(hasText("Weight") and hasClickAction()).onLast().performClick()
-        rule.onNode(hasText("Save") and hasClickAction()).assertIsNotEnabled()
+        tap("Save")
+        see("Type the weight first.")
+        // the keyboard is there already
+        rule.onNode(hasSetTextAction() and hasContentDescription("Weight")).assertIsFocused()
         type("Weight", "4,35")
         press("5 of 9, Ideal")
         shot("04-weight")
@@ -140,6 +144,7 @@ class ScreenTest {
         shot("10-plan-medicine")
         tap("Save")
         waitFor("the plan") { library.plans.any { it.title == "Antibiotic" } }
+        see("Saved")
         val plan = library.plans.first { it.title == "Antibiotic" }
         assertEquals(listOf(1, 7.0, 0.5, LocalDate.of(2026, 12, 25)), listOf(plan.every, plan.stock, plan.perDose, plan.due))
         go(Page.OnePlan(plan.id))
@@ -228,6 +233,96 @@ class ScreenTest {
         waitFor("it to go") { library.entries.none { it.title == "Teeth" } }
         tap("Undo")
         waitFor("it to come back") { library.entries.any { it.title == "Teeth" } }
+    }
+
+    @Test fun `search shows contacts, plans and pets as well`() {
+        open(example = true)
+        press("Search")
+        rule.onNode(hasSetTextAction()).performTextInput("huber")
+        see("Contacts")
+        see("Planned")
+        shot("15b-search-all")
+        rule.onNode(hasSetTextAction()).performTextReplacement("0400981")
+        see("European shorthair")
+        rule.onNode(hasSetTextAction()).performTextReplacement("zzz")
+        see("Nothing found")
+    }
+
+    @Test fun `out of the trash`() {
+        open(example = true)
+        go(Page.OneEntry(library.entries.first { it.title == "Limping" }.id))
+        press("Delete")
+        waitFor("it to go") { library.entries.none { it.title == "Limping" } }
+        go(Page.TrashPage)
+        see("Rex: Limping")
+        shot("73-trash")
+        tap("Bring back")
+        waitFor("it to come back") { library.entries.any { it.title == "Limping" } }
+        see("Nothing here")
+    }
+
+    @Test fun `the same once more`() {
+        open(example = true)
+        val old = library.entries.first { it.title == "Scratching post" }
+        go(Page.OneEntry(old.id))
+        tap("Enter it again for today")
+        tap("Save")
+        waitFor("the second one") { library.entries.count { it.title == "Scratching post" } == 2 }
+        val new = library.entries.first { it.title == "Scratching post" }
+        assertEquals(listOf(old.cost, old.petId, LocalDate.of(2026, 12, 25)), listOf(new.cost, new.petId, new.date))
+    }
+
+    @Test fun `pushing a plan to the right ticks it off`() {
+        open(example = true, Page.Planner)
+        rule.onNode(hasText("Nails") and hasClickAction()).performTouchInput { swipeRight(startX = 100f, endX = width * 0.9f) }
+        waitFor("the entry") { library.entries.any { it.title == "Nails" } }
+        // a small push does nothing
+        val before = library.entries.size
+        rule.onNode(hasText("Meloxicam") and hasClickAction()).performTouchInput { swipeRight(startX = 100f, endX = 200f, durationMillis = 800) }
+        rule.waitForIdle()
+        assertEquals(before, library.entries.size)
+    }
+
+    @Test fun `leaving right after ticking off does not lose it`() {
+        open(example = true)
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithContentDescription("Done with Nails").performClick()
+        rule.mainClock.advanceTimeBy(50)
+        rule.runOnUiThread { shell.go(Page.Diary) }
+        rule.mainClock.autoAdvance = true
+        waitFor("the entry") { library.entries.any { it.title == "Nails" } }
+        rule.waitForIdle()
+        assertEquals(1, library.entries.count { it.title == "Nails" })
+    }
+
+    @Test fun `a new contact is chosen in the form it was made from`() {
+        open(example = true, Page.EntryForm(Kind.VET))
+        tap("Mimi")
+        tap("New contact")
+        type("Name", "Dr. Neu")
+        tap("Save")
+        rule.waitUntilAtLeastOneExists(hasContentDescription("What for"), 5000)
+        tap("Save")
+        waitFor("the visit") { library.vet(library.entries.first { it.kind == Kind.VET }.vetId)?.name == "Dr. Neu" }
+    }
+
+    @Test fun `a pet's pages lie side by side`() {
+        open(example = true)
+        go(Page.OnePet(library.pets.first { it.name == "Rex" }.id))
+        see("Arthritis")
+        rule.onRoot().performTouchInput { swipeLeft() }
+        rule.waitForIdle()
+        see("December 2026")
+        tap("Weight")
+        see("Add a weight")
+    }
+
+    @Test fun `pets in the order one likes`() {
+        open(example = true, Page.Pets)
+        tap("Order")
+        press("Move Hoppel up")
+        waitFor("the order") { library.pets.map { it.name }.take(3) == listOf("Mimi", "Hoppel", "Rex") }
+        shot("26-order")
     }
 
     @Test fun `food for two, and a new package`() {

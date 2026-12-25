@@ -1,0 +1,4 @@
+# All of the app's own code is translated when it is installed, not while it is used for the first time.
+# The libraries bring profiles of their own.
+HSPLat/linuxio/noteket/**->**(**)**
+Lat/linuxio/noteket/**;
