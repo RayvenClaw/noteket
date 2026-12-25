@@ -32,7 +32,8 @@ everything, into `Download/noteket`. Those files stay when the app is removed.
 * **Checked**: each backup is read again from where it lies, and every picture compared with its checksum, before it counts and before an old one is deleted.
 * **Kept**: the newest five (or as many as you choose), and the last one of each of the three months before. Several phones can use the same folder.
 * **Elsewhere**: choose a folder on a memory card, or one that an app like Syncthing copies to your computer. On the phone alone a backup does not help if the phone is lost.
-* **Encrypted** if you set a passphrase: AES-256-GCM, with a key made by PBKDF2-HMAC-SHA256 (600 000 rounds). [`Crypt.kt`](app/src/main/java/at/linuxio/noteket/backup/Crypt.kt) describes the format.
+* **Encrypted** if you set a passphrase: AES-256-GCM, with a key made by PBKDF2-HMAC-SHA256 (600 000 rounds). [`Crypt.kt`](app/src/main/java/at/linuxio/noteket/backup/Crypt.kt) describes the format, and
+  [`scripts/decrypt.py`](scripts/decrypt.py) opens such a file on a computer without the app. Without the passphrase nobody can, so write it down.
 * **Readable** without the app if you do not: an ordinary ZIP file with `noteket.json` and your pictures.
 * **Told**: if backups do not work, the start page says so and why, and after two days a notification does.
 * **Restoring** shows what is in a backup first, changes everything in one step or nothing, and can be undone.

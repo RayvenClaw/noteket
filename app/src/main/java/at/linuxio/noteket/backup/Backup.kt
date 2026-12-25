@@ -134,7 +134,13 @@ class Backup(
     // ---- the passphrase ----
 
     suspend fun setPassphrase(passphrase: String?) = withContext(Dispatchers.Default) {
-        val sealed = if (passphrase == null) "" else vault.seal(Key.make(passphrase))
+        // making the key takes some seconds, on purpose
+        _progress.value = 0f
+        val sealed = try {
+            if (passphrase == null) "" else vault.seal(Key.make(passphrase))
+        } finally {
+            _progress.value = null
+        }
         // the next backup is another one than the last
         store.memory { it.copy(sealedKey = sealed, changed = maxOf(System.currentTimeMillis(), it.changed + 1), backupAt = 0) }
     }

@@ -198,7 +198,7 @@ fun BackupPage() = SubPage("Backup") {
         val sealed = memory.sealedKey.isNotEmpty()
         Heading("Passphrase")
         Muted(if (sealed) "New backups are encrypted. Without the passphrase nobody can read them, you neither." else "Backups can be opened by anybody who gets the file. With a passphrase they are encrypted.")
-        Button(if (sealed) "Change the passphrase" else "Set a passphrase", Modifier.fillMaxWidth(), Icons.Lock, enabled = !busy) { shell.askPassphrase() }
+        Button(if (busy) "Working…" else if (sealed) "Change the passphrase" else "Set a passphrase", Modifier.fillMaxWidth(), Icons.Lock, enabled = !busy) { shell.askPassphrase() }
         if (sealed) Button("Do not encrypt any more", Modifier.fillMaxWidth(), enabled = !busy) { shell.run { backup.setPassphrase(null); shell.say("New backups are not encrypted") } }
     }
     if (!library.empty) RestoreCard()
@@ -235,6 +235,7 @@ private fun Shell.askPassphrase() {
         if (first.length < 8) return@Question say("That is too short. Use at least 8 characters.")
         question = Question("Once more", "To be sure there is no typing mistake in it.", "Set it", field = "The same passphrase", typed = Typed.SECRET) { second ->
             if (first != second) return@Question say("These were two different ones. Nothing was changed.")
+            say("The key is being made. That takes some seconds.")
             run {
                 app.backup.setPassphrase(first)
                 if (!repo.now().empty) app.backup.run()
