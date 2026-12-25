@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="weigh" android:icon="@drawable/shortcut_weigh" android:shortcutShortLabel="@string/shortcut_weigh">
+        <intent android:action="at.linuxio.noteket.WEIGH" android:targetPackage="at.linuxio.noteket" android:targetClass="at.linuxio.noteket.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="add" android:icon="@drawable/shortcut_add" android:shortcutShortLabel="@string/shortcut_add">
+        <intent android:action="at.linuxio.noteket.ADD" android:targetPackage="at.linuxio.noteket" android:targetClass="at.linuxio.noteket.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="planner" android:icon="@drawable/shortcut_planner" android:shortcutShortLabel="@string/shortcut_planner">
+        <intent android:action="at.linuxio.noteket.PLANNER" android:targetPackage="at.linuxio.noteket" android:targetClass="at.linuxio.noteket.MainActivity" />
+    </shortcut>
+</shortcuts>

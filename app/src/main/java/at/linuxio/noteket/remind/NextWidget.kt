@@ -1,0 +1,61 @@
+package at.linuxio.noteket.remind
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.view.View
+import android.widget.RemoteViews
+import at.linuxio.noteket.App
+import at.linuxio.noteket.MainActivity
+import at.linuxio.noteket.R
+import at.linuxio.noteket.data.Library
+import at.linuxio.noteket.logic.headline
+import at.linuxio.noteket.logic.near
+import at.linuxio.noteket.logic.overdue
+import java.time.LocalDateTime
+import kotlinx.coroutines.launch
+
+/** What is due next, on the home screen. */
+class NextWidget : AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        val app = context.applicationContext as App
+        val pending = goAsync()
+        app.scope.launch {
+            try {
+                app.refreshWidget()
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    companion object {
+        private val rows = listOf(
+            Triple(R.id.row1, R.id.what1, R.id.when1), Triple(R.id.row2, R.id.what2, R.id.when2), Triple(R.id.row3, R.id.what3, R.id.when3), Triple(R.id.row4, R.id.what4, R.id.when4),
+        )
+
+        fun refresh(context: Context, library: Library, now: LocalDateTime = LocalDateTime.now()) {
+            val manager = AppWidgetManager.getInstance(context) ?: return
+            val ids = manager.getAppWidgetIds(ComponentName(context, NextWidget::class.java))
+            if (ids == null || ids.isEmpty()) return
+            val here = library.pets.filter { it.present }.map { it.id }.toSet()
+            val plans = library.plans.filter { it.open && it.petId in here }.take(rows.size)
+            val views = RemoteViews(context.packageName, R.layout.widget)
+            for ((i, row) in rows.withIndex()) {
+                val plan = plans.getOrNull(i)
+                views.setViewVisibility(row.first, if (plan == null) View.GONE else View.VISIBLE)
+                if (plan == null) continue
+                views.setTextViewText(row.second, library.headline(plan))
+                views.setTextViewText(row.third, plan.dueTime?.let { plan.due.atTime(it).near(now.toLocalDate()) } ?: plan.due.near(now.toLocalDate()))
+                views.setTextColor(row.third, context.getColor(if (plan.overdue(now)) R.color.widget_warn else R.color.widget_muted))
+            }
+            views.setViewVisibility(R.id.nothing, if (plans.isEmpty()) View.VISIBLE else View.GONE)
+            val open = Intent(context, MainActivity::class.java).setAction(MainActivity.PLANNER).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            views.setOnClickPendingIntent(R.id.widget, PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            manager.updateAppWidget(ids, views)
+        }
+    }
+}

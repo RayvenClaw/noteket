@@ -1,0 +1,264 @@
+package at.linuxio.noteket.ui
+
+import android.content.Intent
+import android.provider.CalendarContract
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import at.linuxio.noteket.data.Every
+import at.linuxio.noteket.data.Kind
+import at.linuxio.noteket.data.Plan
+import at.linuxio.noteket.data.Repo.Companion.DAY
+import at.linuxio.noteket.logic.advance
+import at.linuxio.noteket.logic.count
+import at.linuxio.noteket.logic.daysLeft
+import at.linuxio.noteket.logic.headline
+import at.linuxio.noteket.logic.name
+import at.linuxio.noteket.logic.number
+import at.linuxio.noteket.logic.overdue
+import at.linuxio.noteket.logic.parts
+import at.linuxio.noteket.logic.readNumber
+import at.linuxio.noteket.logic.rhythm
+import at.linuxio.noteket.logic.suggestions
+import at.linuxio.noteket.logic.text
+import at.linuxio.noteket.logic.usualReminders
+import java.time.LocalTime
+import java.time.ZoneId
+
+/** What can be planned, in the order one is asked. */
+private val planKinds = listOf(Kind.VET, Kind.MEDICINE, Kind.CARE, Kind.PARASITE, Kind.VACCINE, Kind.WEIGHT, Kind.FOOD, Kind.NOTE)
+
+private fun planLabel(kind: Kind) = when (kind) {
+    Kind.VET -> "Vet appointment"
+    Kind.WEIGHT -> "Weighing"
+    Kind.NOTE -> "Something else"
+    Kind.FOOD -> "Feeding"
+    else -> kind.label
+}
+
+/** "1 day before". */
+fun beforeText(minutes: Int) = when {
+    minutes == 0 -> "When it is due"
+    minutes % (7 * DAY) == 0 -> "${count(minutes / (7 * DAY), "week")} before"
+    minutes % DAY == 0 -> "${count(minutes / DAY, "day")} before"
+    minutes % 60 == 0 -> "${count(minutes / 60, "hour")} before"
+    else -> "$minutes minutes before"
+}
+
+@Composable
+fun PlanForm(page: Page.PlanForm) {
+    val shell = shell
+    val library = library
+    val today = today
+    val old = library.plan(page.id)
+    val initial = remember {
+        old ?: Plan(
+            petId = page.petId.takeIf { it != 0L } ?: library.pets.filter { it.present }.let { here -> if (here.size == 1) here.single().id else 0 },
+            kind = page.kind, due = if (page.kind == Kind.MEDICINE) today else today.plusDays(1), every = if (page.kind == Kind.MEDICINE) 1 else 0, before = usualReminders(page.kind),
+        )
+    }
+    var plan by rememberDraft { initial }
+    var pets by rememberDraft { listOf(initial.petId).filter { it != 0L } }
+    var stock by rememberSaveable { mutableStateOf(initial.stock?.let { number(it, 3) }.orEmpty()) }
+    var perDose by rememberSaveable { mutableStateOf(initial.perDose?.let { number(it, 3) } ?: "1") }
+    var everyText by rememberSaveable { mutableStateOf(initial.every.coerceAtLeast(1).toString()) }
+    var custom by rememberSaveable { mutableStateOf(initial.every > 1) }
+    val pet = library.pet(pets.firstOrNull())
+    val times = plan.times.ifEmpty { listOfNotNull(plan.dueTime) }
+    val stockWrong = stock.isNotBlank() && readNumber(stock) == null || perDose.isNotBlank() && readNumber(perDose) == null
+    val everyWrong = plan.every > 0 && custom && (everyText.toIntOrNull() ?: 0) !in 1..999
+    val needsTitle = plan.kind != Kind.VET && plan.kind != Kind.WEIGHT
+
+    fun setTimes(all: List<LocalTime>) {
+        val sorted = all.distinct().sorted()
+        plan = plan.copy(times = if (sorted.size > 1) sorted else emptyList(), dueTime = sorted.firstOrNull())
+    }
+
+    fun setKind(kind: Kind) {
+        // what nobody has touched follows the kind
+        plan = plan.copy(
+            kind = kind, before = if (plan.before == usualReminders(plan.kind)) usualReminders(kind) else plan.before,
+            every = if (plan == initial && kind == Kind.MEDICINE) 1 else plan.every, due = if (plan == initial && kind == Kind.MEDICINE) today else plan.due,
+            fromDone = kind == Kind.CARE || kind == Kind.PARASITE,
+        )
+    }
+
+    FormPage(
+        if (old == null) "Plan" else "Edit plan", plan != initial || stock != initial.stock?.let { number(it, 3) }.orEmpty(),
+        pets.isNotEmpty() && (!needsTitle || plan.title.isNotBlank()) && !stockWrong && !everyWrong,
+        onSave = {
+            // several times a day: the next one that is still to come
+            val clocks = plan.times
+            val now = shell.clock()
+            val first = if (clocks.isEmpty()) plan.dueTime else if (old != null && old.due == plan.due && old.dueTime in clocks) old.dueTime
+            else if (plan.due == now.toLocalDate()) clocks.firstOrNull { it >= now.toLocalTime() } else clocks.first()
+            val every = if (plan.every > 0) (if (custom) everyText.toInt() else plan.every) else 0
+            val kept = old != null && old.due == plan.due && old.every == every && old.unit == plan.unit
+            var saved = plan.copy(
+                title = plan.title.trim(), note = plan.note.trim(), every = every, dueTime = first ?: plan.dueTime, anchor = if (kept) old!!.anchor else plan.due,
+                stock = if (plan.kind == Kind.MEDICINE) readNumber(stock) else null, perDose = if (plan.kind == Kind.MEDICINE && stock.isNotBlank()) readNumber(perDose) else null,
+                times = if (every > 0) plan.times else emptyList(), last = if (every > 0) plan.last else null, done = false,
+            )
+            // all times of today are over already
+            if (clocks.isNotEmpty() && first == null) saved = saved.copy(dueTime = clocks.last()).advance(now).let { if (it.done) saved else it }
+            shell.repo.save(saved, pets)
+            shell.back()
+            shell.say("Saved")
+        },
+    ) {
+        Ask("What is it?") { Chips { for (kind in planKinds) Chip(planLabel(kind), plan.kind == kind, kindIcon(kind)) { setKind(kind) } } }
+        PetsField(pets, many = old == null) { pets = it }
+        TitleField(plan.kind, plan.title, pet?.species, library.suggestions(plan.kind, pet?.species)) { plan = plan.copy(title = it) }
+        if (plan.kind == Kind.MEDICINE || plan.kind == Kind.PARASITE) Field(plan.dose, { plan = plan.copy(dose = it) }, "How much", placeholder = if (plan.kind == Kind.MEDICINE) "Half a tablet, with food" else "One pipette")
+        Heading("When")
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            DayField(if (plan.every > 0 && old == null) "First day" else "Day", plan.due, Modifier.weight(1.2f), from = if (old == null) today else null) { if (it != null) plan = plan.copy(due = it) }
+            if (times.size < 2) TimeField("Time", times.firstOrNull(), Modifier.weight(1f), placeholder = "All day") { setTimes(listOfNotNull(it)) }
+        }
+        Ask("Again") {
+            val usual = listOf(null, Every.DAY, Every.WEEK, Every.MONTH, Every.YEAR)
+            Chips {
+                for (unit in usual) Chip(if (unit == null) "Only once" else "Every ${unit.one}", if (unit == null) plan.every == 0 else plan.every > 0 && !custom && plan.unit == unit) {
+                    custom = false
+                    plan = if (unit == null) plan.copy(every = 0) else plan.copy(every = 1, unit = unit)
+                }
+                Chip("Other", plan.every > 0 && custom) { custom = true; if (plan.every == 0) plan = plan.copy(unit = Every.WEEK); plan = plan.copy(every = plan.every.coerceAtLeast(2)); everyText = plan.every.toString() }
+            }
+            if (plan.every > 0 && custom) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Field(everyText, { everyText = it.filter(Char::isDigit).take(3) }, "Every", Modifier.weight(0.5f), typed = Typed.NUMBER, error = if (everyWrong) "1 to 999" else null)
+                Segments(Every.entries.map { it.many.replaceFirstChar(Char::uppercase) }, plan.unit.ordinal, Modifier.weight(1.5f).padding(top = 8.dp)) { plan = plan.copy(unit = Every.entries[it]) }
+            }
+        }
+        if (plan.every > 0) {
+            if (times.isNotEmpty()) Ask("Times of the day") { TimesChips(times) { setTimes(it) } }
+            if (times.size < 2) Toggle("Count from the day it was done", plan.fromDone, hint = "If you are late once, the next time moves as well.") { plan = plan.copy(fromDone = it) }
+            DayField("Last day", plan.last, placeholder = "No end", clearable = true, from = plan.due) { plan = plan.copy(last = it) }
+        }
+        Heading("Remind me")
+        val choices = (if (plan.dueTime != null) listOf(0, 60, 120, DAY, 7 * DAY) else listOf(0, DAY, 3 * DAY, 7 * DAY, 14 * DAY)).plus(plan.before).distinct().sorted()
+        Chips { for (minutes in choices) Chip(beforeText(minutes), minutes in plan.before) { plan = plan.copy(before = (if (minutes in plan.before) plan.before - minutes else plan.before + minutes).sorted()) } }
+        if (plan.before.isEmpty()) Muted("The phone will say nothing.")
+        else {
+            if (plan.dueTime == null) Muted("At ${settings.remindAt.text()}. You can change that in the settings.")
+            Toggle("Every hour until it is done", plan.nag, hint = "For what must not be forgotten.") { plan = plan.copy(nag = it) }
+        }
+        if (plan.kind == Kind.MEDICINE) {
+            Heading("Package")
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Field(stock, { stock = it }, "Left in the package", Modifier.weight(1f), placeholder = "Unknown", typed = Typed.NUMBER)
+                Field(perDose, { perDose = it }, "Taken each time", Modifier.weight(1f), typed = Typed.NUMBER)
+            }
+            val left = plan.copy(stock = readNumber(stock), perDose = readNumber(perDose)).daysLeft()
+            Muted(if (left != null) "Enough for ${count(left, "day")}. The phone tells you before it runs out." else "In tablets, millilitres or drops. Then the phone can tell you before it runs out.")
+        }
+        if (plan.kind == Kind.VET || plan.kind == Kind.VACCINE) VetPicker("Where", plan.vetId) { plan = plan.copy(vetId = it) }
+        Field(plan.note, { plan = plan.copy(note = it) }, "Notes", lines = 3, placeholder = if (plan.kind == Kind.VET) "Empty stomach, bring a stool sample" else "")
+    }
+}
+
+@Composable
+private fun TimesChips(times: List<LocalTime>, onChange: (List<LocalTime>) -> Unit) {
+    var adding by remember { mutableStateOf(false) }
+    Chips {
+        for (time in times) Chip(time.text(), true, Icons.Close) { onChange(times - time) }
+        Chip("Another time", icon = Icons.Plus) { adding = true }
+    }
+    if (adding) TimeDialog(LocalTime.of(18, 0), { adding = false }) { adding = false; onChange(times + it) }
+}
+
+/** One plan, and when it was done before. */
+@Composable
+fun PlanPage(id: Long) {
+    val shell = shell
+    val library = library
+    val plan = library.plan(id) ?: return
+    val pet = library.pet(plan.petId)
+    Hued(pet?.hue ?: 0) {
+        Column(Modifier.fillMaxSize()) {
+            TopBar(planLabel(plan.kind), { shell.back() }) {
+                IconButton(Icons.Edit, "Edit") { shell.go(Page.PlanForm(plan.kind, id)) }
+                IconButton(Icons.Trash, "Delete") {
+                    shell.back()
+                    shell.act("Deleted") { shell.repo.removePlan(id) }
+                }
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(Sizes.pad), Arrangement.spacedBy(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Badge(kindIcon(plan.kind), 52.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(plan.name, color = look.text, style = Type.main.strong())
+                        Text(if (plan.done) "Finished" else if (plan.paused) "Paused" else planWhen(plan), color = if (plan.overdue(now)) look.warn else look.muted, style = Type.label)
+                    }
+                }
+                if (plan.open) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button("Done", Modifier.weight(1f), Icons.Check, primary = true) { shell.finish(library, plan) }
+                    if (plan.every > 0) Button("Skip", Modifier.weight(0.7f)) { shell.act("Left out this time") { shell.repo.skip(id, shell.clock()) } }
+                }
+                Card(spacing = 2.dp) {
+                    if (pet != null) NavRow(pet.name, leading = { Avatar(pet, 32.dp) }) { shell.go(Page.OnePet(pet.id)) }
+                    Fact("How often", plan.rhythm() + if (plan.fromDone && plan.every > 0) ", counted from the day it was done" else "")
+                    plan.last?.let { Fact("Last day", it.text()) }
+                    if (plan.dose.isNotBlank()) Fact("How much", plan.dose)
+                    Fact("Reminder", if (plan.before.isEmpty()) "None" else plan.before.sorted().joinToString { beforeText(it).replaceFirstChar(Char::lowercase) }.replaceFirstChar(Char::uppercase) + if (plan.nag) ", and every hour until it is done" else "")
+                    if (plan.stock != null) Fact("Left in the package", parts(number(plan.stock, 2), plan.daysLeft()?.let { "enough for ${count(it, "day")}" }))
+                    if (plan.note.isNotBlank()) Fact("Notes", plan.note)
+                }
+                library.vet(plan.vetId)?.let { Card(spacing = 2.dp) { VetLines(it) } }
+                if (!plan.done) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(if (plan.paused) "Go on" else "Pause", Modifier.weight(1f), if (plan.paused) Icons.Play else Icons.Pause) {
+                        shell.run { shell.repo.save(plan.copy(paused = !plan.paused), listOf(plan.petId)) }
+                    }
+                    if (plan.kind == Kind.VET || plan.kind == Kind.VACCINE) Button("To calendar", Modifier.weight(1f), Icons.Calendar) { shell.toCalendar(library.headline(plan), plan, library.vet(plan.vetId)?.address.orEmpty()) }
+                }
+                val before = library.entries.filter { it.planId == id }
+                if (before.isNotEmpty()) Card(spacing = 2.dp) {
+                    Heading("Done before")
+                    for (entry in before.take(12)) NavRow(parts(entry.date.text(), entry.time?.text()), entry.note.ifBlank { null }) { shell.go(Page.OneEntry(entry.id)) }
+                    if (before.size > 12) Muted("and ${before.size - 12} times more")
+                }
+            }
+        }
+    }
+}
+
+/** Opens the phone's calendar with everything filled in; the user saves it there, or not. */
+private fun Shell.toCalendar(title: String, plan: Plan, place: String) {
+    val zone = ZoneId.systemDefault()
+    val time = plan.dueTime
+    val intent = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
+        .putExtra(CalendarContract.Events.TITLE, title).putExtra(CalendarContract.Events.EVENT_LOCATION, place).putExtra(CalendarContract.Events.DESCRIPTION, plan.note)
+        .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (time != null) {
+        val at = plan.due.atTime(time).atZone(zone).toInstant().toEpochMilli()
+        intent.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, at).putExtra(CalendarContract.EXTRA_EVENT_END_TIME, at + 30 * 60_000)
+    } else {
+        intent.putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, true).putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, plan.due.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli())
+    }
+    open(intent, "There is no calendar app on this phone.")
+}
+
+/** Hands something to another app. */
+fun Shell.open(intent: Intent, otherwise: String) {
+    try {
+        app.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: android.content.ActivityNotFoundException) {
+        say(otherwise)
+    } catch (_: SecurityException) {
+        say(otherwise)
+    }
+}

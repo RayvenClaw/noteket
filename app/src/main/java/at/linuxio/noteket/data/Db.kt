@@ -1,0 +1,109 @@
+package at.linuxio.noteket.data
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Delete
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.Transaction
+import androidx.room.TypeConverter
+import androidx.room.TypeConverters
+import androidx.room.Upsert
+import java.time.LocalDate
+import java.time.LocalTime
+
+class Converters {
+    @TypeConverter fun day(value: LocalDate?): String? = value?.toString()
+    @TypeConverter fun day(value: String?): LocalDate? = value?.let(LocalDate::parse)
+    @TypeConverter fun clock(value: LocalTime?): String? = value?.toString()
+    @TypeConverter fun clock(value: String?): LocalTime? = value?.let(LocalTime::parse)
+    @TypeConverter fun clocks(value: List<LocalTime>): String = value.joinToString(",")
+    @TypeConverter fun clocks(value: String): List<LocalTime> = value.split(',').filter(String::isNotEmpty).map(LocalTime::parse)
+    @TypeConverter fun numbers(value: List<Int>): String = value.joinToString(",")
+    @TypeConverter fun numbers(value: String): List<Int> = value.split(',').filter(String::isNotEmpty).map(String::toInt)
+}
+
+@Dao
+abstract class Tables {
+    @Query("SELECT * FROM pet ORDER BY position, id") abstract suspend fun pets(): List<Pet>
+    @Query("SELECT * FROM entry ORDER BY date DESC, time IS NULL, time DESC, id DESC") abstract suspend fun entries(): List<Entry>
+    @Query("SELECT * FROM `plan` ORDER BY due, dueTime IS NOT NULL, dueTime, id") abstract suspend fun plans(): List<Plan>
+    @Query("SELECT * FROM food ORDER BY name COLLATE NOCASE, id") abstract suspend fun foods(): List<Food>
+    @Query("SELECT * FROM diet ORDER BY since DESC, id DESC") abstract suspend fun diets(): List<Diet>
+    @Query("SELECT * FROM vet ORDER BY name COLLATE NOCASE, id") abstract suspend fun vets(): List<Vet>
+    @Query("SELECT * FROM attachment ORDER BY id") abstract suspend fun attachments(): List<Attachment>
+
+    /** One transaction, so that the parts belong together. */
+    @Transaction
+    open suspend fun library() = Library(pets(), entries(), plans(), foods(), diets(), vets(), attachments())
+
+    @Upsert abstract suspend fun put(pet: Pet): Long
+    @Upsert abstract suspend fun put(entry: Entry): Long
+    @Upsert abstract suspend fun put(plan: Plan): Long
+    @Upsert abstract suspend fun put(food: Food): Long
+    @Upsert abstract suspend fun put(diet: Diet): Long
+    @Upsert abstract suspend fun put(vet: Vet): Long
+    @Upsert abstract suspend fun put(attachment: Attachment): Long
+
+    @Upsert abstract suspend fun putPets(all: List<Pet>)
+    @Upsert abstract suspend fun putEntries(all: List<Entry>)
+    @Upsert abstract suspend fun putPlans(all: List<Plan>)
+    @Upsert abstract suspend fun putFoods(all: List<Food>)
+    @Upsert abstract suspend fun putDiets(all: List<Diet>)
+    @Upsert abstract suspend fun putVets(all: List<Vet>)
+    @Upsert abstract suspend fun putAttachments(all: List<Attachment>)
+
+    @Delete abstract suspend fun removePets(all: List<Pet>)
+    @Delete abstract suspend fun removeEntries(all: List<Entry>)
+    @Delete abstract suspend fun removePlans(all: List<Plan>)
+    @Delete abstract suspend fun removeFoods(all: List<Food>)
+    @Delete abstract suspend fun removeDiets(all: List<Diet>)
+    @Delete abstract suspend fun removeVets(all: List<Vet>)
+    @Delete abstract suspend fun removeAttachments(all: List<Attachment>)
+
+    /** Puts back or takes away several things at once. */
+    @Transaction
+    open suspend fun put(some: Library) {
+        putPets(some.pets)
+        putEntries(some.entries)
+        putPlans(some.plans)
+        putFoods(some.foods)
+        putDiets(some.diets)
+        putVets(some.vets)
+        putAttachments(some.attachments)
+    }
+
+    @Transaction
+    open suspend fun remove(some: Library) {
+        removePets(some.pets)
+        removeEntries(some.entries)
+        removePlans(some.plans)
+        removeFoods(some.foods)
+        removeDiets(some.diets)
+        removeVets(some.vets)
+        removeAttachments(some.attachments)
+    }
+
+    /** What a backup holds takes the place of everything, or nothing changes. */
+    @Transaction
+    open suspend fun replace(all: Library) {
+        remove(library())
+        put(all)
+    }
+}
+
+@Database(
+    entities = [Pet::class, Entry::class, Plan::class, Food::class, Diet::class, Vet::class, Attachment::class],
+    version = 1,
+)
+@TypeConverters(Converters::class)
+abstract class Db : RoomDatabase() {
+    abstract fun tables(): Tables
+
+    companion object {
+        fun open(context: Context, name: String = "noteket.db"): Db =
+            Room.databaseBuilder(context, Db::class.java, name).build()
+    }
+}

@@ -1,0 +1,175 @@
+package at.linuxio.noteket.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.MutableState
+import at.linuxio.noteket.App
+import at.linuxio.noteket.data.Attachment
+import at.linuxio.noteket.data.Kind
+import at.linuxio.noteket.data.Library
+import at.linuxio.noteket.data.Settings
+import at.linuxio.noteket.data.Undo
+import java.io.IOException
+import java.time.LocalDate
+import java.time.LocalDateTime
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+@Serializable
+sealed interface Page {
+    /** One of the four at the lower edge. */
+    @Serializable sealed interface Tab : Page
+
+    @Serializable data object Home : Tab
+    @Serializable data object Diary : Tab
+    @Serializable data object Planner : Tab
+    @Serializable data object Pets : Tab
+
+    @Serializable data class OnePet(val id: Long, val tab: Int = 0) : Page
+    @Serializable data class PetForm(val id: Long = 0) : Page
+    @Serializable data class OneEntry(val id: Long) : Page
+    @Serializable data class EntryForm(val kind: Kind, val id: Long = 0, val petId: Long = 0, val planId: Long = 0) : Page
+    @Serializable data class OnePlan(val id: Long) : Page
+    @Serializable data class PlanForm(val kind: Kind, val id: Long = 0, val petId: Long = 0) : Page
+    @Serializable data object Foods : Page
+    @Serializable data class FoodForm(val id: Long = 0, val petId: Long = 0) : Page
+    @Serializable data object Vets : Page
+    @Serializable data class VetForm(val id: Long = 0) : Page
+    @Serializable data object Costs : Page
+    @Serializable data class Report(val petId: Long = 0) : Page
+    @Serializable data class Viewer(val files: List<String>, val at: Int = 0) : Page
+    @Serializable data object Setup : Page
+    @Serializable data object BackupPage : Page
+    @Serializable data object About : Page
+}
+
+/** A page where it lies. The key belongs to what the page remembers, e.g. how far it was scrolled. */
+@Serializable
+data class Spot(val page: Page, val key: String)
+
+/** The pages that lie on each other. Home is always the lowest. */
+@Stable
+class Nav(spots: List<Spot> = listOf(spot(Page.Home, 0))) {
+    private val stack = mutableStateListOf<Spot>().apply { addAll(spots) }
+    private var number = spots.size
+    val spots: List<Spot> get() = stack
+    val top get() = stack.last()
+    val depth get() = stack.size
+
+    /** Counts taps on the tab that is shown already: it goes back to its top. */
+    var again by mutableStateOf(0)
+        private set
+
+    fun go(page: Page) {
+        if (page is Page.Tab) return choose(page)
+        if (page == top.page) return
+        stack += spot(page, ++number)
+    }
+
+    /** Takes the place of the page that is shown, e.g. the new pet that of its form. */
+    fun swap(page: Page) {
+        stack += spot(page, ++number)
+        stack.removeAt(stack.size - 2)
+    }
+
+    fun choose(tab: Page.Tab) {
+        if (top.page == tab) {
+            again++
+            return
+        }
+        stack.clear()
+        stack += spot(Page.Home, 0)
+        if (tab != Page.Home) stack += spot(tab, 0)
+    }
+
+    fun back(): Boolean {
+        if (stack.size < 2) return false
+        stack.removeAt(stack.lastIndex)
+        return true
+    }
+
+    companion object {
+        private fun spot(page: Page, number: Int) = Spot(page, if (page is Page.Tab) page.toString() else "$number")
+        val saver = Saver<Nav, String>({ Json.encodeToString(it.spots) }, { Nav(Json.decodeFromString<List<Spot>>(it)) })
+    }
+}
+
+data class Toast(val text: String, val action: String? = null, val onAction: () -> Unit = {})
+
+class Question(
+    val title: String, val text: String, val yes: String, val no: String = "Cancel", val danger: Boolean = false,
+    /** Asks for a word as well, e.g. a passphrase. */
+    val field: String? = null, val typed: Typed = Typed.TEXT, val onYes: (String) -> Unit,
+)
+
+/** What every page needs to do something. */
+@Stable
+class Shell(val app: App, val nav: Nav, private val scope: CoroutineScope, val clock: () -> LocalDateTime = LocalDateTime::now) {
+    var toast by mutableStateOf<Toast?>(null)
+    var question by mutableStateOf<Question?>(null)
+    /** The sheet behind the plus sign, and for which pet. */
+    var adding by mutableStateOf<Long?>(null)
+    /** Pictures that came from another app and wait for an entry. */
+    var shared by mutableStateOf<List<Attachment>>(emptyList())
+    var searching by mutableStateOf(false)
+
+    val repo get() = app.repo
+
+    fun go(page: Page) = nav.go(page)
+    fun back() = nav.back()
+    fun say(text: String) { toast = Toast(text) }
+
+    /** Does something, and says why if it does not work. */
+    fun run(work: suspend () -> Unit) = scope.launch {
+        try {
+            work()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            say(e.message ?: "That did not work.")
+        } catch (e: android.database.SQLException) {
+            say("That could not be saved: ${e.message}")
+        }
+    }
+
+    /** Does something that can be taken back for some seconds. */
+    fun act(text: String, work: suspend () -> Undo?) = run {
+        val undo = work() ?: return@run
+        toast = Toast(text, "Undo") { run { undo() } }
+    }
+
+    fun tick(planId: Long, text: String) = act(text) { repo.tick(planId, clock()) }
+}
+
+val LocalShell = staticCompositionLocalOf<Shell> { error("no shell") }
+val LocalLibrary = compositionLocalOf { Library() }
+val LocalSettings = compositionLocalOf { Settings() }
+
+/** The time, to the minute. */
+val LocalNow = compositionLocalOf<LocalDateTime> { error("no time") }
+
+val shell: Shell @Composable @ReadOnlyComposable get() = LocalShell.current
+val library: Library @Composable @ReadOnlyComposable get() = LocalLibrary.current
+val settings: Settings @Composable @ReadOnlyComposable get() = LocalSettings.current
+val now: LocalDateTime @Composable @ReadOnlyComposable get() = LocalNow.current
+val today: LocalDate @Composable @ReadOnlyComposable get() = LocalNow.current.toLocalDate()
+
+val draftJson = Json { encodeDefaults = true; ignoreUnknownKeys = true }
+
+/** What is being typed: it survives a turned phone and the camera taking all the memory. */
+@Composable
+inline fun <reified T : Any> rememberDraft(vararg keys: Any?, crossinline initial: () -> T): MutableState<T> = rememberSaveable(
+    *keys, stateSaver = Saver<T, String>({ draftJson.encodeToString(it) }, { draftJson.decodeFromString<T>(it) }),
+) { mutableStateOf(initial()) }

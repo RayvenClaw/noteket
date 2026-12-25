@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app" translatable="false">noteket</string>
+    <string name="share">Add to a pet</string>
+    <string name="widget">What is due next</string>
+    <string name="nothing">Nothing planned</string>
+    <string name="shortcut_weigh">Weigh</string>
+    <string name="shortcut_add">Add an entry</string>
+    <string name="shortcut_planner">Planner</string>
+</resources>
