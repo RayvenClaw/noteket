@@ -40,7 +40,10 @@ class NextWidget : AppWidgetProvider() {
         fun refresh(context: Context, library: Library, now: LocalDateTime = LocalDateTime.now()) {
             val manager = AppWidgetManager.getInstance(context) ?: return
             val ids = manager.getAppWidgetIds(ComponentName(context, NextWidget::class.java))
-            if (ids == null || ids.isEmpty()) return
+            if (ids != null && ids.isNotEmpty()) manager.updateAppWidget(ids, views(context, library, now))
+        }
+
+        fun views(context: Context, library: Library, now: LocalDateTime): RemoteViews {
             val here = library.pets.filter { it.present }.map { it.id }.toSet()
             val plans = library.plans.filter { it.open && it.petId in here }.take(rows.size)
             val views = RemoteViews(context.packageName, R.layout.widget)
@@ -55,7 +58,7 @@ class NextWidget : AppWidgetProvider() {
             views.setViewVisibility(R.id.nothing, if (plans.isEmpty()) View.VISIBLE else View.GONE)
             val open = Intent(context, MainActivity::class.java).setAction(MainActivity.PLANNER).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             views.setOnClickPendingIntent(R.id.widget, PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-            manager.updateAppWidget(ids, views)
+            return views
         }
     }
 }

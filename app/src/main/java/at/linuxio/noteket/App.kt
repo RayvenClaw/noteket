@@ -19,7 +19,7 @@ open class App : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val store by lazy { Store(this) }
     val files by lazy { Files(this) }
-    val repo by lazy { Repo(Db.open(this).tables(), files, store) }
+    val repo by lazy { Repo(Db.open(this), files, store) }
     val notices by lazy { Notices(this, store) }
     val backup by lazy { Backup(this, repo, files, store, PhoneVault(), store.phone) }
 

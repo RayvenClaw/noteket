@@ -55,7 +55,7 @@ class PhoneTest {
         store.memory { Memory() }
         store.settings { Settings(currency = "EUR", imperial = false) }
         files = Files(context)
-        repo = Repo(db.tables(), files, store)
+        repo = Repo(db, files, store)
         place = folder.newFolder("backups")
         backup = Backup(context, repo, files, store, OpenVault, "7f3a") { Plain(if (it == null) place else File(it)) }
     }
@@ -132,6 +132,19 @@ class PhoneTest {
         assertEquals(pets.toSet(), repo.now().entries.map { it.petId }.toSet())
         assertEquals(2, repo.now().attachments.size)
         assertEquals(1, repo.now().fileNames().size)
+    }
+
+    @Test fun `what goes wrong half way leaves nothing behind`() = runBlocking {
+        val pet = pet()
+        val before = repo.now()
+        // the second picture cannot be saved, because the table does not take it
+        db.openHelper.writableDatabase.execSQL("CREATE TRIGGER t BEFORE INSERT ON attachment WHEN NEW.name = 'bad' BEGIN SELECT RAISE(ABORT, 'no'); END")
+        val good = files.take(picture())
+        assertThrows(android.database.SQLException::class.java) {
+            runBlocking { repo.save(Entry(kind = Kind.NOTE, title = "half", date = today), listOf(pet), listOf(good, good.copy(file = "x", name = "bad")), null, now) }
+        }
+        assertEquals(before, db.tables().library())
+        assertEquals(before, repo.now())
     }
 
     @Test fun `deleting a pet takes everything about it, and gives it all back`() = runBlocking {

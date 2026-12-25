@@ -1,7 +1,7 @@
 package at.linuxio.noteket
 
-import android.appwidget.AppWidgetManager
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -11,7 +11,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Shadows.shadowOf
 
 @RunWith(AndroidJUnit4::class)
 class WidgetTest {
@@ -19,17 +18,14 @@ class WidgetTest {
         val app: App = ApplicationProvider.getApplicationContext()
         app.repo.load()
         Example.fill(app)
-        val manager = shadowOf(AppWidgetManager.getInstance(app))
-        val id = manager.createWidget(NextWidget::class.java, R.layout.widget)
-        fun text(of: Int) = manager.getViewFor(id).findViewById<TextView>(of).text.toString()
-
-        NextWidget.refresh(app, app.repo.now(), Example.now)
+        val some = NextWidget.views(app, app.repo.now(), Example.now).apply(app, FrameLayout(app))
+        fun text(of: Int) = some.findViewById<TextView>(of).text.toString()
         assertEquals("Mimi: Nails" to "Today", text(R.id.what1) to text(R.id.when1))
         assertEquals("Rex: Meloxicam" to "Today at 08:00", text(R.id.what2) to text(R.id.when2))
-        assertEquals(View.GONE, manager.getViewFor(id).findViewById<View>(R.id.nothing).visibility)
+        assertEquals(View.GONE, some.findViewById<View>(R.id.nothing).visibility)
 
-        NextWidget.refresh(app, Library(), Example.now)
-        assertEquals(View.VISIBLE, manager.getViewFor(id).findViewById<View>(R.id.nothing).visibility)
-        assertEquals(View.GONE, manager.getViewFor(id).findViewById<View>(R.id.row1).visibility)
+        val none = NextWidget.views(app, Library(), Example.now).apply(app, FrameLayout(app))
+        assertEquals(View.VISIBLE, none.findViewById<View>(R.id.nothing).visibility)
+        assertEquals(View.GONE, none.findViewById<View>(R.id.row1).visibility)
     }
 }

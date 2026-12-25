@@ -1,5 +1,6 @@
 package at.linuxio.noteket.data
 
+import androidx.room.withTransaction
 import at.linuxio.noteket.logic.advance
 import at.linuxio.noteket.logic.name
 import at.linuxio.noteket.logic.plain
@@ -9,6 +10,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,7 +30,8 @@ data class Again(val due: LocalDate, val time: LocalTime? = null, val every: Int
  * The one way to read and change things. All of it is kept in memory: a life with several pets is a few thousand
  * entries, and so every page, the search, the reminders and the backup look at the same, whole picture.
  */
-class Repo(private val tables: Tables, private val files: Files, private val store: Store) {
+class Repo(private val db: Db, private val files: Files, private val store: Store) {
+    private val tables = db.tables()
     private val _library = MutableStateFlow<Library?>(null)
     /** null until it has been read. */
     val library: StateFlow<Library?> = _library.asStateFlow()
@@ -49,13 +52,14 @@ class Repo(private val tables: Tables, private val files: Files, private val sto
 
     suspend fun now(): Library = library.filterNotNull().first()
 
-    private suspend fun <T> change(work: suspend (Library) -> T): T = lock.withLock {
+    /** All of it or nothing, also if the phone ends the app in the middle; and whoever asked for it may be gone by then. */
+    private suspend fun <T> change(work: suspend (Library) -> T): T = withContext(NonCancellable) { lock.withLock {
         val before = _library.value ?: withContext(Dispatchers.IO) { tables.library() }
-        val result = withContext(Dispatchers.IO) { work(before) }
+        val result = db.withTransaction { work(before) }
         store.memory { it.copy(changed = maxOf(System.currentTimeMillis(), it.changed + 1)) }
         refresh()
         result
-    }
+    } }
 
     /** Room answers -1 if the row was there already. */
     private fun rowId(answer: Long, old: Long) = if (answer == -1L) old else answer
