@@ -257,7 +257,7 @@ fun EntryPage(id: Long) {
                     }
                 }
                 Card(spacing = 2.dp) {
-                    if (pet != null && library.pets.size > 1) NavRow(pet.name, leading = { Avatar(pet, 32.dp) }) { shell.go(Page.OnePet(pet.id)) }
+                    if (pet != null) NavRow(pet.name, leading = { Avatar(pet, 32.dp) }) { shell.go(Page.OnePet(pet.id)) }
                     if (entry.note.isNotBlank()) Fact("Notes", entry.note)
                     if (entry.kind == Kind.WEIGHT) entry.score?.let { Fact("Body condition", "$it of 9: ${conditions[it - 1]}") }
                     if (entry.kind == Kind.WEIGHT && pet != null) library.weights(pet.id).takeWhile { it.id != id }.lastOrNull()?.let { Fact("Since ${it.date.text()}", weightChange(entry.value!! - it.value!!, settings.imperial)) }

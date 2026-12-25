@@ -10,6 +10,7 @@ import android.media.ExifInterface
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
+import android.util.Log
 import android.util.LruCache
 import androidx.core.graphics.createBitmap
 import java.io.File
@@ -48,7 +49,11 @@ class Files(private val context: Context) {
             if (mime == "application/pdf") takePdf(uri) else takePicture(uri)
         } catch (e: NotReadable) {
             throw e
+        } catch (e: java.io.FileNotFoundException) {
+            Log.w("noteket", "cannot open $mime", e)
+            throw NotReadable("This file cannot be opened. Is it still there?", e)
         } catch (e: Exception) {
+            Log.w("noteket", "cannot take $mime", e)
             throw NotReadable("This file cannot be read as a picture or a PDF.", e)
         } catch (e: OutOfMemoryError) {
             throw NotReadable("This picture is too large.", e)

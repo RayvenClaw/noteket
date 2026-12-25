@@ -247,7 +247,7 @@ private fun Papers(pet: Pet) {
             for ((i, paper) in papers.withIndex()) Thumb(paper, 92.dp) { shell.go(Page.Viewer(papers.map { it.file }, i)) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button("Photo", Modifier.weight(1f), Icons.Camera, enabled = !taking.busy, onClick = taking.camera)
+            Button("Photo", Modifier.weight(1f), enabled = !taking.busy, onClick = taking.camera)
             Button("Picture", Modifier.weight(1f), enabled = !taking.busy, onClick = taking.pictures)
             Button("PDF", Modifier.weight(1f), enabled = !taking.busy, onClick = taking.document)
         }

@@ -16,6 +16,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipException
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -27,14 +28,15 @@ import kotlinx.serialization.json.Json
 @Serializable
 data class Packed(val name: String, val size: Long, val sha256: String)
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class Contents(
-    val app: String = "noteket",
+    @EncodeDefault val app: String = "noteket",
     /** Of this format. A newer one than [Archive.FORMAT] cannot be read. */
-    val format: Int = Archive.FORMAT,
+    @EncodeDefault val format: Int = Archive.FORMAT,
     val made: String = "",
     val library: Library = Library(),
-    val settings: Settings = Settings(),
+    @EncodeDefault val settings: Settings = Settings(),
     val files: List<Packed> = emptyList(),
     /** Files that were missing on the phone already when the backup was made. */
     val lost: List<String> = emptyList(),

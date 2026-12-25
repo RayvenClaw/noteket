@@ -126,7 +126,9 @@ class ArchiveTest {
         val before = Locale.getDefault()
         try {
             Locale.setDefault(Locale.forLanguageTag("de-AT"))
-            val bytes = write(library())
+            // also if nobody has ever changed a setting
+            val contents = Archive.contents(library(), Settings(), "", ::file, File::sha256)
+            val bytes = ByteArrayOutputStream().also { Archive.write(it, contents, null, ::file) }.toByteArray()
             Locale.setDefault(Locale.US)
             val read = Archive.read(ByteArrayInputStream(bytes), noKey).settings
             assertEquals("EUR" to false, read.currency to read.imperial)

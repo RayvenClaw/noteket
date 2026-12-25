@@ -3,6 +3,7 @@ package at.linuxio.noteket.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -134,7 +135,7 @@ fun BackupPage() = SubPage("Backup") {
     LaunchedEffect(memory.backupAt, memory.backupName, settings.backupFolder) { found = runCatching { backup.list() }.getOrNull() }
 
     val restore = rememberRestore()
-    val choose = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) restore(uri) }
+    val choose = rememberLauncherForActivityResult(BackupFile()) { uri -> if (uri != null) restore(uri) }
     val folder = rememberLauncherForActivityResult(LocalTree()) { uri ->
         if (uri != null) {
             val resolver = shell.app.contentResolver
@@ -215,6 +216,13 @@ fun BackupPage() = SubPage("Backup") {
         NavRow("Save all entries as a table", "A CSV file for LibreOffice or Excel", Icons.Doc) { table.launch("noteket-${LocalDate.now()}.csv") }
         Muted("The backup itself is an ordinary ZIP file, if it has no passphrase: noteket.json with all texts, and your pictures.")
     }
+}
+
+/** Begins where the backups are, if nobody has chosen another folder. */
+private class BackupFile : ActivityResultContracts.OpenDocument() {
+    override fun createIntent(context: Context, input: Array<String>) = super.createIntent(context, input).putExtra(
+        DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download/noteket"),
+    )
 }
 
 /** Only folders of this phone: no cloud can be chosen by mistake. */
