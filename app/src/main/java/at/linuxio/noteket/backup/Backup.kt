@@ -62,10 +62,16 @@ class Backup(
     }
 
     /** What a job calls. Never throws: what goes wrong is kept for the user to see. */
-    suspend fun runIfDue(): Boolean = if (due()) runCatching { run() }.isSuccess else true
+    suspend fun runIfDue(): Boolean = runCatching {
+        // asked only once it is its turn: another job may just have made the backup
+        lock.withLock { if (due()) make() }
+    }.isSuccess
 
     /** Makes a backup now, and returns its name. */
-    suspend fun run(): String = lock.withLock {
+    suspend fun run(): String = lock.withLock { make() }
+
+    /** Only while [lock] is held. */
+    private suspend fun make(): String {
         try {
             val library = repo.load()
             if (library.empty) throw IOException("There is nothing to back up yet.")
@@ -82,7 +88,7 @@ class Backup(
             store.memory {
                 it.copy(backedUp = state, backupAt = System.currentTimeMillis(), backupName = name, backupSize = size, backupError = "", backupErrorSince = 0)
             }
-            name
+            return name
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

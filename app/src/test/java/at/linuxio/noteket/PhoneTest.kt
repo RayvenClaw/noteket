@@ -16,6 +16,8 @@ import java.io.IOException
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -314,6 +316,15 @@ class PhoneTest {
         assertTrue(backup.due(System.currentTimeMillis() + 23 * 3600_000L))
         store.settings { it.copy(backupEvery = BackupEvery.NEVER) }
         assertFalse(backup.due(System.currentTimeMillis() + 1000 * 3600_000L))
+    }
+
+    @Test fun `two jobs at once make one backup`() = runBlocking {
+        fill()
+        var made = 0
+        val counted = Backup(context, repo, files, store, OpenVault, "7f3a") { made++; Plain(place) }
+        val jobs = List(2) { async { counted.runIfDue() } }
+        assertEquals(listOf(true, true), jobs.awaitAll())
+        assertEquals(1, made)
     }
 
     @Test fun `an app without anything in it never makes a backup`() {
