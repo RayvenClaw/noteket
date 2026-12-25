@@ -1,16 +1,26 @@
 package at.linuxio.noteket.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -20,10 +30,12 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -31,8 +43,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import at.linuxio.noteket.data.Entry
 import at.linuxio.noteket.data.Kind
@@ -43,6 +63,8 @@ import at.linuxio.noteket.logic.month
 import at.linuxio.noteket.logic.parts
 import at.linuxio.noteket.logic.stockLine
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** [asked] is what it answers: another question is seen from its top. */
@@ -60,7 +82,7 @@ fun DiaryPage() = Column(Modifier.fillMaxSize()) {
     if (searching) {
         SearchBar(query, { query = it }) { shell.searching = false; query = "" }
         BackHandler { shell.searching = false; query = "" }
-    } else MainBar("Diary")
+    } else MainBar("Diary", onAdd = { shell.adding = pet }.takeIf { pet != 0L })
     if (library.entries.isEmpty() && !searching) {
         Empty(Icons.Note, "Nothing written down yet", "Weight, visits, symptoms, treats, funny moments: whatever you want to find again.", if (library.pets.isEmpty()) "Add your first pet" else "Add an entry", Modifier.weight(1f)) {
             if (library.pets.isEmpty()) shell.go(Page.PetForm()) else shell.adding = 0
@@ -121,16 +143,57 @@ fun EntryList(entries: List<Entry>, modifier: Modifier = Modifier, head: String?
     val list = rememberSaveable(top, saver = LazyListState.Saver) { LazyListState() }
     OnAgain { list.animateScrollToItem(0) }
     val months by produceState<Map<String, List<Entry>>?>(null, entries) { value = withContext(Dispatchers.Default) { entries.groupBy { it.date.month() } } }
-    LazyColumn(modifier.fillMaxSize(), list, PaddingValues(bottom = 16.dp)) {
+    // read here and not in the list, so that it cannot become another one while the list is measured
+    val groups = months.orEmpty()
+    Box(modifier.fillMaxSize()) { LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = 16.dp)) {
         before()
         if (head != null) item("head") { Section(head) }
-        for ((month, all) in months.orEmpty()) {
-            stickyHeader(month) { Section(month, Modifier.background(look.bg)) }
-            items(all, { it.id }) { entry ->
+        for ((month, all) in groups) {
+            stickyHeader(month, "month") { Section(month, Modifier.background(look.bg)) }
+            items(all, { it.id }, { "entry" }) { entry ->
                 EntryRow(entry, Modifier.animateItem().padding(horizontal = 16.dp, vertical = 5.dp), withPet) { shell.go(Page.OneEntry(entry.id)) }
             }
         }
     }
+        if (entries.size > 60 && groups.isNotEmpty()) Handle(list, groups, Modifier.align(Alignment.TopEnd))
+    }
+}
+
+/** A handle at the edge that leads anywhere in a long list at once, and says which month that is. It is there while the list moves. */
+@Composable
+private fun Handle(list: LazyListState, months: Map<String, List<Entry>>, modifier: Modifier) = BoxWithConstraints(modifier.fillMaxHeight().width(48.dp)) {
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    // where each month begins, among all that lies in the list
+    val starts = remember(months) { var at = 0; months.map { (month, all) -> (at to month).also { at += all.size + 1 } } }
+    val mine = remember(months) { months.values.sumOf { it.size + 1 } }
+    var held by remember { mutableStateOf<Float?>(null) }
+    var shown by remember { mutableStateOf(false) }
+    val moves = list.isScrollInProgress || held != null
+    LaunchedEffect(moves) { if (moves) shown = true else { delay(1200); shown = false } }
+    val seen by animateFloatAsState(if (shown) 1f else 0f, tween(Motion.STATE), label = "seen")
+    if (seen == 0f && !shown) return@BoxWithConstraints
+    val room = constraints.maxHeight - with(LocalDensity.current) { 48.dp.toPx() }
+    val month by remember(starts) {
+        derivedStateOf { (list.firstVisibleItemIndex - (list.layoutInfo.totalItemsCount - mine)).let { at -> starts.lastOrNull { it.first <= at } ?: starts.first() }.second }
+    }
+    LaunchedEffect(month) { if (held != null) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+    fun lead(to: Float) {
+        val share = (to / room).coerceIn(0f, 1f)
+        held = share * room
+        scope.launch { list.scrollToItem((share * (list.layoutInfo.totalItemsCount - 1)).toInt()) }
+    }
+    val y = { held ?: (room * list.firstVisibleItemIndex / (list.layoutInfo.totalItemsCount - list.layoutInfo.visibleItemsInfo.size).coerceAtLeast(1)).coerceIn(0f, room) }
+    Box(
+        Modifier.offset { IntOffset(0, y().toInt()) }.size(48.dp).graphicsLayer { alpha = seen }.clearAndSetSemantics { }
+            .pointerInput(months) { detectVerticalDragGestures({ held = y() }, { held = null }, { held = null }) { change, by -> change.consume(); lead((held ?: 0f) + by) } },
+        Alignment.CenterEnd,
+    ) { Box(Modifier.padding(end = 6.dp).size(if (held != null) 10.dp else 6.dp, 40.dp).background(if (held != null) look.accent else look.borderControl, CircleShape)) }
+    if (held != null) Text(
+        month, Modifier.offset { IntOffset(-140.dp.roundToPx(), y().toInt() + 4.dp.roundToPx()) }.wrapContentWidth(Alignment.End, unbounded = true).widthIn(min = 120.dp)
+            .background(look.accent, CircleShape).padding(horizontal = 16.dp, vertical = 9.dp),
+        look.onAccent, style = Type.tab, maxLines = 1, textAlign = TextAlign.Center,
+    )
 }
 
 @Composable

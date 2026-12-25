@@ -2,6 +2,7 @@ package at.linuxio.noteket.ui
 
 import android.content.Intent
 import android.provider.CalendarContract
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,6 +30,7 @@ import at.linuxio.noteket.logic.count
 import at.linuxio.noteket.logic.daysLeft
 import at.linuxio.noteket.logic.headline
 import at.linuxio.noteket.logic.name
+import at.linuxio.noteket.logic.near
 import at.linuxio.noteket.logic.number
 import at.linuxio.noteket.logic.overdue
 import at.linuxio.noteket.logic.parts
@@ -37,6 +39,7 @@ import at.linuxio.noteket.logic.rhythm
 import at.linuxio.noteket.logic.suggestions
 import at.linuxio.noteket.logic.text
 import at.linuxio.noteket.logic.usualReminders
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 
@@ -69,7 +72,7 @@ fun PlanForm(page: Page.PlanForm) {
     val initial = remember {
         old ?: Plan(
             petId = page.petId.takeIf { it != 0L } ?: library.pets.filter { it.present }.let { here -> if (here.size == 1) here.single().id else 0 },
-            kind = page.kind, due = if (page.kind == Kind.MEDICINE) today else today.plusDays(1), every = if (page.kind == Kind.MEDICINE) 1 else 0, before = usualReminders(page.kind),
+            kind = page.kind, due = if (page.day.isNotEmpty()) LocalDate.parse(page.day) else if (page.kind == Kind.MEDICINE) today else today.plusDays(1), every = if (page.kind == Kind.MEDICINE) 1 else 0, before = usualReminders(page.kind),
         )
     }
     var plan by rememberDraft { initial }
@@ -202,6 +205,9 @@ fun PlanPage(id: Long) {
     val library = library
     val plan = library.plan(id) ?: return
     val pet = library.pet(plan.petId)
+    val today = today
+    var later by rememberSaveable { mutableStateOf(false) }
+    var choosing by remember { mutableStateOf(false) }
     Hued(pet?.hue ?: 0) {
         Column(Modifier.fillMaxSize()) {
             TopBar(planLabel(plan.kind), { shell.back() }) {
@@ -221,7 +227,18 @@ fun PlanPage(id: Long) {
                 }
                 if (plan.open) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button("Done", Modifier.weight(1f), Icons.Check, primary = true) { shell.finish(library, plan) }
-                    if (plan.every > 0) Button("Skip", Modifier.weight(0.7f)) { shell.act("Left out this time") { shell.repo.skip(id, shell.clock()) } }
+                    Button("Later", Modifier.weight(0.7f), Icons.Clock) { later = !later }
+                }
+                AnimatedVisibility(plan.open && later) {
+                    Ask("When, then?") {
+                        fun move(to: LocalDate) { later = false; shell.act("Moved to ${to.near(today).replaceFirstChar(Char::lowercase)}") { shell.repo.postpone(id, to) } }
+                        Chips {
+                            for ((words, days) in listOf("Tomorrow" to 1L, "In 3 days" to 3L, "In a week" to 7L)) Chip(words) { move(today.plusDays(days)) }
+                            Chip("Another day", icon = Icons.Calendar) { choosing = true }
+                            if (plan.every > 0) Chip("Not at all this time") { later = false; shell.act("Left out this time") { shell.repo.skip(id, shell.clock()) } }
+                        }
+                        if (choosing) DayDialog(maxOf(plan.due, today), today, null, { choosing = false }) { choosing = false; move(it) }
+                    }
                 }
                 Card(spacing = 2.dp) {
                     if (pet != null) NavRow(pet.name, leading = { Avatar(pet, 32.dp) }) { shell.go(Page.OnePet(pet.id)) }

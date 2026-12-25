@@ -4,8 +4,9 @@ import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import at.linuxio.noteket.data.*
@@ -313,10 +314,127 @@ class ScreenTest {
         go(Page.OnePet(library.pets.first { it.name == "Rex" }.id))
         see("Arthritis")
         rule.onRoot().performTouchInput { swipeLeft() }
-        rule.waitForIdle()
+        settle()
         see("December 2026")
         tap("Weight")
         see("Add a weight")
+    }
+
+    @Test fun `only the age is known`() {
+        open(example = false, Page.PetForm())
+        type("Name", "Findus")
+        tap("I only know how old it is")
+        type("Years", "3")
+        type("Months", "6")
+        shot("28-age")
+        tap("Save")
+        waitFor("the pet") { library.pets.isNotEmpty() }
+        assertEquals(LocalDate.of(2023, 6, 25) to true, library.pets.single().let { it.birthday to it.birthdayGuess })
+        see("about 3 years 6 months")
+    }
+
+    @Test fun `a face in the circle`() {
+        open(example = true)
+        val pet = library.pets.first { it.name == "Rex" }
+        go(Page.PetForm(pet.id))
+        press("Move the picture")
+        settle()
+        see("Move and enlarge")
+        rule.onNodeWithContentDescription("Picture; move it with one finger, enlarge it with two").performTouchInput { pinch(Offset(400f, 700f), Offset(200f, 500f), Offset(600f, 900f), Offset(850f, 1150f)) }
+        shot("29-crop")
+        tap("Use it")
+        settle()
+        waitFor("the dialog to go") { rule.onAllNodesWithText("Move and enlarge").fetchSemanticsNodes().isEmpty() }
+        tap("Save")
+        waitFor("another picture") { library.pet(pet.id)!!.photo != pet.photo }
+        assertTrue(app.files.file(library.pet(pet.id)!!.photo!!).exists())
+    }
+
+    @Test fun `later, from the page of the plan`() {
+        open(example = true)
+        val plan = library.plans.first { it.title == "Nails" }
+        go(Page.OnePlan(plan.id))
+        tap("Later")
+        shot("60b-later")
+        tap("In 3 days")
+        waitFor("the other day") { library.plan(plan.id)!!.due == LocalDate.of(2026, 12, 28) }
+        see("Moved to")
+        tap("Undo")
+        waitFor("it to be back") { library.plan(plan.id)!!.due == plan.due }
+    }
+
+    @Test fun `from a day in the calendar`() {
+        open(example = true, Page.Planner)
+        tap("Calendar")
+        press("28 Dec 2026, something to do")
+        tap("Plan")
+        rule.waitUntilAtLeastOneExists(hasText("28 Dec 2026"), 5000)
+        press("Back")
+        press("22 Dec 2026, with entries")
+        tap("Add an entry")
+        see("Add on Tue 22 Dec")
+        shot("24b-add-on-a-day")
+        rule.onAllNodes(hasText("Care") and hasClickAction()).onLast().performClick()
+        rule.waitForIdle()
+        tap("Mimi")
+        tap("Brushing")
+        tap("Save")
+        waitFor("the entry") { library.entries.any { it.title == "Brushing" } }
+        assertEquals(LocalDate.of(2026, 12, 22), library.entries.first { it.title == "Brushing" }.date)
+    }
+
+    @Test fun `what is typed narrows what is offered`() {
+        open(example = true, Page.EntryForm(Kind.SYMPTOM))
+        see("Vomiting")
+        type("What did you notice", "cou")
+        see("Coughing")
+        rule.onNodeWithText("Vomiting").assertDoesNotExist()
+        tap("Coughing")
+        see("Vomiting")
+    }
+
+    @Test fun `from a picture to its entry, and on to the pet's page`() {
+        open(example = true)
+        val pet = library.pets.first { it.name == "Mimi" }
+        go(Page.OnePet(pet.id, 5))
+        settle()
+        press("Picture from 22 Dec 2026")
+        settle()
+        see("First snow")
+        shot("67b-viewer-entry")
+        press("Make it Mimi's picture")
+        settle()
+        tap("Use it")
+        waitFor("another picture") { library.pet(pet.id)!!.photo != pet.photo }
+        tap("Undo")
+        waitFor("the old one") { library.pet(pet.id)!!.photo == pet.photo }
+        tap("First snow", all = true)
+        see("Did not want to come in again")
+        press("Back")
+        // pushed down it closes
+        rule.onRoot().performTouchInput { swipeDown(startY = 500f, endY = 1700f) }
+        rule.waitForIdle()
+        assertEquals(Page.OnePet(pet.id, 5), shell.nav.top.page)
+    }
+
+    @Test fun `a handle leads through the years`() {
+        runBlocking {
+            app.repo.load()
+            val pet = app.repo.save(Pet(name = "Mimi"))
+            for (i in 0L..150L) app.repo.save(Entry(kind = Kind.NOTE, title = "Day $i", date = LocalDate.of(2026, 12, 20).minusDays(i * 5)), listOf(pet), emptyList())
+        }
+        open(example = false, Page.Diary)
+        settle()
+        see("Day 0")
+        rule.onRoot().performTouchInput { swipeUp(startY = 1800f, endY = 1500f) }
+        rule.waitForIdle()
+        rule.onRoot().performTouchInput { down(Offset(width - 30f, 310f)) }
+        for (i in 1..20) rule.onRoot().performTouchInput { moveBy(Offset(0f, 60f)) }
+        rule.waitForIdle()
+        shot("22b-handle")
+        val month = rule.onAllNodes(hasText("2025", substring = true)).fetchSemanticsNodes()
+        assertTrue("it is far down in the years", month.isNotEmpty())
+        rule.onRoot().performTouchInput { up() }
     }
 
     @Test fun `the page goes along with the finger that leads back`() {

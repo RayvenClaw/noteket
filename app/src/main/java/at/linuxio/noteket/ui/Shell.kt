@@ -41,9 +41,9 @@ sealed interface Page {
     @Serializable data class OnePet(val id: Long, val tab: Int = 0) : Page
     @Serializable data class PetForm(val id: Long = 0) : Page
     @Serializable data class OneEntry(val id: Long) : Page
-    @Serializable data class EntryForm(val kind: Kind, val id: Long = 0, val petId: Long = 0, val planId: Long = 0, /** Another entry to begin with. */ val like: Long = 0) : Page
+    @Serializable data class EntryForm(val kind: Kind, val id: Long = 0, val petId: Long = 0, val planId: Long = 0, /** The day it was, if it was chosen before. */ val day: String = "", /** Another entry to begin with. */ val like: Long = 0) : Page
     @Serializable data class OnePlan(val id: Long) : Page
-    @Serializable data class PlanForm(val kind: Kind, val id: Long = 0, val petId: Long = 0) : Page
+    @Serializable data class PlanForm(val kind: Kind, val id: Long = 0, val petId: Long = 0, val day: String = "") : Page
     @Serializable data object Foods : Page
     @Serializable data class FoodForm(val id: Long = 0, val petId: Long = 0) : Page
     @Serializable data object Vets : Page
@@ -125,6 +125,8 @@ class Shell(val app: App, val nav: Nav, private val scope: CoroutineScope, val c
     var question by mutableStateOf<Question?>(null)
     /** The sheet behind the plus sign, and for which pet. */
     var adding by mutableStateOf<Long?>(null)
+    /** And for which day, if one was chosen in the calendar. */
+    var addingDay by mutableStateOf("")
     /** Pictures that came from another app and wait for an entry. */
     var shared by mutableStateOf<List<Attachment>>(emptyList())
     var searching by mutableStateOf(false)

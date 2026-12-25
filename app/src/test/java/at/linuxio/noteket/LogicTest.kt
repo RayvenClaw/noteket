@@ -3,6 +3,7 @@ package at.linuxio.noteket
 import at.linuxio.noteket.backup.Names
 import at.linuxio.noteket.data.*
 import at.linuxio.noteket.logic.*
+import at.linuxio.noteket.ui.Cut
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -345,6 +346,24 @@ class LogicTest {
             assertTrue(scale.ticks.size in 2..8)
         }
         assertEquals(0.0, scale(0.0, 85.0, zero = true).from, 0.0)
+    }
+
+    @Test fun `the circle never leaves the picture, whatever the fingers do`() {
+        val random = kotlin.random.Random(7)
+        for ((width, height) in listOf(1600 to 900, 900 to 1600, 500 to 500, 3 to 1600)) {
+            var cut = Cut.of(width, height)
+            repeat(2000) {
+                cut = cut.moved(random.nextFloat() * 400 - 200, random.nextFloat() * 400 - 200, 0.5f + random.nextFloat() * 1.5f, width, height)
+                assertTrue("$cut in $width x $height", cut.x >= 0 && cut.y >= 0 && cut.x + cut.size <= width + 0.01f && cut.y + cut.size <= height + 0.01f && cut.size >= 1f)
+            }
+        }
+        // enlarging keeps what is in the middle there
+        val before = Cut.of(1000, 1000)
+        val after = before.moved(0f, 0f, 2f, 1000, 1000)
+        assertEquals(before.x + before.size / 2, after.x + after.size / 2, 0.01f)
+        assertEquals(500f, after.size, 0.01f)
+        // the picture goes along with the finger, so the circle goes the other way
+        assertEquals(after.x - 50, after.moved(50f, 0f, 1f, 1000, 1000).x, 0.01f)
     }
 
     @Test fun `a page is where the finger is`() {

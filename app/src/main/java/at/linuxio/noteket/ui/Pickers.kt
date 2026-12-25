@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import at.linuxio.noteket.data.Attachment
+import at.linuxio.noteket.data.Files
 import at.linuxio.noteket.data.NotReadable
 import at.linuxio.noteket.data.Pet
 import at.linuxio.noteket.logic.near
@@ -131,11 +132,16 @@ fun TimeDialog(value: LocalTime, onClose: () -> Unit, onPick: (LocalTime) -> Uni
 fun Photo(name: String, longest: Int, modifier: Modifier = Modifier, description: String? = null, scale: ContentScale = ContentScale.Crop, ground: Color = look.surface2) {
     val files = shell.app.files
     val ready = remember(name, longest) { files.ready(name, longest) }
-    val picture by produceState(ready, name, longest) { if (value == null) value = files.load(name, longest) }
+    // until the large one is there, the small one that is there already
+    val small = remember(name, longest) { ready ?: if (longest > Files.THUMB) files.ready(name, Files.THUMB) else null }
+    val picture by produceState(small, name, longest) {
+        value = small
+        if (ready == null) files.load(name, longest)?.let { value = it }
+    }
     // one that was not there yet comes gently
     val seen by animateFloatAsState(if (picture != null) 1f else 0f, tween(Motion.STATE), label = "seen")
     Box(modifier.background(ground)) {
-        picture?.let { Image(remember(it) { it.asImageBitmap() }, description, Modifier.fillMaxSize().graphicsLayer { alpha = if (ready != null) 1f else seen }, contentScale = scale) }
+        picture?.let { Image(remember(it) { it.asImageBitmap() }, description, Modifier.fillMaxSize().graphicsLayer { alpha = if (small != null) 1f else seen }, contentScale = scale) }
     }
 }
 

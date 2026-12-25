@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -39,6 +40,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val app = application as App
         if (savedInstanceState == null) order = intent
+        // the picture with which the phone opens an app stays until there is something to see: no empty page in between
+        val content = findViewById<View>(android.R.id.content)
+        content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                val ready = app.repo.library.value != null || app.lock.shut.value
+                if (ready) content.viewTreeObserver.removeOnPreDrawListener(this)
+                return ready
+            }
+        })
         setContent {
             val settings by app.store.settings.collectAsState()
             val dark = settings.theme == Theme.DARK || settings.theme == Theme.SYSTEM && isSystemInDarkTheme()

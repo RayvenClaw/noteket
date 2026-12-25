@@ -36,6 +36,8 @@ class Look(val dark: Boolean, val hue: Int) {
     val borderControl = if (dark) Color(0xff899390) else Color(0xff6f7976)
     val text = if (dark) Color(0xffdee4e2) else Color(0xff171d1c)
     val muted = if (dark) Color(0xffbec9c6) else Color(0xff4a5452)
+    /** An example in an empty field: paler than what was typed, but still to be read. */
+    val hint = muted.copy(alpha = 0.84f)
     val accent = if (dark) strongDark else strongLight
     val onAccent = if (dark) strongDark.darker(3f) else Color.White
     val accentSoft = if (dark) softDark else softLight

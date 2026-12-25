@@ -12,7 +12,7 @@ plugins {
 }
 
 // 1.2.3 -> 1002003; Android installs only versions with a higher code
-val version = providers.gradleProperty("appVersion").getOrElse("0.2.0")
+val version = providers.gradleProperty("appVersion").getOrElse("0.3.0")
 val versionNumber = version.substringBefore('-').split('.').map(String::toInt).let { (a, b, c) -> a * 1_000_000 + b * 1_000 + c }
 
 android {
@@ -80,6 +80,7 @@ android {
                 // ./gradlew test -Pscreenshots=/some/folder makes a picture of every page
                 val folder = providers.gradleProperty("screenshots").getOrElse("")
                 it.systemProperty("screenshots", folder)
+                it.systemProperty("profile", providers.gradleProperty("profile").getOrElse("false"))
                 it.systemProperty("roborazzi.test.record", folder.isNotEmpty().toString())
             }
         }

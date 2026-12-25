@@ -181,6 +181,12 @@ private fun Overview(pet: Pet, onWeight: () -> Unit) = TabPage {
             pet.humanYears(today)?.let { Muted("about $it in human years") }
         }
     }
+    if (pet.present) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) {
+        for (kind in listOf(Kind.WEIGHT, Kind.NOTE, Kind.SYMPTOM, Kind.VET)) Column(
+            Modifier.weight(1f).tap(RoundedCornerShape(12.dp), label = "Add") { shell.go(Page.EntryForm(kind, petId = pet.id)) }.padding(vertical = 8.dp),
+            Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally,
+        ) { KindTile(kind) }
+    }
     if (pet.died != null) Notice("${pet.name} died on ${pet.died.text()}. Everything stays here.", Icons.Heart)
     if (pet.allergies.isNotBlank()) Notice(pet.allergies, Icons.Alert, danger = true, title = "Allergies")
     if (pet.conditions.isNotBlank()) Notice(pet.conditions, Icons.Pulse, title = "Conditions")

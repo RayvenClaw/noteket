@@ -80,10 +80,11 @@ fun EntryRow(entry: Entry, modifier: Modifier = Modifier, withPet: Boolean = tru
             }
         }
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-            Text(entry.heading(settings.imperial), color = look.text, style = Type.item, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val heading = entry.heading(settings.imperial)
+            Text(heading, color = look.text, style = Type.item, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val fact = parts(entry.fact(library), entry.note.lineSequence().firstOrNull())
             if (fact.isNotEmpty()) Text(fact, color = look.text, style = Type.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val kind = if (entry.heading(settings.imperial) == entry.kind.label) null else entry.kind.label
+            val kind = if (heading == entry.kind.label) null else entry.kind.label
             Text(parts(entry.date.near(today), pet?.name?.takeIf { withPet && library.pets.size > 1 }, kind), color = look.muted, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (entry.cost != null) Text(money(entry.cost, settings.currency), Modifier.padding(end = 6.dp), look.muted, style = Type.small)

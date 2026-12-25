@@ -72,8 +72,8 @@ fun Ask(text: String, content: @Composable () -> Unit) = Column(verticalArrangem
 
 /** A weight with its unit; what is typed stays as it is until it is saved. */
 @Composable
-fun WeightField(label: String, text: String, unit: WeightUnit, modifier: Modifier = Modifier, now: Boolean = false, onText: (String) -> Unit, onUnit: (WeightUnit) -> Unit) = Field(
-    text, onText, label, modifier, typed = Typed.NUMBER, now = now, error = if (text.isNotBlank() && readNumber(text) == null) "Not a number" else null,
+fun WeightField(label: String, text: String, unit: WeightUnit, modifier: Modifier = Modifier, now: Boolean = false, placeholder: String = "", onText: (String) -> Unit, onUnit: (WeightUnit) -> Unit) = Field(
+    text, onText, label, modifier, placeholder = placeholder, typed = Typed.NUMBER, now = now, error = if (text.isNotBlank() && readNumber(text) == null) "Not a number" else null,
     trailing = {
         Row(Modifier.padding(4.dp)) {
             for (u in WeightUnit.of(settings.imperial)) Box(
@@ -116,7 +116,13 @@ fun PetForm(id: Long) {
     var max by rememberSaveable { mutableStateOf(weightText(initial.weightMax, unit)) }
     val weightsChanged = min != weightText(initial.weightMin, unit) || max != weightText(initial.weightMax, unit)
     val wrong = listOf(min, max).any { it.isNotBlank() && grams(it, unit) == null } || (grams(min, unit) ?: 0.0) > (grams(max, unit) ?: Double.MAX_VALUE)
-    val taking = rememberTaking(many = false) { taken -> pet = pet.copy(photo = taken.first().file) }
+    var byAge by rememberSaveable { mutableStateOf(false) }
+    var years by rememberSaveable { mutableStateOf("") }
+    var months by rememberSaveable { mutableStateOf("") }
+    // which picture lies under the circle
+    var cutting by rememberSaveable { mutableStateOf<String?>(null) }
+    val taking = rememberTaking(many = false) { taken -> cutting = taken.first().file }
+    cutting?.let { name -> CropDialog(name, { cutting = null }) { cutting = null; pet = pet.copy(photo = it.file) } }
 
     FormPage(
         if (old == null) "New pet" else "Edit ${old.name}", pet != initial || weightsChanged, if (pet.name.isBlank()) "Give it a name first." else if (wrong) "Look at the target weight again." else null,
@@ -134,7 +140,7 @@ fun PetForm(id: Long) {
         },
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Avatar(pet, 96.dp)
+            Box(if (pet.photo != null) Modifier.tap(CircleShape) { cutting = pet.photo }.semantics { contentDescription = "Move the picture" } else Modifier) { Avatar(pet, 96.dp) }
             Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
                 Button(if (taking.busy) "…" else if (pet.photo == null) "Choose a picture" else "Another picture", Modifier.fillMaxWidth(), Icons.Image, enabled = !taking.busy, onClick = taking.pictures)
                 Button("Take a photo", Modifier.fillMaxWidth(), Icons.Camera, enabled = !taking.busy, onClick = taking.camera)
@@ -148,7 +154,18 @@ fun PetForm(id: Long) {
         Field(pet.breed, { pet = pet.copy(breed = it) }, "Breed", typed = Typed.NAME)
         Segments(listOf("Female", "Male", "Not known"), when (pet.sex) { Sex.FEMALE -> 0; Sex.MALE -> 1; Sex.UNKNOWN -> 2 }) { pet = pet.copy(sex = listOf(Sex.FEMALE, Sex.MALE, Sex.UNKNOWN)[it]) }
         Toggle("Neutered", pet.neutered) { pet = pet.copy(neutered = it) }
-        DayField("Birthday", pet.birthday, clearable = true, to = today) { pet = pet.copy(birthday = it) }
+        DayField("Birthday", pet.birthday, clearable = true, to = today) { pet = pet.copy(birthday = it); byAge = false }
+        if (pet.birthday == null && !byAge) TextButton("I only know how old it is") { byAge = true }
+        if (byAge) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            fun change(y: String, m: String) {
+                years = y.filter(Char::isDigit).take(3)
+                months = m.filter(Char::isDigit).take(2)
+                val sum = (years.toLongOrNull() ?: 0) * 12 + (months.toLongOrNull() ?: 0)
+                pet = if (years.isEmpty() && months.isEmpty()) pet.copy(birthday = null, birthdayGuess = false) else pet.copy(birthday = today.minusMonths(sum), birthdayGuess = true)
+            }
+            Field(years, { change(it, months) }, "Years", Modifier.weight(1f), typed = Typed.NUMBER, now = true)
+            Field(months, { change(years, it) }, "Months", Modifier.weight(1f), typed = Typed.NUMBER)
+        }
         if (pet.birthday != null) Toggle("Only a guess", pet.birthdayGuess, hint = "The age is then shown as “about”.") { pet = pet.copy(birthdayGuess = it) }
         if (pet.species == Species.DOG) Ask("Full-grown it weighs") {
             Chips { for (size in Size.entries) Chip(size.label, pet.size == size) { pet = pet.copy(size = if (pet.size == size) null else size) } }

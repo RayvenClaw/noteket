@@ -287,7 +287,7 @@ private fun Ask(question: Question, onClose: () -> Unit) {
 
 /** The same bar on top of the four main pages. */
 @Composable
-fun MainBar(title: String, note: String = "", search: Boolean = true) = Row(
+fun MainBar(title: String, note: String = "", search: Boolean = true, /** What the plus sign does on this page, if not the usual. */ onAdd: (() -> Unit)? = null) = Row(
     Modifier.fillMaxWidth().height(60.dp).background(look.bg).padding(start = Sizes.pad, end = 6.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     val shell = shell
@@ -297,7 +297,7 @@ fun MainBar(title: String, note: String = "", search: Boolean = true) = Row(
     }
     if (library.pets.isNotEmpty()) {
         if (search) IconButton(Icons.Search, "Search") { shell.searching = true; shell.go(Page.Diary) }
-        IconButton(Icons.Plus, "Add") { shell.adding = 0 }
+        IconButton(Icons.Plus, "Add") { if (onAdd != null) onAdd() else shell.adding = 0 }
     }
     IconButton(Icons.Gear, "Settings") { shell.go(Page.Setup) }
 }

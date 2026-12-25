@@ -5,7 +5,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -13,9 +13,11 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.FocusInteraction
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -59,7 +61,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -67,10 +68,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -99,10 +103,42 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Darkens the ground while a finger is on it. It only draws: nothing is composed or measured anew for a touch. */
+private data class Darken(private val color: Color) : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = Node(interactionSource, color)
+
+    private class Node(private val source: InteractionSource, private val color: Color) : Modifier.Node(), DrawModifierNode {
+        private val strength = Animatable(0f)
+
+        override fun onAttach() {
+            coroutineScope.launch {
+                var fingers = 0
+                var focused = false
+                source.interactions.collect {
+                    when (it) {
+                        is PressInteraction.Press -> fingers++
+                        is PressInteraction.Release, is PressInteraction.Cancel -> fingers--
+                        is FocusInteraction.Focus -> focused = true
+                        is FocusInteraction.Unfocus -> focused = false
+                    }
+                    val on = fingers > 0 || focused
+                    // the next one takes over wherever this one is
+                    launch { strength.animateTo(if (on) 1f else 0f, tween(Motion.TOUCH)) }
+                }
+            }
+        }
+
+        override fun ContentDrawScope.draw() {
+            if (strength.value > 0f) drawRect(color, alpha = strength.value)
+            drawContent()
+        }
+    }
+}
+
 /** Something to tap: its ground gets darker under the finger, as everywhere in the app. */
-@OptIn(ExperimentalFoundationApi::class)
+@Composable
 fun Modifier.tap(
-    shape: Shape = RoundedCornerShape(8.dp),
+    shape: Shape = Rounded8,
     ground: Color? = null,
     down: Color? = null,
     enabled: Boolean = true,
@@ -110,16 +146,13 @@ fun Modifier.tap(
     role: Role? = Role.Button,
     onHold: (() -> Unit)? = null,
     onTap: () -> Unit,
-): Modifier = composed {
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val focused by source.collectIsFocusedAsState()
-    val color by animateColorAsState(
-        if (pressed || focused) down ?: look.pressed else ground ?: look.pressed.copy(alpha = 0f), tween(Motion.TOUCH), label = "press",
-    )
-    clip(shape).background(color)
-        .combinedClickable(source, null, enabled = enabled, onClickLabel = label, role = role, onLongClick = onHold, onClick = onTap)
+): Modifier {
+    val color = down ?: look.pressed
+    return clip(shape).then(if (ground != null) Modifier.background(ground) else Modifier)
+        .combinedClickable(null, remember(color) { Darken(color) }, enabled = enabled, onClickLabel = label, role = role, onLongClick = onHold, onClick = onTap)
 }
+
+private val Rounded8 = RoundedCornerShape(8.dp)
 
 @Composable
 fun Label(text: String, modifier: Modifier = Modifier, color: Color = look.text) = Text(text, modifier, color, style = Type.label)
@@ -223,7 +256,7 @@ fun Field(
                         verticalAlignment = if (single) Alignment.CenterVertically else Alignment.Top,
                     ) {
                         Box(Modifier.weight(1f).padding(vertical = if (single) 0.dp else 14.dp)) {
-                            if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, color = look.muted.copy(alpha = 0.7f), style = Type.label, maxLines = if (single) 1 else 3, overflow = TextOverflow.Ellipsis)
+                            if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, color = look.hint, style = Type.label, maxLines = if (single) 1 else 3, overflow = TextOverflow.Ellipsis)
                             inner()
                         }
                         trailing?.invoke()

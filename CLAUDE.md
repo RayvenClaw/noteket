@@ -14,7 +14,13 @@ An Android app about pets, in Kotlin and Compose. `README.md` says what it does 
 - **`Archive.flaw` is asked only before restoring**, never when a backup is made: whatever somebody has typed must be possible to back up.
 - **Whoever starts another app for a result uses `Shell.fetch` or `Shell.open`**, or the app lock shuts the app behind them.
 
+- **Everything that can be tapped is at least 48 dp large and has a name, and every colour can be read** (`AccessTest`). Google's own checker sees nothing of Compose in these tests; its
+  silence means nothing.
+
 ## Before a commit
+
+A test that fails only sometimes is looked into, not run again until it passes. Tests use the rule from `ui.test.junit4.v2`: the old one delivers results on the wrong thread.
+
 
 `sh scripts/check.sh`: lint, all tests, no network. Lint also finds what Android 10 does not have yet. With `-Pscreenshots=/src/app/build/shots` there are pictures of every page: look at
 those of the pages you changed, also `-dark` and `-large`.

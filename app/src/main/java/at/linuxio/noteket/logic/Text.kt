@@ -56,10 +56,15 @@ fun LocalDate.away(today: LocalDate): String {
 
 private fun symbols(locale: Locale) = DecimalFormatSymbols.getInstance(locale)
 
+/** Making a format is slow on a phone, and a list needs several for each row. One format must not be used by two threads at once. */
+private val formats = ThreadLocal.withInitial { HashMap<Pair<String, Locale>, DecimalFormat>() }
+private fun format(pattern: String, locale: Locale) =
+    formats.get()!!.getOrPut(pattern to locale) { DecimalFormat(pattern, symbols(locale)).apply { roundingMode = RoundingMode.HALF_UP } }
+
 /** At most so many digits after the point, and no zeros that say nothing. */
 fun number(value: Double, digits: Int = 2, locale: Locale = Locale.getDefault()): String {
     val pattern = if (digits == 0) "0" else "0." + "#".repeat(digits)
-    val text = DecimalFormat(pattern, symbols(locale)).apply { roundingMode = RoundingMode.HALF_UP }.format(BigDecimal.valueOf(value))
+    val text = format(pattern, locale).format(BigDecimal.valueOf(value))
     return if (text == "-0") "0" else text
 }
 
@@ -76,7 +81,7 @@ fun money(cents: Long, currency: String, locale: Locale = Locale.getDefault()): 
     val digits = digits(currency)
     val pattern = if (digits == 0) "#,##0" else "#,##0." + "0".repeat(digits)
     val sign = runCatching { Currency.getInstance(currency).getSymbol(locale) }.getOrDefault(currency)
-    return DecimalFormat(pattern, symbols(locale)).format(BigDecimal.valueOf(cents, digits)) + " " + sign
+    return format(pattern, locale).format(BigDecimal.valueOf(cents, digits)) + " " + sign
 }
 
 /** What stands in a field where money is typed. */
@@ -84,7 +89,7 @@ fun moneyField(cents: Long, currency: String, locale: Locale = Locale.getDefault
     val digits = digits(currency)
     val plain = BigDecimal.valueOf(cents, digits)
     val pattern = if (digits == 0 || plain.stripTrailingZeros().scale() <= 0) "0" else "0." + "0".repeat(digits)
-    return DecimalFormat(pattern, symbols(locale)).format(plain)
+    return format(pattern, locale).format(plain)
 }
 
 /** Reads "1.250,50", "1,250.50", "85" and "12,5". Three digits after a single separator mean thousands. */

@@ -188,6 +188,13 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
         undo(old = Library(plans = listOf(plan)))
     }
 
+    /** Not today: this one time on another day. What comes after it stays where it is. */
+    suspend fun postpone(planId: Long, to: LocalDate): Undo? = change { all ->
+        val plan = all.plan(planId)?.takeIf { !it.done } ?: return@change null
+        tables.put(plan.copy(due = to))
+        undo(old = Library(plans = listOf(plan)))
+    }
+
     suspend fun removePlan(planId: Long): Undo = change { all ->
         discard(all.plan(planId)?.let(all::headline).orEmpty(), Library(plans = all.plans.filter { it.id == planId }))
     }

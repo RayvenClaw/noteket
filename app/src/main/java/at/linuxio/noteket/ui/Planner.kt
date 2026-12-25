@@ -52,7 +52,11 @@ fun PlannerPage() = Column(Modifier.fillMaxSize()) {
     val library = library
     var view by rememberSaveable { mutableStateOf(0) }
     var pet by rememberSaveable { mutableStateOf(0L) }
-    MainBar("Planner")
+    val today = today
+    var chosen by rememberDraft { today.toString() }
+    // in the calendar for the day one looks at
+    val day = if (view == 1 && LocalDate.parse(chosen) >= today) chosen else ""
+    MainBar("Planner") { shell.go(Page.PlanForm(Kind.VET, petId = pet, day = day)) }
     val here = library.pets.filter { it.present }
     val ids = here.map { it.id }.toSet()
     val plans = library.plans.filter { it.petId in ids && (pet == 0L || it.petId == pet) }
@@ -65,7 +69,7 @@ fun PlannerPage() = Column(Modifier.fillMaxSize()) {
     }
     Tabs(listOf("List", "Calendar"), view) { view = it }
     if (here.size > 1) Box(Modifier.padding(top = 10.dp)) { PetChips(pet, here) { pet = it } }
-    if (view == 0) PlanList(plans, Modifier.weight(1f)) else Calendar(library, plans, pet, Modifier.weight(1f))
+    if (view == 0) PlanList(plans, Modifier.weight(1f)) else Calendar(library, plans, pet, chosen, { chosen = it }, Modifier.weight(1f))
 }
 
 @Composable
@@ -102,11 +106,10 @@ private fun PlanList(plans: List<Plan>, modifier: Modifier) {
 }
 
 @Composable
-private fun Calendar(library: Library, plans: List<Plan>, pet: Long, modifier: Modifier) {
+private fun Calendar(library: Library, plans: List<Plan>, pet: Long, day: String, onDay: (String) -> Unit, modifier: Modifier) {
     val shell = shell
     val today = today
-    var month by rememberDraft { today.withDayOfMonth(1).toString() }
-    var day by rememberDraft { today.toString() }
+    var month by rememberDraft { LocalDate.parse(day).withDayOfMonth(1).toString() }
     val first = LocalDate.parse(month)
     val chosen = LocalDate.parse(day)
     val monday = remember { WeekFields.of(Locale.getDefault()).firstDayOfWeek }
@@ -120,7 +123,7 @@ private fun Calendar(library: Library, plans: List<Plan>, pet: Long, modifier: M
             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(first.month(), Modifier.weight(1f).padding(start = 8.dp), look.text, style = Type.heading)
-                    if (first != today.withDayOfMonth(1)) TextButton("Today") { month = today.withDayOfMonth(1).toString(); day = today.toString() }
+                    if (first != today.withDayOfMonth(1)) TextButton("Today") { month = today.withDayOfMonth(1).toString(); onDay(today.toString()) }
                     IconButton(Icons.Back, "Previous month", tint = look.muted) { month = first.minusMonths(1).toString() }
                     IconButton(Icons.Next, "Next month", tint = look.muted) { month = first.plusMonths(1).toString() }
                 }
@@ -133,7 +136,7 @@ private fun Calendar(library: Library, plans: List<Plan>, pet: Long, modifier: M
                 for (week in 0 until weeks) Row {
                     for (i in 0 until 7) {
                         val at = start.plusDays(week * 7L + i)
-                        DayCell(at, at == chosen, at == today, at.month == first.month, due[at].orEmpty().isNotEmpty(), entries[at].orEmpty().isNotEmpty(), Modifier.weight(1f)) { day = at.toString() }
+                        DayCell(at, at == chosen, at == today, at.month == first.month, due[at].orEmpty().isNotEmpty(), entries[at].orEmpty().isNotEmpty(), Modifier.weight(1f)) { onDay(at.toString()) }
                     }
                 }
             }
@@ -146,7 +149,15 @@ private fun Calendar(library: Library, plans: List<Plan>, pet: Long, modifier: M
         }
         val had = entries[chosen].orEmpty()
         items(had, { it.id }) { entry -> EntryRow(entry, Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) { shell.go(Page.OneEntry(entry.id)) } }
-        if (open.isEmpty() && had.isEmpty()) item { Muted("Nothing on this day.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+        item {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
+                if (open.isEmpty() && had.isEmpty()) Muted("Nothing on this day.")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (chosen >= today) Button("Plan", Modifier.weight(1f), Icons.Calendar) { shell.go(Page.PlanForm(Kind.VET, petId = pet, day = day)) }
+                    if (chosen <= today) Button("Add an entry", Modifier.weight(1f), Icons.Plus) { shell.addingDay = day; shell.adding = pet }
+                }
+            }
+        }
     }
 }
 

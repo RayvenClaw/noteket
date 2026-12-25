@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import at.linuxio.noteket.backup.*
 import at.linuxio.noteket.data.*
+import at.linuxio.noteket.ui.cut
 import java.io.File
 import java.io.IOException
 import java.time.LocalDate
@@ -98,6 +99,17 @@ class PhoneTest {
         repo.skip(id, now)!!
         assertEquals(today.plusDays(1), repo.now().plan(id)!!.due)
         assertTrue(repo.now().entries.isEmpty())
+    }
+
+    @Test fun `later is once, and what comes after it stays where it is`() = runBlocking {
+        val pet = pet()
+        val id = repo.save(Plan(kind = Kind.CARE, title = "Brushing", due = today, anchor = today, every = 1, unit = Every.WEEK), listOf(pet))
+        val undo = repo.postpone(id, today.plusDays(2))!!
+        assertEquals(today.plusDays(2), repo.now().plan(id)!!.due)
+        repo.tick(id, now.plusDays(2))
+        assertEquals("on its usual day again", today.plusDays(7), repo.now().plan(id)!!.due)
+        undo()
+        assertEquals(today, repo.now().plan(id)!!.due)
     }
 
     @Test fun `a vaccination plans its booster, once, however often it is given`() = runBlocking {
@@ -248,6 +260,18 @@ class PhoneTest {
         val size = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { android.graphics.BitmapFactory.decodeFile(file.path, it) }
         assertEquals(2560, maxOf(size.outWidth, size.outHeight))
         assertNotNull(files.load(taken.file, 320))
+    }
+
+    @Test fun `a part of a picture becomes one of its own`() = runBlocking {
+        val whole = files.load(files.take(picture(wide = 400, high = 300)).file, 1600)!!
+        // the blue quarter is on the upper left
+        val part = whole.cut(at.linuxio.noteket.ui.Cut(0f, 0f, 140f))
+        assertEquals(140 to 140, part.width to part.height)
+        assertTrue(Color.blue(part.getPixel(70, 70)) > 200 && Color.red(part.getPixel(70, 70)) < 60)
+        val right = whole.cut(at.linuxio.noteket.ui.Cut(260f, 160f, 140f))
+        assertTrue(Color.red(right.getPixel(70, 70)) > 200)
+        // a little over the edge, as numbers with fractions can be
+        assertEquals(300, whole.cut(at.linuxio.noteket.ui.Cut(100.4f, 0.3f, 300.2f)).width)
     }
 
     @Test fun `what is no picture is refused`() {

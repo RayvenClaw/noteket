@@ -43,6 +43,7 @@ import at.linuxio.noteket.logic.money
 import at.linuxio.noteket.logic.moneyField
 import at.linuxio.noteket.logic.number
 import at.linuxio.noteket.logic.parts
+import at.linuxio.noteket.logic.plain
 import at.linuxio.noteket.logic.readMoney
 import at.linuxio.noteket.logic.readNumber
 import at.linuxio.noteket.logic.severities
@@ -51,6 +52,7 @@ import at.linuxio.noteket.logic.text
 import at.linuxio.noteket.logic.weight
 import at.linuxio.noteket.logic.weightChange
 import at.linuxio.noteket.logic.weights
+import java.time.LocalDate
 import java.time.LocalTime
 
 @Composable
@@ -69,7 +71,7 @@ fun EntryForm(page: Page.EntryForm) {
             id = 0, date = today, time = now.toLocalTime().takeIf { before.time != null }, planId = null, note = "", until = null, batch = "", diagnosis = "", treatment = "", score = null,
         ) ?: Entry(
             petId = page.petId.takeIf { it != 0L } ?: library.pets.filter { it.present }.let { here -> if (here.size == 1) here.single().id else 0 },
-            kind = kind, date = today, time = now.toLocalTime().takeIf { kind in setOf(Kind.SYMPTOM, Kind.MEDICINE, Kind.MEASURE) },
+            kind = kind, date = if (page.day.isEmpty()) today else LocalDate.parse(page.day), time = now.toLocalTime().takeIf { page.day.isEmpty() && kind in setOf(Kind.SYMPTOM, Kind.MEDICINE, Kind.MEASURE) },
             title = plan?.title.orEmpty(), dose = plan?.dose.orEmpty(), vetId = plan?.vetId, planId = plan?.id,
             measure = if (kind == Kind.MEASURE) Measure.TEMPERATURE else null,
         )
@@ -121,7 +123,7 @@ fun EntryForm(page: Page.EntryForm) {
                 old != null -> null
                 kind == Kind.VACCINE && remind && entry.until != null -> Again(entry.until!!)
                 kind == Kind.PARASITE && every > 0 -> Again(entry.date.plus(every.toLong(), unitOf.chrono), every = every, unit = unitOf)
-                kind == Kind.VET && next.isNotEmpty() -> Again(java.time.LocalDate.parse(next), nextTime.ifEmpty { null }?.let(LocalTime::parse))
+                kind == Kind.VET && next.isNotEmpty() -> Again(LocalDate.parse(next), nextTime.ifEmpty { null }?.let(LocalTime::parse))
                 else -> null
             }
             shell.repo.save(
@@ -133,9 +135,11 @@ fun EntryForm(page: Page.EntryForm) {
         },
     ) {
         PetsField(pets, many = old == null && plan == null && kind != Kind.WEIGHT && kind != Kind.MEASURE) { pets = it }
+        // of a moment the picture is what counts
+        if (kind == Kind.NOTE) AttachmentsField(files) { files = it }
         when (kind) {
             Kind.WEIGHT -> {
-                WeightField(if (arm) "You with ${pet?.name ?: "the pet"}" else "Weight", value, unit, now = old == null && pets.isNotEmpty(), onText = { value = it }) { unit = it }
+                WeightField(if (arm) "You with ${pet?.name ?: "the pet"}" else "Weight", value, unit, now = old == null && pets.isNotEmpty(), placeholder = if (arm) "" else previous?.let { "last ${weightText(it.value, unit)}" }.orEmpty(), onText = { value = it }) { unit = it }
                 if (arm) Field(alone, { alone = it }, "You alone (${unit.label})", typed = Typed.NUMBER)
                 if (grams != null && (arm || previous != null)) Label(
                     parts(if (arm) weight(grams, settings.imperial) else null, previous?.let { "${weightChange(grams - it.value!!, settings.imperial)} since ${it.date.text()}" }),
@@ -196,11 +200,11 @@ fun EntryForm(page: Page.EntryForm) {
         }
         if (kind == Kind.VET || kind == Kind.VACCINE) VetPicker("Vet", entry.vetId) { entry = entry.copy(vetId = it) }
         Field(entry.note, { entry = entry.copy(note = it) }, "Notes", lines = 3)
-        AttachmentsField(files) { files = it }
+        if (kind != Kind.NOTE) AttachmentsField(files) { files = it }
         if (kind != Kind.WEIGHT && kind != Kind.MEASURE && kind != Kind.HEAT) Field(cost, { cost = it }, "Cost in ${settings.currency}", typed = Typed.NUMBER, last = true, error = if (cost.isNotBlank() && cents == null) "Not an amount" else null)
         if (kind == Kind.VET && old == null) Ask("Next appointment") {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                DayField("On", next.ifEmpty { null }?.let(java.time.LocalDate::parse), Modifier.weight(1.2f), placeholder = "None", clearable = true, from = today) { next = it?.toString().orEmpty() }
+                DayField("On", next.ifEmpty { null }?.let(LocalDate::parse), Modifier.weight(1.2f), placeholder = "None", clearable = true, from = today) { next = it?.toString().orEmpty() }
                 if (next.isNotEmpty()) TimeField("At", nextTime.ifEmpty { null }?.let(LocalTime::parse), Modifier.weight(1f), clearable = false) { nextTime = it?.toString().orEmpty() }
             }
         }
@@ -222,7 +226,9 @@ fun TitleField(kind: Kind, title: String, species: at.linuxio.noteket.data.Speci
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Field(title, onChange, label)
-        if (suggestions.isNotEmpty()) Chips { for (word in suggestions) Chip(word, title == word) { onChange(if (title == word) "" else word) } }
+        // while something is typed only what it may become; what was chosen can be changed for any other
+        val fitting = if (title.isBlank() || title in suggestions) suggestions else plain(title).let { typed -> suggestions.filter { typed in plain(it) } }
+        if (fitting.isNotEmpty()) Chips { for (word in fitting) Chip(word, title == word) { onChange(if (title == word) "" else word) } }
     }
 }
 

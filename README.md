@@ -23,7 +23,10 @@ It has the same colours and the same controls everywhere, light and dark.
 * **Report**: a PDF for the vet or for a sitter, with what you choose.
 * **Contacts** for a call, the way or a mail, those for emergencies on top. **Expenses** by month, purpose and pet.
 * **Search** finds entries, pets, plans, contacts and food, by any words in them, also a chip number or a phone number.
-* **Quick**: push a plan to the right to tick it off, swipe between the parts of a pet's page, enter the same thing again with one tap. *Save* says what is missing.
+* **Quick**: push a plan to the right to tick it off or put it off to another day, swipe between the parts of a pet's page, enter the same thing again with one tap, plan or add
+  something right from a day in the calendar. *Save* says what is missing.
+* **Pictures**: move and enlarge one until the face is in the circle, take any of them as the pet's picture, go from a picture to what it belongs to.
+* For a pet from a shelter the **age** is enough if nobody knows the birthday.
 * A widget with what is due next, shortcuts on the app's icon, and "share" from other apps to add a photo or a PDF.
 
 ## Backups

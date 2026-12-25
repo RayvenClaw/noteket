@@ -175,7 +175,11 @@ class Files(private val context: Context) {
         val key = "$name@$longest"
         cache.get(key)?.let { return it }
         return withContext(Dispatchers.IO) {
-            runCatching { if (longest <= SMALL) loadSmall(name, longest) else decode(file(name), longest) }.getOrNull()?.also { cache.put(key, it) }
+            runCatching { if (longest <= SMALL) loadSmall(name, longest) else decode(file(name), longest) }.getOrNull()?.also {
+                // on its way to the graphics memory now, not when it has to be drawn
+                it.prepareToDraw()
+                cache.put(key, it)
+            }
         }
     }
 
