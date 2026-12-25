@@ -12,11 +12,5 @@ NOTEKET_KEYSTORE_PASSWORD=$(cat "$key/password")
 export NOTEKET_KEYSTORE NOTEKET_KEYSTORE_PASSWORD
 sh scripts/run.sh ./gradlew --no-daemon --console=plain -q ":app:assembleRelease" "-PappVersion=$version"
 cp app/build/outputs/apk/release/app-release.apk "$out"
-# the finished file is what counts: signed, and without any permission for the network
-sh scripts/run.sh sh -c '
-	set -eu
-	apksigner verify --min-sdk-version 29 "$1"
-	aapt2 dump permissions "$1" | sed -n "s/^uses-permission: name=/  /p"
-	if aapt2 dump permissions "$1" | grep -qE "INTERNET|NETWORK|WIFI|AD_ID"; then echo "this APK could use the network" >&2; exit 1; fi
-' - "$out"
+sh scripts/run.sh sh scripts/verify-apk.sh "$out"
 echo "$out: noteket $version, $(du -h "$out" | cut -f1)" >&2

@@ -1,0 +1,110 @@
+# Checks the app, builds and signs its APK, and attaches it to the release of the tag.
+#
+# Runs only when a v* tag is pushed (git tag v1.0.0 && git push origin v1.0.0). The version of the APK is the
+# tag (v1.2.3 -> 1.2.3, code 1002003); Android installs an update only with a higher code.
+#
+# Repository secrets (README.md, "Releasing"):
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD   the signing key of scripts/new-signing-key.sh
+#   RELEASE_TOKEN   only if the job's own token may not write releases: an access token with write:repository
+#
+# Jobs use the Docker daemon of the runner's host without bind mounts (the workspace does not exist there): the
+# sources go in as a tar stream on stdin, the APK comes out on stdout.
+name: apk
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-${{ gitea.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      # Through the environment, never spliced into a script's text: the name of a tag may hold `$(...)`.
+      TAG: ${{ gitea.ref_name }}
+      IMAGE: noteket-dev:ci-${{ gitea.run_id }}
+      # The certificate all releases are signed with. It is public, it is in every APK. An APK signed with another
+      # key could not be installed over the app that is there.
+      CERTIFICATE: d3a3d2a81c148295ab17eb769e9d0c41860ff7f98d0d5bbe89af0e2fa7c8ae9a
+      # Dependencies and Gradle's build cache stay between runs. Only tags run this, so only maintainers' code writes there.
+      CACHE: -v noteket-ci-gradle:/gradle -v noteket-ci-m2:/root/.m2
+      SANDBOX: --rm -i --init --cap-drop ALL --security-opt no-new-privileges
+    steps:
+      # First: what is missing should fail in seconds, not after the build.
+      - name: Check the tag and the secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -eu
+          printf '%s' "$TAG" | grep -Eq '^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}(-[0-9A-Za-z.-]{1,60})?$' \
+            || { echo "::error::The app needs a tag like v1.2.3"; exit 1; }
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::The repository secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD are not set, see README.md"
+            exit 1
+          fi
+      - name: Check out
+        env:
+          GITEA_TOKEN: ${{ gitea.token }}
+        run: |
+          set -eu
+          git init -q .
+          auth=$(printf 'x-access-token:%s' "$GITEA_TOKEN" | base64 | tr -d '\n')
+          git -c http.extraHeader="Authorization: Basic $auth" fetch -q --depth 1 \
+            "${{ gitea.server_url }}/${{ gitea.repository }}.git" "${{ gitea.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: Build the toolchain image
+        run: docker build -q -t "$IMAGE" docker
+      - name: Check the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          docker run $SANDBOX --network none --tmpfs /key:mode=0700 \
+            -e KEYSTORE_BASE64 -e KEYSTORE_PASSWORD -e CERTIFICATE "$IMAGE" sh -eu <<'END'
+          printf %s "$KEYSTORE_BASE64" | base64 -d >/key/key.p12 || { echo "::error::ANDROID_KEYSTORE_BASE64 is not base64"; exit 1; }
+          keytool -exportcert -keystore /key/key.p12 -storepass:env KEYSTORE_PASSWORD -alias noteket -file /key/cert \
+            || { echo "::error::The signing key cannot be opened: wrong password, or not the file noteket.p12"; exit 1; }
+          echo "$CERTIFICATE  /key/cert" | sha256sum -c --quiet - \
+            || { echo "::error::This is not the key the earlier releases were signed with"; exit 1; }
+          END
+      - name: Lint, tests, no network
+        run: |
+          git archive HEAD | docker run $SANDBOX $CACHE "$IMAGE" sh -euc 'tar -x --no-same-owner
+            ./gradlew --no-daemon --console=plain :app:lintDebug :app:testDebugUnitTest'
+      # Without the key: nothing that comes from the internet runs next to it.
+      - name: Build the APK
+        run: |
+          git archive HEAD | docker run $SANDBOX $CACHE -e TAG "$IMAGE" sh -euc 'tar -x --no-same-owner
+            ./gradlew --no-daemon --console=plain :app:assembleRelease "-PappVersion=${TAG#v}" >&2
+            cat app/build/outputs/apk/release/app-release-unsigned.apk' >unsigned.apk
+      # Apart from the build and without a network: only Android's own tools see the key.
+      - name: Sign the APK and look at what came out
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -eu
+          tar -c unsigned.apk scripts/verify-apk.sh | docker run $SANDBOX --network none --tmpfs /key:mode=0700 \
+            -e KEYSTORE_BASE64 -e KEYSTORE_PASSWORD "$IMAGE" sh -euc 'tar -x --no-same-owner
+              printf %s "$KEYSTORE_BASE64" | base64 -d >/key/key.p12
+              apksigner sign --ks /key/key.p12 --ks-key-alias noteket --ks-pass env:KEYSTORE_PASSWORD \
+                --min-sdk-version 29 --v4-signing-enabled false --out signed.apk unsigned.apk
+              sh scripts/verify-apk.sh signed.apk >&2
+              cat signed.apk' >"noteket-$TAG.apk"
+          sha256sum "noteket-$TAG.apk" | tee "noteket-$TAG.apk.sha256"
+      - name: Attach the APK to the release
+        env:
+          TOKEN: ${{ secrets.RELEASE_TOKEN || gitea.token }}
+          API: ${{ gitea.server_url }}/api/v1/repos/${{ gitea.repository }}
+        run: sh scripts/attach-release.sh "noteket-$TAG.apk" "noteket-$TAG.apk.sha256"
+      - name: Remove the image
+        if: always()
+        run: docker image rm -f "$IMAGE" || true

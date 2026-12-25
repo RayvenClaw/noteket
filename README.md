@@ -78,6 +78,19 @@ KEY=~/noteket-key sh scripts/build-apk.sh 0.1.0           # the signed APK
 
 Android installs an update only if it is signed with the same key as the app that is there, so do not lose it.
 
+### Releasing
+
+`git tag v1.2.3 && git push origin v1.2.3` is all: [`apk.yaml`](.gitea/workflows/apk.yaml) runs the checks, builds and signs `noteket-v1.2.3.apk`, and attaches it to the release of
+the tag. The version comes from the tag. It needs these secrets of the repository in Gitea (*Settings, Actions, Secrets*):
+
+| Secret | Value |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | `base64 -w0 ~/noteket-key/noteket.p12` |
+| `ANDROID_KEYSTORE_PASSWORD` | `cat ~/noteket-key/password` |
+| `RELEASE_TOKEN` | only if the last step may not write the release: an access token with `write:repository` |
+
+The runner needs the label `ubuntu-latest` and docker inside its jobs. With another key than that of the earlier releases it stops before it builds; `CERTIFICATE` in the workflow says which one it is.
+
 | Folder | What is in it |
 |---|---|
 | `data/` | the tables, the database, pictures, settings; `Repo` is the only way to change something |
