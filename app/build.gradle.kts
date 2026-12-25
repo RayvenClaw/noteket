@@ -25,7 +25,7 @@ android {
     defaultConfig {
         applicationId = "at.linuxio.noteket"
         minSdk = 29
-        targetSdk = 36
+        targetSdk = 37
         versionCode = versionNumber
         versionName = version
     }
