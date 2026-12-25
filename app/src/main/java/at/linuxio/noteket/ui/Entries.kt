@@ -21,6 +21,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import at.linuxio.noteket.data.Again
 import at.linuxio.noteket.data.Attachment
@@ -133,7 +137,13 @@ fun EntryForm(page: Page.EntryForm) {
                 )
                 Toggle("Weighed on my arm", arm, hint = "Weigh yourself with the pet and then alone; the app takes one from the other.") { arm = it; if (it && unit == WeightUnit.GRAM) unit = WeightUnit.KILO }
                 Ask("Body condition") {
-                    Chips { for (i in 1..9) Chip("$i", entry.score == i) { entry = entry.copy(score = if (entry.score == i) null else i) } }
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) {
+                        for (i in 1..9) Box(
+                            Modifier.weight(1f).height(44.dp).tap(RoundedCornerShape(12.dp), if (entry.score == i) look.accentSoft else look.surface2, role = Role.Checkbox) { entry = entry.copy(score = if (entry.score == i) null else i) }
+                                .semantics { selected = entry.score == i; contentDescription = "$i of 9, ${conditions[i - 1]}" },
+                            Alignment.Center,
+                        ) { Text("$i", color = if (entry.score == i) look.accentText else look.text, style = Type.tab) }
+                    }
                     Muted(entry.score?.let { conditions[it - 1] } ?: "1 is emaciated, 4 to 5 is ideal, 9 is obese. Can you feel the ribs without pressing?")
                 }
             }

@@ -17,7 +17,9 @@ val versionNumber = version.substringBefore('-').split('.').map(String::toInt).l
 
 android {
     namespace = "at.linuxio.noteket"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
     buildToolsVersion = "37.0.0"
 
     defaultConfig {
@@ -75,14 +77,18 @@ android {
             all {
                 it.maxHeapSize = "2g"
                 it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
-                it.systemProperty("screenshots", providers.gradleProperty("screenshots").getOrElse(""))
+                // ./gradlew test -Pscreenshots=/some/folder makes a picture of every page
+                val folder = providers.gradleProperty("screenshots").getOrElse("")
+                it.systemProperty("screenshots", folder)
+                it.systemProperty("roborazzi.test.record", folder.isNotEmpty().toString())
             }
         }
     }
 
     lint {
         abortOnError = true
-        warningsAsErrors = false
+        // the platform's own reader of EXIF data does for JPEG files; targetSdk goes up once the new version was tried
+        disable += listOf("ExifInterface", "OldTargetApi", "UnusedAttribute", "UseKtx")
     }
 }
 

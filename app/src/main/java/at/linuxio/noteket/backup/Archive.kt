@@ -134,6 +134,8 @@ object Archive {
             throw BadBackup("The backup is not complete.", e)
         } catch (e: SerializationException) {
             throw BadBackup("The backup is damaged.", e)
+        } catch (e: java.time.DateTimeException) {
+            throw BadBackup("The backup is damaged.", e)
         } catch (e: IllegalArgumentException) {
             throw BadBackup("The backup is damaged.", e)
         }

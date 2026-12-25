@@ -1,0 +1,77 @@
+# noteket
+
+An Android app about your pets: age, weight, health, food, vet visits, vaccinations, medicine, care, photos and what it all costs.
+Everything stays on the phone. There is no account, no server, no advertising and no statistics, and the app **does not have the permission to use
+the internet**, so Android itself keeps it from sending anything.
+
+| | | | |
+|---|---|---|---|
+| ![Home](docs/home.png) | ![Planner](docs/planner.png) | ![A pet](docs/pet.png) | ![Weight](docs/weight.png) |
+
+It has the same colours and the same controls everywhere, light and dark.
+
+## What it does
+
+* **Pets**: any animal, with photo, breed, age (also in human years for cats and dogs), microchip, passport, insurance, allergies, lasting conditions, target weight, and what a
+  sitter should know. A pet that died or moved away keeps its page, without reminders.
+* **Diary**: weight, vet visits, vaccinations, parasite control, medicine, symptoms, measurements (temperature, breaths at rest, blood sugar, …), appetite, care, heat, purchases and moments.
+  Each with **pictures and PDFs**, one entry for several pets if you like, searchable, with costs.
+* **Weight**: a chart with the target as a band, body condition from 1 to 9, and weighing on your own arm. It tells you when a pet loses 5 % within a month or so, or 10 % within a quarter.
+* **Planner**: appointments, tablets twice a day, nails every six weeks. As a list or a calendar, with reminders before, at the minute, and every hour until it is done if it must not be
+  forgotten. A tap ticks it off, in the notification too. Vaccinations and parasite control plan their next time by themselves.
+* **Medicine** counts what is left in the package, **food** what is left in the cupboard, also if several pets eat from it, and the phone says so before it runs out.
+* **Report**: a PDF for the vet or for a sitter, with what you choose.
+* **Contacts** for a call, the way or a mail, those for emergencies on top. **Expenses** by month, purpose and pet.
+* A widget with what is due next, shortcuts on the app's icon, and "share" from other apps to add a photo or a PDF.
+
+## Backups
+
+They are made by themselves from the first day on, without setting up anything: every day (or week) on which something has changed, as one file with
+everything, into `Download/noteket`. Those files stay when the app is removed.
+
+* **Checked**: each backup is read again from where it lies, and every picture compared with its checksum, before it counts and before an old one is deleted.
+* **Kept**: the newest five (or as many as you choose), and the last one of each of the three months before. Several phones can use the same folder.
+* **Elsewhere**: choose a folder on a memory card, or one that an app like Syncthing copies to your computer. On the phone alone a backup does not help if the phone is lost.
+* **Encrypted** if you set a passphrase: AES-256-GCM, with a key made by PBKDF2-HMAC-SHA256 (600 000 rounds). [`Crypt.kt`](app/src/main/java/at/linuxio/noteket/backup/Crypt.kt) describes the format.
+* **Readable** without the app if you do not: an ordinary ZIP file with `noteket.json` and your pictures.
+* **Told**: if backups do not work, the start page says so and why, and after two days a notification does.
+* **Restoring** shows what is in a backup first, changes everything in one step or nothing, and can be undone.
+
+After a new installation choose *Restore a backup instead*, *Choose a file*, and pick the newest one from `Download/noteket`.
+
+## Privacy, in detail
+
+* No permission for the network; the build fails if a dependency ever brings one in (`checkNoNetwork` in [`app/build.gradle.kts`](app/build.gradle.kts)).
+* Pictures are written anew when they are added: at most 2560 pixels, and without the place and the camera they came from.
+* Google's cloud backup of Android gets nothing. Moving to a new phone directly from the old one works.
+* Calling, maps, mail, the calendar and sharing open another app, and only when you tap on them.
+
+## Installing
+
+Android 10 or newer. Copy `noteket-v….apk` to the phone and open it.
+
+## Developing
+
+Nothing but docker is needed; the first run builds the toolchain image and downloads the dependencies.
+
+```sh
+sh scripts/check.sh                                       # lint, all tests, no network permission
+sh scripts/check.sh -Pscreenshots=/src/app/build/shots    # and pictures of every page, light, dark and with large letters
+sh scripts/new-signing-key.sh ~/noteket-key               # once; keep a copy of it
+KEY=~/noteket-key sh scripts/build-apk.sh 0.1.0           # the signed APK
+```
+
+Android installs an update only if it is signed with the same key as the app that is there, so do not lose it.
+
+| Folder | What is in it |
+|---|---|
+| `data/` | the tables, the database, pictures, settings; `Repo` is the only way to change something |
+| `logic/` | everything that can be computed without a phone: ages, schedules, reminders, stocks, weights |
+| `backup/` | the format of backups, encryption, the places they go to, and the job that makes them |
+| `remind/` | the one alarm for the next thing to tell, notifications, the widget |
+| `report/` | the PDF |
+| `ui/` | the pages; `Theme.kt` and `Parts.kt` are the look of the app |
+
+A new field needs a default value, because older backups do not have it, and a Room migration.
+
+Known limits: the app speaks English only (numbers, weeks and currency follow the phone). Some manufacturers stop background work of all apps; backups are then made when you leave the app.

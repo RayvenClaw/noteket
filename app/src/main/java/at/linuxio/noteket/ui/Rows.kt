@@ -116,7 +116,9 @@ fun PlanRow(plan: Plan, modifier: Modifier = Modifier, withPet: Boolean = true, 
                 parts(planWhen(plan), pet?.name?.takeIf { withPet && library.pets.size > 1 }, plan.dose, library.vet(plan.vetId)?.name),
                 color = if (late) look.warn else look.muted, style = Type.small,
             )
-            if (!plain && plan.every > 0) Text(plan.rhythm(), color = look.muted, style = Type.small)
+            // behind the picture of the pet one does not see what it is about
+            val more = parts(if (plan.title.isNotBlank()) planLabel(plan.kind) else null, if (plan.every > 0) plan.rhythm() else null)
+            if (!plain && more.isNotEmpty()) Text(more, color = look.muted, style = Type.small)
         }
         if (plan.open) CheckButton("Done with ${plan.name}") { shell.finish(library, plan) }
     }

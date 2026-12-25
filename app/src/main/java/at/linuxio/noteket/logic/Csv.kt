@@ -14,7 +14,7 @@ fun Library.csv(currency: String): String {
             it.cost?.let { c -> BigDecimal.valueOf(c, digits(currency)).toPlainString() }, if (it.cost == null) null else currency, it.note,
         )
     }
-    return (listOf(head) + lines).joinToString("\r\n", "﻿", "\r\n") { line -> line.joinToString(",") { cell(it?.toString().orEmpty()) } }
+    return (listOf(head) + lines).joinToString("\r\n", "\uFEFF", "\r\n") { line -> line.joinToString(",") { cell(it?.toString().orEmpty()) } }
 }
 
 private fun cell(text: String): String {

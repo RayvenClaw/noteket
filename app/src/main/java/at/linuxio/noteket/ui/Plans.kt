@@ -43,7 +43,7 @@ import java.time.ZoneId
 /** What can be planned, in the order one is asked. */
 private val planKinds = listOf(Kind.VET, Kind.MEDICINE, Kind.CARE, Kind.PARASITE, Kind.VACCINE, Kind.WEIGHT, Kind.FOOD, Kind.NOTE)
 
-private fun planLabel(kind: Kind) = when (kind) {
+fun planLabel(kind: Kind) = when (kind) {
     Kind.VET -> "Vet appointment"
     Kind.WEIGHT -> "Weighing"
     Kind.NOTE -> "Something else"
@@ -128,7 +128,7 @@ fun PlanForm(page: Page.PlanForm) {
         Heading("When")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             DayField(if (plan.every > 0 && old == null) "First day" else "Day", plan.due, Modifier.weight(1.2f), from = if (old == null) today else null) { if (it != null) plan = plan.copy(due = it) }
-            if (times.size < 2) TimeField("Time", times.firstOrNull(), Modifier.weight(1f), placeholder = "All day") { setTimes(listOfNotNull(it)) }
+            if (plan.every == 0) TimeField("Time", times.firstOrNull(), Modifier.weight(1f), placeholder = "All day") { setTimes(listOfNotNull(it)) }
         }
         Ask("Again") {
             val usual = listOf(null, Every.DAY, Every.WEEK, Every.MONTH, Every.YEAR)
@@ -145,7 +145,15 @@ fun PlanForm(page: Page.PlanForm) {
             }
         }
         if (plan.every > 0) {
-            if (times.isNotEmpty()) Ask("Times of the day") { TimesChips(times) { setTimes(it) } }
+            Ask("Times of the day") {
+                if (times.isEmpty() && plan.kind in setOf(Kind.MEDICINE, Kind.FOOD)) Chips {
+                    Chip("Mornings") { setTimes(listOf(LocalTime.of(8, 0))) }
+                    Chip("Evenings") { setTimes(listOf(LocalTime.of(20, 0))) }
+                    Chip("Twice") { setTimes(listOf(LocalTime.of(8, 0), LocalTime.of(20, 0))) }
+                    Chip("Three times") { setTimes(listOf(LocalTime.of(8, 0), LocalTime.of(14, 0), LocalTime.of(20, 0))) }
+                }
+                TimesChips(times) { setTimes(it) }
+            }
             if (times.size < 2) Toggle("Count from the day it was done", plan.fromDone, hint = "If you are late once, the next time moves as well.") { plan = plan.copy(fromDone = it) }
             DayField("Last day", plan.last, placeholder = "No end", clearable = true, from = plan.due) { plan = plan.copy(last = it) }
         }
@@ -176,9 +184,9 @@ private fun TimesChips(times: List<LocalTime>, onChange: (List<LocalTime>) -> Un
     var adding by remember { mutableStateOf(false) }
     Chips {
         for (time in times) Chip(time.text(), true, Icons.Close) { onChange(times - time) }
-        Chip("Another time", icon = Icons.Plus) { adding = true }
+        Chip(if (times.isEmpty()) "A time" else "Another time", icon = Icons.Plus) { adding = true }
     }
-    if (adding) TimeDialog(LocalTime.of(18, 0), { adding = false }) { adding = false; onChange(times + it) }
+    if (adding) TimeDialog(LocalTime.of(if (times.isEmpty()) 9 else 18, 0), { adding = false }) { adding = false; onChange(times + it) }
 }
 
 /** One plan, and when it was done before. */

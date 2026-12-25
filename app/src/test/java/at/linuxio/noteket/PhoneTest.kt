@@ -1,0 +1,315 @@
+package at.linuxio.noteket
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.media.ExifInterface
+import android.net.Uri
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import at.linuxio.noteket.backup.*
+import at.linuxio.noteket.data.*
+import java.io.File
+import java.io.IOException
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+
+/** The database, the files and the backups as they work together on a phone. */
+@RunWith(AndroidJUnit4::class)
+class PhoneTest {
+    @get:Rule val folder = TemporaryFolder()
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private lateinit var db: Db
+    private lateinit var store: Store
+    private lateinit var files: Files
+    private lateinit var repo: Repo
+    private lateinit var backup: Backup
+    private lateinit var place: File
+    private val now = LocalDateTime.of(2026, 12, 25, 12, 0)
+    private val today = now.toLocalDate()
+
+    /** Without the phone's key store, which there is none of here. */
+    private object OpenVault : Vault {
+        override fun seal(key: Key) = key.pack().hex()
+        override fun open(sealed: String) = Key.unpack(sealed.chunked(2).map { it.toInt(16).toByte() }.toByteArray())
+    }
+
+    @Before fun start() {
+        db = Room.inMemoryDatabaseBuilder(context, Db::class.java).allowMainThreadQueries().build()
+        store = Store(context)
+        store.memory { Memory() }
+        store.settings { Settings(currency = "EUR", imperial = false) }
+        files = Files(context)
+        repo = Repo(db.tables(), files, store)
+        place = folder.newFolder("backups")
+        backup = Backup(context, repo, files, store, OpenVault, "7f3a") { Plain(if (it == null) place else File(it)) }
+    }
+
+    @After fun stop() = db.close()
+
+    private suspend fun pet(name: String = "Mimi") = repo.save(Pet(name = name, species = Species.CAT))
+
+    private fun picture(name: String = "photo.jpg", wide: Int = 400, high: Int = 300, exif: (ExifInterface) -> Unit = {}): Uri {
+        val file = File(folder.root, name)
+        val bitmap = Bitmap.createBitmap(wide, high, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED); for (x in 0 until wide / 2) for (y in 0 until high / 2) setPixel(x, y, Color.BLUE) }
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        ExifInterface(file.path).apply(exif).saveAttributes()
+        return Uri.fromFile(file)
+    }
+
+    // ---- changing things ----
+
+    @Test fun `a pet with everything survives the database`() = runBlocking {
+        val pet = Pet(name = "Mimi", species = Species.OTHER, speciesName = "Lynx", sex = Sex.FEMALE, birthday = LocalDate.of(2020, 2, 29), weightMin = 3500.5, size = Size.GIANT, hue = 4, photo = "x")
+        val id = repo.save(pet)
+        assertEquals(pet.copy(id = id, position = 1), repo.now().pet(id))
+        repo.save(repo.now().pet(id)!!.copy(name = "Lynxi"))
+        assertEquals(listOf("Lynxi"), repo.now().pets.map { it.name })
+    }
+
+    @Test fun `ticking off makes an entry, goes on, and can be taken back`() = runBlocking {
+        val pet = pet()
+        val id = repo.save(Plan(kind = Kind.MEDICINE, title = "Tablet", dose = "1", due = today, anchor = today, dueTime = LocalTime.of(8, 0), every = 1, stock = 5.0, perDose = 1.0), listOf(pet))
+        val before = repo.now()
+        val undo = repo.tick(id, now)!!
+        val entry = repo.now().entries.single()
+        assertEquals(listOf(Kind.MEDICINE, "Tablet", "1", id, today), listOf(entry.kind, entry.title, entry.dose, entry.planId, entry.date))
+        assertEquals(today.plusDays(1), repo.now().plan(id)!!.due)
+        assertEquals(4.0, repo.now().plan(id)!!.stock!!, 0.0)
+        undo()
+        assertEquals(before, repo.now())
+        repo.skip(id, now)!!
+        assertEquals(today.plusDays(1), repo.now().plan(id)!!.due)
+        assertTrue(repo.now().entries.isEmpty())
+    }
+
+    @Test fun `a vaccination plans its booster, once, however often it is given`() = runBlocking {
+        val pet = pet()
+        val until = today.plusYears(1)
+        repo.save(Entry(kind = Kind.VACCINE, title = "Rabies", date = today, until = until), listOf(pet), emptyList(), Again(until), now)
+        val plan = repo.now().plans.single()
+        assertEquals(listOf(until, "Rabies", 0, listOf(14 * 1440, 0)), listOf(plan.due, plan.title, plan.every, plan.before))
+        // the next one, by hand and spelt otherwise
+        repo.save(Entry(kind = Kind.VACCINE, title = "rabies", date = until, until = until.plusYears(3)), listOf(pet), emptyList(), Again(until.plusYears(3)), now)
+        assertEquals(until.plusYears(3), repo.now().plans.single().due)
+        assertEquals(plan.id, repo.now().entries.first().planId)
+        // another one is another plan
+        repo.save(Entry(kind = Kind.VACCINE, title = "Leukaemia", date = today, until = until), listOf(pet), emptyList(), Again(until), now)
+        assertEquals(2, repo.now().plans.size)
+    }
+
+    @Test fun `an appointment is over once the visit is written down`() = runBlocking {
+        val pet = pet()
+        val id = repo.save(Plan(kind = Kind.VET, title = "Teeth", due = today), listOf(pet))
+        repo.save(Entry(kind = Kind.VET, title = "Teeth", date = today, planId = id), listOf(pet), emptyList(), null, now)
+        assertTrue(repo.now().plan(id)!!.done)
+        // changing the entry later does not tick it off again
+        val entry = repo.now().entries.single()
+        repo.save(entry.copy(note = "went well"), listOf(pet), emptyList(), null, now)
+        assertEquals("went well", repo.now().entries.single().note)
+        assertEquals(1, repo.now().entries.size)
+    }
+
+    @Test fun `one entry for several pets, with the same picture`() = runBlocking {
+        val pets = listOf(pet(), pet("Rex"))
+        val file = files.take(picture())
+        repo.save(Entry(kind = Kind.PARASITE, title = "Worms", date = today), pets, listOf(file), null, now)
+        assertEquals(pets.toSet(), repo.now().entries.map { it.petId }.toSet())
+        assertEquals(2, repo.now().attachments.size)
+        assertEquals(1, repo.now().fileNames().size)
+    }
+
+    @Test fun `deleting a pet takes everything about it, and gives it all back`() = runBlocking {
+        val pet = pet()
+        val rex = pet("Rex")
+        repo.save(Entry(kind = Kind.NOTE, title = "a", date = today), listOf(pet, rex), listOf(files.take(picture())), null, now)
+        repo.save(Plan(title = "Nails", due = today), listOf(pet))
+        repo.addPapers(pet, listOf(files.take(picture("b.jpg"))))
+        repo.save(Food(name = "Crunchies"), listOf(Diet(petId = pet, perDay = 50.0, since = today)), today)
+        val before = repo.now()
+        val undo = repo.removePet(pet)
+        val left = repo.now()
+        assertEquals(listOf("Rex"), left.pets.map { it.name })
+        assertEquals(listOf(1, 0, 0, 1), listOf(left.entries.size, left.plans.size, left.diets.size, left.attachments.size))
+        undo()
+        assertEquals(before, repo.now())
+    }
+
+    @Test fun `another amount of food keeps what was before`() = runBlocking {
+        val pet = pet()
+        val food = repo.save(Food(name = "Crunchies"), listOf(Diet(petId = pet, perDay = 50.0, since = today.minusDays(10))), today.minusDays(10))
+        val diet = repo.now().diets.single()
+        repo.save(repo.now().food(food)!!, listOf(diet.copy(perDay = 60.0)), today)
+        assertEquals(listOf(60.0 to null, 50.0 to today.minusDays(1)), repo.now().diets.map { it.perDay to it.until })
+        // it does not get it any more
+        repo.save(repo.now().food(food)!!, emptyList(), today.plusDays(1))
+        assertTrue(repo.now().diets.all { it.until != null })
+    }
+
+    // ---- pictures ----
+
+    @Test fun `a picture comes in small, upright, and without the place it was taken at`() = runBlocking {
+        val uri = picture(wide = 4000, high = 3000) {
+            it.setAttribute(ExifInterface.TAG_ORIENTATION, "6")
+            it.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, "2024:05:17 10:11:12")
+            it.setAttribute(ExifInterface.TAG_GPS_LATITUDE, "48/1,12/1,0/1")
+            it.setAttribute(ExifInterface.TAG_GPS_LATITUDE_REF, "N")
+        }
+        val taken = files.take(uri)
+        val file = files.file(taken.file)
+        assertEquals(LocalDate.of(2024, 5, 17), taken.day)
+        assertEquals(file.sha256(), taken.sha256)
+        val exif = ExifInterface(file.path)
+        assertNull(exif.getAttribute(ExifInterface.TAG_GPS_LATITUDE))
+        assertNull(exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL))
+        val size = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { android.graphics.BitmapFactory.decodeFile(file.path, it) }
+        assertEquals(2560, maxOf(size.outWidth, size.outHeight))
+        assertNotNull(files.load(taken.file, 320))
+    }
+
+    @Test fun `what is no picture is refused`() {
+        val file = File(folder.root, "text.jpg").apply { writeText("hello") }
+        assertThrows(NotReadable::class.java) { runBlocking { files.take(Uri.fromFile(file)) } }
+        assertThrows(IllegalArgumentException::class.java) { files.file("../secret") }
+    }
+
+    @Test fun `files nobody needs go, but not at once`() = runBlocking {
+        val pet = pet()
+        val used = files.take(picture())
+        val unused = files.take(picture("b.jpg"))
+        repo.addPapers(pet, listOf(used))
+        files.clean(repo.now().fileNames())
+        assertTrue(files.file(unused.file).exists())
+        files.file(unused.file).setLastModified(System.currentTimeMillis() - 48 * 3600_000L)
+        files.file(used.file).setLastModified(System.currentTimeMillis() - 48 * 3600_000L)
+        files.clean(repo.now().fileNames())
+        assertFalse(files.file(unused.file).exists())
+        assertTrue(files.file(used.file).exists())
+    }
+
+    // ---- backups ----
+
+    private suspend fun fill() {
+        val pet = pet()
+        repo.save(Entry(kind = Kind.NOTE, title = "Moment", date = today), listOf(pet), listOf(files.take(picture())), null, now)
+    }
+
+    @Test fun `a backup is due after a change, and only then`() = runBlocking {
+        assertFalse(backup.due())
+        fill()
+        assertTrue(backup.due())
+        assertTrue(backup.runIfDue())
+        assertEquals(1, place.list()!!.size)
+        assertFalse(backup.due())
+        repo.save(Vet(name = "Dr. Huber"))
+        // changed, but the last one is young
+        assertFalse(backup.due())
+        assertTrue(backup.due(System.currentTimeMillis() + 23 * 3600_000L))
+        store.settings { it.copy(backupEvery = BackupEvery.NEVER) }
+        assertFalse(backup.due(System.currentTimeMillis() + 1000 * 3600_000L))
+    }
+
+    @Test fun `an app without anything in it never makes a backup`() {
+        assertThrows(IOException::class.java) { runBlocking { backup.run() } }
+        assertEquals("", store.memory.value.backupError)
+        assertEquals(0, place.list()!!.size)
+    }
+
+    @Test fun `everything comes back, on another phone too`() = runBlocking {
+        fill()
+        store.settings { it.copy(hue = 5) }
+        val before = repo.now()
+        backup.run()
+        val saved = File(folder.root, "copy.zip").also { place.listFiles()!!.single().copyTo(it) }
+        // the other phone has neither the pictures nor the database
+        files.file(before.attachments.single().file).delete()
+        repo.replace(Library())
+        store.settings { Settings() }
+        val contents = backup.check(Uri.fromFile(saved))
+        assertTrue("looking at it changes nothing", repo.now().empty)
+        assertEquals(before, contents.library)
+        backup.restore(Uri.fromFile(saved))
+        assertEquals(before, repo.now())
+        assertEquals(5, store.settings.value.hue)
+        assertEquals(before.attachments.single().sha256, files.file(before.attachments.single().file).sha256())
+        assertNull("there was nothing before", backup.beforeRestore())
+    }
+
+    @Test fun `restoring can be undone`() = runBlocking {
+        fill()
+        backup.run()
+        val old = place.listFiles()!!.single()
+        pet("Rex")
+        val before = repo.now()
+        backup.restore(Uri.fromFile(old))
+        assertEquals(listOf("Mimi"), repo.now().pets.map { it.name })
+        backup.restore(backup.beforeRestore()!!.uri)
+        assertEquals(before, repo.now())
+        assertNull(backup.beforeRestore())
+    }
+
+    @Test fun `a damaged backup changes nothing`() = runBlocking {
+        fill()
+        backup.run()
+        val file = place.listFiles()!!.single()
+        val before = repo.now()
+        file.writeBytes(file.readBytes().also { it[it.size / 2] = (it[it.size / 2] + 1).toByte() })
+        assertThrows(IOException::class.java) { runBlocking { backup.restore(Uri.fromFile(file)) } }
+        assertEquals(before, repo.now())
+    }
+
+    @Test fun `encrypted, it opens here by itself and elsewhere with the passphrase`() = runBlocking {
+        fill()
+        backup.setPassphrase("long enough")
+        val name = backup.run()
+        assertTrue(name.endsWith(".noteket"))
+        val uri = Uri.fromFile(File(place, name))
+        assertEquals(1, backup.check(uri).library.pets.size)
+        store.memory { it.copy(sealedKey = "") }
+        assertThrows(NeedsPassphrase::class.java) { runBlocking { backup.check(uri) } }
+        assertThrows(WrongPassphrase::class.java) { runBlocking { backup.check(uri, "something else") } }
+        assertEquals(1, backup.check(uri, "long enough").library.pets.size)
+    }
+
+    @Test fun `what goes wrong is kept and told, and is over with the next good one`() = runBlocking {
+        fill()
+        val blocked = File(folder.root, "file").apply { writeText("not a folder") }
+        store.settings { it.copy(backupFolder = blocked.path) }
+        assertFalse(backup.runIfDue())
+        assertTrue(store.memory.value.backupError.isNotEmpty())
+        assertTrue("it is still due", backup.due())
+        store.settings { it.copy(backupFolder = null) }
+        assertTrue(backup.runIfDue())
+        assertEquals("", store.memory.value.backupError)
+        assertEquals(0L, store.memory.value.backupErrorSince)
+    }
+
+    @Test fun `old ones are cleared away, those of others are not`() = runBlocking {
+        fill()
+        val at = LocalDateTime.now()
+        val own = (1L..9L).map { Names.make("7f3a", at.minusHours(it), false) }
+        val other = Names.make("bbbb", at.minusDays(400), false)
+        for (name in own + other + "holiday.zip") File(place, name).writeText("old")
+        backup.run()
+        val left = place.list()!!.toSet()
+        assertTrue(other in left && "holiday.zip" in left)
+        assertTrue(own.take(4).all { it in left })
+        assertTrue(left.size <= 5 + 2 + 3)
+        assertFalse(left.any { it.endsWith(".part") })
+    }
+}

@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,6 +42,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -227,7 +230,7 @@ fun PickField(
         Text(value ?: placeholder, Modifier.weight(1f).padding(vertical = 6.dp), if (value != null) look.text else look.muted, style = Type.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (value != null && onClear != null) IconButton(Icons.Close, "Clear ${label.lowercase()}", tint = look.muted, onClick = onClear)
     }
-    if (value != null) FieldLabel(label, look.muted, ground)
+    if (value != null || placeholder != label) FieldLabel(label, look.muted, ground)
 }
 
 @Composable
@@ -321,8 +324,10 @@ fun Tabs(options: List<String>, current: Int, onSelect: (Int) -> Unit) = Column(
     val scrolls = options.size > 4
     Row(if (scrolls) Modifier.horizontalScroll(rememberScrollState()) else Modifier.fillMaxWidth()) {
         options.forEachIndexed { i, text ->
+            val shown = remember { BringIntoViewRequester() }
+            LaunchedEffect(current) { if (i == current) shown.bringIntoView() }
             Box(
-                (if (scrolls) Modifier else Modifier.weight(1f)).height(Sizes.control).tap(RoundedCornerShape(0.dp), role = Role.Tab) { onSelect(i) }
+                (if (scrolls) Modifier.bringIntoViewRequester(shown) else Modifier.weight(1f)).height(Sizes.control).tap(RoundedCornerShape(0.dp), role = Role.Tab) { onSelect(i) }
                     .semantics { selected = i == current }.padding(horizontal = if (scrolls) 16.dp else 0.dp),
                 Alignment.Center,
             ) {

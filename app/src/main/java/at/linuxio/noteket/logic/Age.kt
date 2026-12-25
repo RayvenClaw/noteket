@@ -6,6 +6,7 @@ import at.linuxio.noteket.data.Species
 import java.time.LocalDate
 import java.time.Period
 import java.time.temporal.ChronoUnit
+import kotlin.math.roundToInt
 
 /** "3 years 2 months", "5 months", "3 weeks", "12 days". */
 fun age(from: LocalDate, on: LocalDate): String {
@@ -49,7 +50,7 @@ fun Pet.humanYears(today: LocalDate): Int? {
         years < 1 -> 15 * years
         years < 2 -> 15 + 9 * (years - 1)
         else -> 24 + later * (years - 2)
-    }.toInt()
+    }.roundToInt()
 }
 
 /** The next time this day of the year comes round, today included; the 29th of February is the 28th in other years. */

@@ -15,7 +15,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /** Puts the parts together. There is one of each. */
-class App : Application() {
+open class App : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val store by lazy { Store(this) }
     val files by lazy { Files(this) }

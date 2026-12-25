@@ -81,7 +81,7 @@ fun FoodsPage() = SubPage("Food cupboard", { val shell = shell; IconButton(Icons
                 shell.act("Package added") {
                     val diets = library.diets.filter { it.foodId == food.id && it.active(today) }
                     shell.repo.save(library.refill(food, food.pack, today), diets, today)
-                    suspend { shell.repo.save(food, diets, today); Unit }
+                    suspend { shell.repo.save(food, diets, today) }
                 }
             }
         }

@@ -14,9 +14,9 @@ RUN set -eu; \
               mkdir -p "$(dirname "$3")"; mv /tmp/p/* "$3"; rm -rf /tmp/p /tmp/p.zip; }; \
     fetch commandlinetools-linux-17093898_latest.zip 004febf4fc1c08a429c3a8bb9811ce5b48c69652 $ANDROID_HOME/cmdline-tools/latest; \
     fetch platform-tools_r37.0.3-linux.zip e1579b288a7ae4e9bc28dedec6a154d78b3c04ed $ANDROID_HOME/platform-tools; \
-    $ANDROID_HOME/cmdline-tools/latest/bin/android --no-metrics sdk install platforms/android-37.0 build-tools/37.0.0 >/dev/null; \
+    $ANDROID_HOME/cmdline-tools/latest/bin/android --no-metrics sdk install platforms/android-37.2 build-tools/37.0.0 >/dev/null; \
     mkdir -p $ANDROID_HOME/licenses; printf '\n24333f8a63b6825ea9c5514f83c2829b004d1fee' > $ANDROID_HOME/licenses/android-sdk-license; \
-    test -f $ANDROID_HOME/platforms/android-37.0/package.xml; test -x $ANDROID_HOME/build-tools/37.0.0/aapt2; rm -rf /root/.android /root/.cache
+    test -f $ANDROID_HOME/platforms/android-37.2/package.xml; test -x $ANDROID_HOME/build-tools/37.0.0/aapt2; rm -rf /root/.android /root/.cache
 
 ENV GRADLE_USER_HOME=/gradle \
     PATH=/opt/android/platform-tools:/opt/android/build-tools/37.0.0:$PATH

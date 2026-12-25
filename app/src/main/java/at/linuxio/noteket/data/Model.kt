@@ -30,6 +30,9 @@ object ClockSerializer : KSerializer<LocalTime> {
     override fun deserialize(decoder: Decoder): LocalTime = LocalTime.parse(decoder.decodeString())
 }
 
+/** Stands where a day must be until there is one. (LocalDate.EPOCH is there only since Android 14.) */
+private val NO_DAY: LocalDate = LocalDate.ofEpochDay(0)
+
 enum class Species(val label: String) {
     DOG("Dog"), CAT("Cat"), RABBIT("Rabbit"), GUINEA_PIG("Guinea pig"), HAMSTER("Hamster"), RAT("Rat or mouse"),
     FERRET("Ferret"), BIRD("Bird"), CHICKEN("Chicken"), FISH("Fish"), TURTLE("Turtle or tortoise"), REPTILE("Reptile"),
@@ -99,7 +102,7 @@ enum class Kind(val label: String, val add: String) {
     MEDICINE("Medicine", "Medicine given"),
     SYMPTOM("Symptom", "Symptom or injury"),
     MEASURE("Measurement", "Measurement"),
-    FOOD("Food", "Food and appetite"),
+    FOOD("Appetite", "Appetite and treats"),
     CARE("Care", "Care and grooming"),
     HEAT("Heat", "Heat"),
     PURCHASE("Purchase", "Purchase"),
@@ -125,7 +128,7 @@ data class Entry(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val petId: Long = 0,
     val kind: Kind = Kind.NOTE,
-    val date: LocalDate = LocalDate.EPOCH,
+    val date: LocalDate = NO_DAY,
     val time: LocalTime? = null,
     val title: String = "",
     val note: String = "",
@@ -160,7 +163,7 @@ data class Plan(
     val note: String = "",
     val dose: String = "",
     /** When it is due next. */
-    val due: LocalDate = LocalDate.EPOCH,
+    val due: LocalDate = NO_DAY,
     /** Without a time it is for the whole day. */
     val dueTime: LocalTime? = null,
     /** All times of a day, if there are several. */
@@ -169,7 +172,7 @@ data class Plan(
     val every: Int = 0,
     val unit: Every = Every.DAY,
     /** The first day. It keeps "the 31st of the month" what it is. */
-    val anchor: LocalDate = LocalDate.EPOCH,
+    val anchor: LocalDate = NO_DAY,
     /** Counts from the day it was done, not from the day it was due. */
     val fromDone: Boolean = false,
     val last: LocalDate? = null,
@@ -227,7 +230,7 @@ data class Diet(
     val perDay: Double? = null,
     /** When and how, e.g. "half in the morning, half at 18:00". */
     val meals: String = "",
-    val since: LocalDate = LocalDate.EPOCH,
+    val since: LocalDate = NO_DAY,
     val until: LocalDate? = null,
     val verdict: Verdict? = null,
     val note: String = "",

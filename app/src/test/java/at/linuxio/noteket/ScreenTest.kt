@@ -1,0 +1,278 @@
+package at.linuxio.noteket
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import at.linuxio.noteket.data.*
+import at.linuxio.noteket.ui.Frame
+import at.linuxio.noteket.ui.Nav
+import at.linuxio.noteket.ui.Page
+import at.linuxio.noteket.ui.Shell
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import java.io.File
+import java.time.LocalDate
+import java.time.LocalTime
+import java.util.Locale
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/** The app as somebody uses it: by what can be read on the screen, and by touching it. */
+@OptIn(ExperimentalRoborazziApi::class, ExperimentalTestApi::class)
+@RunWith(AndroidJUnit4::class)
+class ScreenTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val app: App = ApplicationProvider.getApplicationContext()
+    private val pictures = System.getProperty("screenshots").orEmpty()
+    private lateinit var shell: Shell
+    private val library get() = app.repo.library.value!!
+
+    @Before fun start() {
+        Locale.setDefault(Locale.forLanguageTag("de-AT"))
+        app.store.settings { Settings(currency = "EUR", imperial = false) }
+    }
+
+    private fun open(example: Boolean, page: Page = Page.Home) {
+        runBlocking {
+            app.repo.load()
+            if (example) Example.fill(app)
+        }
+        rule.setContent {
+            val scope = rememberCoroutineScope()
+            shell = remember { Shell(app, Nav(), scope) { Example.now }.also { if (page != Page.Home) it.go(page) } }
+            Frame(shell)
+        }
+        rule.waitForIdle()
+    }
+
+    private fun shot(name: String) {
+        rule.waitForIdle()
+        if (pictures.isNotEmpty()) captureScreenRoboImage(File(pictures, "$name.png").path)
+    }
+
+    private fun go(page: Page) {
+        rule.runOnUiThread { shell.go(page) }
+        settle()
+    }
+
+    /** The pictures of a page are read beside it. */
+    private fun settle() {
+        rule.waitForIdle()
+        repeat(6) { Thread.sleep(25); rule.waitForIdle() }
+    }
+
+    private fun tap(text: String, all: Boolean = false) = rule.onAllNodes(if (all) hasText(text, substring = true) else hasText(text)).filterToOne(hasClickAction()).let {
+        runCatching { it.performScrollTo() }
+        it.performClick()
+        rule.waitForIdle()
+    }
+
+    private fun press(description: String) { rule.onNodeWithContentDescription(description).performClick(); rule.waitForIdle() }
+    private fun type(field: String, text: String) {
+        val node = rule.onNode(hasSetTextAction() and hasContentDescription(field))
+        runCatching { node.performScrollTo() }
+        node.performTextReplacement(text)
+        rule.waitForIdle()
+    }
+
+    private fun waitFor(what: String, check: () -> Boolean) = rule.waitUntil(what, 5000) { check() }
+    private fun see(text: String) = rule.waitUntilAtLeastOneExists(hasText(text, substring = true), 5000)
+
+    @Test fun `from nothing to the first weight`() {
+        open(example = false)
+        see("Who lives with you?")
+        shot("00-welcome")
+        tap("Add your first pet")
+        shot("01-new-pet")
+        rule.onNode(hasText("Save") and hasClickAction()).assertIsNotEnabled()
+        type("Name", "Mimi")
+        tap("Cat")
+        tap("Female")
+        tap("Save")
+        waitFor("the pet") { library.pets.size == 1 }
+        see("Complete Mimi's page")
+        assertEquals(Species.CAT to Sex.FEMALE, library.pets.single().let { it.species to it.sex })
+        shot("02-pet-new")
+        press("Add for Mimi")
+        shot("03-add")
+        // the tab of the page behind the sheet has the same name
+        rule.onAllNodes(hasText("Weight") and hasClickAction()).onLast().performClick()
+        rule.onNode(hasText("Save") and hasClickAction()).assertIsNotEnabled()
+        type("Weight", "4,35")
+        press("5 of 9, Ideal")
+        shot("04-weight")
+        tap("Save")
+        waitFor("the weight") { library.entries.size == 1 }
+        assertEquals(4350.0 to 5, library.entries.single().let { it.value to it.score })
+        see("4,35 kg")
+    }
+
+    @Test fun `weighed on the arm`() {
+        open(example = true, Page.EntryForm(Kind.WEIGHT))
+        rule.onNode(hasText("Hoppel") and hasClickAction()).performClick()
+        tap("Weighed on my arm", all = true)
+        type("You with Hoppel", "72,4")
+        type("You alone (kg)", "70,3")
+        see("2,1 kg")
+        tap("Save")
+        waitFor("the weight") { library.entries.any { it.value != null && it.value in 2099.9..2100.1 } }
+    }
+
+    @Test fun `a tablet twice a day, from the plan to the tick`() {
+        open(example = true, Page.PlanForm(Kind.MEDICINE))
+        tap("Mimi")
+        type("Which medicine", "Antibiotic")
+        type("How much", "Half a tablet")
+        type("Left in the package", "7")
+        type("Taken each time", "0,5")
+        see("Enough for 14 days")
+        shot("10-plan-medicine")
+        tap("Save")
+        waitFor("the plan") { library.plans.any { it.title == "Antibiotic" } }
+        val plan = library.plans.first { it.title == "Antibiotic" }
+        assertEquals(listOf(1, 7.0, 0.5, LocalDate.of(2026, 12, 25)), listOf(plan.every, plan.stock, plan.perDose, plan.due))
+        go(Page.OnePlan(plan.id))
+        shot("11-plan")
+        tap("Done")
+        waitFor("the entry") { library.entries.any { it.planId == plan.id } }
+        assertEquals(6.5 to LocalDate.of(2026, 12, 26), library.plan(plan.id)!!.let { it.stock to it.due })
+        tap("Undo")
+        waitFor("it to be taken back") { library.entries.none { it.planId == plan.id } }
+        assertEquals(plan, library.plan(plan.id))
+    }
+
+    @Test fun `an appointment becomes a visit with costs and a follow-up`() {
+        open(example = true)
+        val plan = library.plans.first { it.title == "Check-up" }
+        go(Page.OnePlan(plan.id))
+        tap("Done")
+        rule.waitUntilAtLeastOneExists(hasContentDescription("What the vet found"), 5000)
+        type("What the vet found", "All fine")
+        type("Cost in EUR", "85,50")
+        shot("12-visit")
+        tap("Save")
+        waitFor("the visit") { library.entries.any { it.planId == plan.id } }
+        val visit = library.entries.first { it.planId == plan.id }
+        assertEquals(listOf("All fine", 8550L, "Check-up", plan.vetId, plan.petId), listOf(visit.diagnosis, visit.cost, visit.title, visit.vetId, visit.petId))
+        assertTrue(library.plan(plan.id)!!.done)
+    }
+
+    @Test fun `a vaccination reminds of the next one`() {
+        open(example = true, Page.EntryForm(Kind.VACCINE))
+        tap("Mimi")
+        tap("Leukaemia")
+        tap("1 year")
+        shot("13-vaccination")
+        tap("Save")
+        waitFor("the plan") { library.plans.any { it.title == "Leukaemia" } }
+        assertEquals(LocalDate.of(2027, 12, 25), library.plans.first { it.title == "Leukaemia" }.due)
+    }
+
+    @Test fun `leaving with something typed asks first`() {
+        open(example = true, Page.EntryForm(Kind.NOTE))
+        type("Notes", "Something long")
+        press("Back")
+        see("Discard what you typed?")
+        shot("14-discard")
+        tap("Keep writing")
+        press("Back")
+        tap("Discard")
+        see("To do today")
+        assertTrue(library.entries.none { it.note == "Something long" })
+    }
+
+    @Test fun `search and delete with a way back`() {
+        open(example = true)
+        press("Search")
+        rule.onNode(hasSetTextAction()).performTextInput("tartar")
+        see("Teeth")
+        rule.onNodeWithText("First snow").assertDoesNotExist()
+        shot("15-search")
+        tap("Teeth", all = true)
+        see("Tooth pulled")
+        press("Delete")
+        waitFor("it to go") { library.entries.none { it.title == "Teeth" } }
+        tap("Undo")
+        waitFor("it to come back") { library.entries.any { it.title == "Teeth" } }
+    }
+
+    @Test fun `food for two, and a new package`() {
+        open(example = true, Page.FoodForm())
+        type("Name", "Crunchies")
+        rule.onNode(hasText("Mimi") and hasClickAction()).performScrollTo().performClick()
+        type("Grams a day", "50")
+        type("Grams in a package", "1500")
+        tap("One full package is there")
+        shot("16-food-form")
+        tap("Save")
+        waitFor("the food") { library.foods.any { it.name == "Crunchies" } }
+        val food = library.foods.first { it.name == "Crunchies" }
+        assertEquals(listOf(1500.0, 1500.0, LocalDate.of(2026, 12, 25)), listOf(food.pack, food.stock, food.stockDay))
+        assertEquals(50.0, library.diets.first { it.foodId == food.id }.perDay)
+    }
+
+    @Test fun `every page, light`() = pages("")
+
+    @Test fun `every page, dark`() {
+        app.store.settings { it.copy(theme = Theme.DARK) }
+        pages("-dark")
+    }
+
+    @Test fun `every page with large letters on a small phone`() {
+        RuntimeEnvironment.setQualifiers("w340dp-h640dp-xhdpi")
+        RuntimeEnvironment.setFontScale(1.6f)
+        pages("-large")
+    }
+
+    @Test @Config(sdk = [29]) fun `every page on Android 10`() = pages("-android10")
+
+    /** Nothing may crash, and each page says what it should. */
+    private fun pages(suffix: String) {
+        open(example = true)
+        settle()
+        see("To do today")
+        shot("20-home$suffix")
+        rule.runOnUiThread { shell.adding = 0 }
+        shot("21-add$suffix")
+        rule.runOnUiThread { shell.adding = null }
+        go(Page.Diary); see("December 2026"); shot("22-diary$suffix")
+        go(Page.Planner); see("Overdue"); shot("23-planner$suffix")
+        tap("Calendar"); shot("24-calendar$suffix")
+        go(Page.Pets); see("Remembered"); shot("25-pets$suffix")
+        val mimi = library.pets.first { it.name == "Mimi" }.id
+        val rex = library.pets.first { it.name == "Rex" }.id
+        for ((i, name) in listOf("overview", "diary", "weight", "health", "food", "pictures").withIndex()) {
+            go(Page.OnePet(if (i == 2) rex else mimi, i)); shot("3$i-pet-$name$suffix")
+        }
+        go(Page.OnePet(rex)); shot("36-pet-rex$suffix")
+        go(Page.PetForm(mimi)); shot("37-pet-form$suffix")
+        go(Page.OneEntry(library.entries.first { it.title == "First snow" }.id)); shot("40-entry$suffix")
+        go(Page.OneEntry(library.entries.first { it.title == "Limping" }.id)); see("It is gone"); shot("41-symptom$suffix")
+        for (kind in Kind.entries) { go(Page.EntryForm(kind, petId = mimi)); shot("5${('a' + kind.ordinal)}-form-${kind.name.lowercase()}$suffix") }
+        go(Page.OnePlan(library.plans.first { it.title == "Meloxicam" }.id)); see("every hour until"); shot("60-plan$suffix")
+        go(Page.PlanForm(Kind.VET)); shot("61-plan-form$suffix")
+        go(Page.Foods); see("runs out"); shot("62-foods$suffix")
+        go(Page.Vets); see("Animal clinic"); shot("63-vets$suffix")
+        go(Page.VetForm(library.vets.first().id)); shot("64-vet$suffix")
+        go(Page.Costs); see("What for"); shot("65-costs$suffix")
+        go(Page.Report(mimi)); see("What is in it"); shot("66-report$suffix")
+        go(Page.Viewer(library.attachments.map { it.file }.distinct())); shot("67-viewer$suffix")
+        go(Page.Setup); see("Reminders"); shot("70-settings$suffix")
+        go(Page.BackupPage); see("By itself"); shot("71-backup$suffix")
+        go(Page.About); see("Only on this phone"); shot("72-about$suffix")
+        // and all the way back
+        while (shell.nav.depth > 1) { rule.runOnUiThread { shell.back() }; rule.waitForIdle() }
+        see("To do today")
+    }
+}

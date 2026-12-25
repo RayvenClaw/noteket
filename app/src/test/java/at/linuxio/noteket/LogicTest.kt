@@ -1,0 +1,358 @@
+package at.linuxio.noteket
+
+import at.linuxio.noteket.backup.Names
+import at.linuxio.noteket.data.*
+import at.linuxio.noteket.logic.*
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.util.Locale
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LogicTest {
+    private fun day(text: String): LocalDate = LocalDate.parse(text)
+    private fun at(text: String): LocalDateTime = LocalDateTime.parse(text)
+    private fun clock(text: String): LocalTime = LocalTime.parse(text)
+    private val german = Locale.GERMANY
+    private val nine = LocalTime.of(9, 0)
+
+    // ---- ages ----
+
+    @Test fun `ages are told in the unit that fits`() {
+        val today = day("2026-12-25")
+        assertEquals("5 days", age(day("2026-12-20"), today))
+        assertEquals("1 day", age(day("2026-12-24"), today))
+        assertEquals("5 weeks", age(day("2026-11-20"), today))
+        assertEquals("5 months", age(day("2026-07-20"), today))
+        assertEquals("1 year", age(day("2025-12-20"), today))
+        assertEquals("3 years 2 months", age(day("2023-10-20"), today))
+        assertEquals("16 years", age(day("2010-06-20"), today))
+        assertEquals("not born yet", age(day("2027-01-01"), today))
+    }
+
+    @Test fun `a dead pet stays as old as it became`() {
+        val pet = Pet(birthday = day("2010-01-01"), died = day("2020-07-01"))
+        assertEquals("10 years 6 months", pet.age(day("2026-12-25")))
+        assertFalse(pet.present)
+    }
+
+    @Test fun `human years only where there is a rule`() {
+        val today = day("2026-06-01")
+        assertEquals(24, Pet(species = Species.CAT, birthday = day("2024-06-01")).humanYears(today))
+        assertEquals(56, Pet(species = Species.CAT, birthday = day("2016-06-01")).humanYears(today))
+        assertTrue(Pet(species = Species.DOG, size = Size.GIANT, birthday = day("2016-06-01")).humanYears(today)!! > Pet(species = Species.DOG, size = Size.SMALL, birthday = day("2016-06-01")).humanYears(today)!!)
+        assertNull(Pet(species = Species.FISH, birthday = day("2024-06-01")).humanYears(today))
+        assertNull(Pet(species = Species.CAT).humanYears(today))
+    }
+
+    @Test fun `birthdays come once a year, also those of the 29th of February`() {
+        assertEquals(day("2026-12-25"), nextAnniversary(day("2020-12-25"), day("2026-12-25")))
+        assertEquals(day("2027-12-24"), nextAnniversary(day("2020-12-24"), day("2026-12-25")))
+        assertEquals(day("2027-02-28"), nextAnniversary(day("2024-02-29"), day("2026-12-25")))
+        assertEquals(day("2028-02-29"), nextAnniversary(day("2024-02-29"), day("2027-03-01")))
+        // the day of birth itself is no birthday
+        assertEquals(day("2027-12-25"), nextAnniversary(day("2026-12-25"), day("2026-12-25")))
+    }
+
+    // ---- plans ----
+
+    private fun plan(due: String, time: String? = null, every: Int = 1, unit: Every = Every.DAY) =
+        Plan(id = 1, petId = 1, kind = Kind.MEDICINE, title = "Tablet", due = day(due), anchor = day(due), dueTime = time?.let(::clock), every = every, unit = unit)
+
+    @Test fun `something that happens once is over when it is done`() {
+        val done = plan("2026-12-25", "10:00", every = 0).advance(at("2026-12-25T10:05"))
+        assertTrue(done.done)
+        assertFalse(done.open)
+    }
+
+    @Test fun `a daily tablet goes on to the next day, early or late`() {
+        val plan = plan("2026-12-25", "18:00")
+        assertEquals(day("2026-12-26"), plan.advance(at("2026-12-25T17:30")).due)
+        assertEquals(day("2026-12-26"), plan.advance(at("2026-12-25T22:00")).due)
+    }
+
+    @Test fun `several times a day follow each other`() {
+        val plan = plan("2026-12-25", "08:00").copy(times = listOf(clock("08:00"), clock("13:00"), clock("20:00")))
+        val second = plan.advance(at("2026-12-25T08:01"))
+        assertEquals(day("2026-12-25") to clock("13:00"), second.due to second.dueTime)
+        val third = second.advance(at("2026-12-25T13:01"))
+        assertEquals(clock("20:00"), third.dueTime)
+        val next = third.advance(at("2026-12-25T20:01"))
+        assertEquals(day("2026-12-26") to clock("08:00"), next.due to next.dueTime)
+    }
+
+    @Test fun `whoever comes back after days does not have to tick off each of them`() {
+        val plan = plan("2026-12-20", "08:00").copy(times = listOf(clock("08:00"), clock("20:00")))
+        val next = plan.advance(at("2026-12-25T14:00"))
+        // the turn of this morning is still open, all before it are not asked for
+        assertEquals(day("2026-12-25") to clock("08:00"), next.due to next.dueTime)
+        val then = next.advance(at("2026-12-25T14:01"))
+        assertEquals(day("2026-12-25") to clock("20:00"), then.due to then.dueTime)
+    }
+
+    @Test fun `the 31st stays the 31st`() {
+        var plan = plan("2027-01-31", unit = Every.MONTH)
+        plan = plan.advance(at("2027-01-31T12:00"))
+        assertEquals(day("2027-02-28"), plan.due)
+        plan = plan.advance(at("2027-02-28T12:00"))
+        assertEquals(day("2027-03-31"), plan.due)
+    }
+
+    @Test fun `every third month counts from the first day`() {
+        val plan = plan("2026-11-30", every = 3, unit = Every.MONTH)
+        assertEquals(day("2027-02-28"), plan.dayAfter(day("2026-11-30")))
+        assertEquals(day("2027-05-30"), plan.dayAfter(day("2027-02-28")))
+    }
+
+    @Test fun `counted from the day it was done`() {
+        val plan = plan("2026-12-01", every = 6, unit = Every.WEEK).copy(fromDone = true)
+        val next = plan.advance(at("2026-12-25T12:00"))
+        assertEquals(day("2027-02-05"), next.due)
+        assertEquals(day("2027-02-05"), next.anchor)
+    }
+
+    @Test fun `it ends after its last day`() {
+        val plan = plan("2026-12-24").copy(last = day("2026-12-25"))
+        val next = plan.advance(at("2026-12-24T12:00"))
+        assertFalse(next.done)
+        assertTrue(next.advance(at("2026-12-25T12:00")).done)
+    }
+
+    @Test fun `what was taken is missing in the package`() {
+        val plan = plan("2026-12-25").copy(times = listOf(clock("08:00"), clock("20:00")), dueTime = clock("08:00"), stock = 10.0, perDose = 0.5)
+        assertEquals(10, plan.daysLeft())
+        assertEquals(9.5, plan.tick(at("2026-12-25T08:00")).stock!!, 1e-9)
+        assertEquals(0.0, plan.copy(stock = 0.2).tick(at("2026-12-25T08:00")).stock!!, 1e-9)
+        assertNull(plan.copy(stock = null).daysLeft())
+    }
+
+    @Test fun `overdue only after its time, or after the whole day`() {
+        assertTrue(plan("2026-12-25", "08:00").overdue(at("2026-12-25T08:01")))
+        assertFalse(plan("2026-12-25", "08:00").overdue(at("2026-12-25T07:59")))
+        assertFalse(plan("2026-12-25").overdue(at("2026-12-25T23:00")))
+        assertTrue(plan("2026-12-25").overdue(at("2026-12-26T00:01")))
+        assertFalse(plan("2026-12-20").copy(paused = true).overdue(at("2026-12-25T08:00")))
+    }
+
+    @Test fun `days for the calendar`() {
+        assertEquals(listOf(day("2027-01-04"), day("2027-01-11")), plan("2026-12-28", unit = Every.WEEK).days(day("2027-01-01"), day("2027-01-15")))
+        assertEquals(listOf(day("2026-12-28")), plan("2026-12-28", every = 0).days(day("2026-12-01"), day("2027-01-15")))
+        assertEquals(emptyList<LocalDate>(), plan("2026-12-28").copy(done = true).days(day("2026-12-01"), day("2027-01-15")))
+    }
+
+    @Test fun `how often, in words`() {
+        assertEquals("Every day at 08:00", plan("2026-12-25", "08:00").rhythm())
+        assertEquals("Every 6 weeks", plan("2026-12-25", every = 6, unit = Every.WEEK).rhythm())
+        assertEquals("Once at 10:30", plan("2026-12-25", "10:30", every = 0).rhythm())
+    }
+
+    // ---- reminders ----
+
+    private val mimi = Pet(id = 1, name = "Mimi", species = Species.CAT)
+
+    @Test fun `an appointment is told the day before and two hours before`() {
+        val visit = Plan(id = 7, petId = 1, kind = Kind.VET, due = day("2026-12-30"), dueTime = clock("10:30"), before = usualReminders(Kind.VET), vetId = 3)
+        val library = Library(pets = listOf(mimi), plans = listOf(visit), vets = listOf(Vet(3, "Dr. Huber")))
+        val all = library.moments(nine, true, at("2026-12-25T12:00"))
+        assertEquals(listOf(at("2026-12-29T10:30"), at("2026-12-30T08:30")), all.take(2).map { it.at })
+        assertEquals("Mimi: Vet appointment", all[0].title)
+        assertEquals("Tomorrow at 10:30  ·  Dr. Huber", all[0].text)
+        assertEquals("Today at 10:30  ·  Dr. Huber", all[1].text)
+        // forgotten: once more on the next days
+        assertEquals("Still open: Yesterday at 10:30  ·  Dr. Huber", all[2].text)
+        assertEquals(5, all.size)
+    }
+
+    @Test fun `without a time it is told at the usual hour, and never for a pet that is gone`() {
+        val nails = Plan(id = 8, petId = 1, kind = Kind.CARE, title = "Nails", due = day("2026-12-26"))
+        assertEquals(at("2026-12-26T09:00"), Library(pets = listOf(mimi), plans = listOf(nails)).moments(nine, true, at("2026-12-25T12:00")).first().at)
+        assertTrue(Library(pets = listOf(mimi.copy(died = day("2026-12-01"))), plans = listOf(nails)).moments(nine, true, at("2026-12-25T12:00")).isEmpty())
+        assertTrue(Library(pets = listOf(mimi), plans = listOf(nails.copy(before = emptyList()))).moments(nine, true, at("2026-12-25T12:00")).isEmpty())
+    }
+
+    @Test fun `every hour until it is done, but not into the night`() {
+        val plan = plan("2026-12-25", "21:00").copy(nag = true)
+        assertEquals(listOf(at("2026-12-25T21:00"), at("2026-12-25T22:00"), at("2026-12-25T23:00")), plan.moments(nine).filter { it.toLocalDate() == day("2026-12-25") })
+    }
+
+    @Test fun `birthdays and food are told as well`() {
+        val pet = mimi.copy(birthday = day("2020-12-27"))
+        val food = Food(id = 5, name = "Crunchies", stock = 1000.0, stockDay = day("2026-12-25"), warn = 5)
+        val library = Library(pets = listOf(pet), foods = listOf(food), diets = listOf(Diet(1, 1, 5, perDay = 100.0, since = day("2026-12-01"))))
+        val all = library.moments(nine, true, at("2026-12-25T12:00"))
+        assertEquals("Mimi turns 6", all.first { it.tag.startsWith("birthday") }.title)
+        // enough for ten days: 25 Dec to 3 Jan
+        assertEquals(at("2026-12-30T09:00"), all.first { it.tag.startsWith("food") }.at)
+        assertTrue(library.moments(nine, false, at("2026-12-25T12:00")).none { it.tag.startsWith("birthday") })
+        // on the day itself, after the hour: next year
+        assertEquals(at("2027-12-27T09:00"), library.moments(nine, true, at("2026-12-27T10:00")).first { it.tag.startsWith("birthday") }.at)
+    }
+
+    // ---- weights ----
+
+    @Test fun `weights in their unit`() {
+        assertEquals("4,35 kg", weight(4350.0, locale = german))
+        assertEquals("820 g", weight(820.0, locale = german))
+        assertEquals("9.59 lb", weight(4350.0, imperial = true, locale = Locale.US))
+        assertEquals("1.1 oz", weight(30.0, imperial = true, locale = Locale.US))
+        assertEquals("+120 g", weightChange(120.0, locale = german))
+        assertEquals("−1,2 kg", weightChange(-1200.0, locale = german))
+        assertEquals("±0 g", weightChange(0.0, locale = german))
+    }
+
+    private fun weights(vararg all: Pair<String, Double>) = all.mapIndexed { i, (date, grams) -> Entry(id = i + 1L, petId = 1, kind = Kind.WEIGHT, date = day(date), value = grams) }
+
+    @Test fun `a falling weight is noticed`() {
+        val today = day("2026-12-25")
+        fun concern(pet: Pet, vararg all: Pair<String, Double>) = Library(pets = listOf(pet), entries = weights(*all)).trend(pet, today)?.concern
+        assertNull(concern(mimi, "2026-12-01" to 4000.0, "2026-12-24" to 3900.0))
+        assertTrue(concern(mimi, "2026-12-01" to 4000.0, "2026-12-24" to 3680.0)!!.startsWith("Lost 8 % since 1 Dec 2026"))
+        // slowly, over three months
+        assertTrue(concern(mimi, "2026-09-20" to 4000.0, "2026-11-01" to 3800.0, "2026-12-24" to 3590.0)!!.startsWith("Lost"))
+        // it shall lose weight
+        val fat = mimi.copy(weightMin = 4000.0, weightMax = 5000.0)
+        assertEquals("Above its target weight", concern(fat, "2026-12-01" to 6000.0, "2026-12-24" to 5500.0))
+        assertNull(concern(fat, "2026-12-01" to 5500.0, "2026-12-24" to 4900.0))
+        assertEquals("Below its target weight", concern(fat, "2026-12-24" to 3900.0))
+        // an old one says nothing about today
+        assertNull(concern(mimi, "2025-12-01" to 4000.0, "2025-12-24" to 3700.0))
+        assertNull(Library(pets = listOf(mimi)).trend(mimi, today))
+    }
+
+    // ---- food ----
+
+    @Test fun `several pets eat from one package`() {
+        val today = day("2026-12-25")
+        val food = Food(id = 5, name = "Crunchies", pack = 2000.0, stock = 1000.0, stockDay = day("2026-12-20"))
+        val library = Library(
+            pets = listOf(mimi, mimi.copy(id = 2, name = "Rex"), mimi.copy(id = 3, away = true)), foods = listOf(food),
+            diets = listOf(Diet(1, 1, 5, perDay = 60.0, since = day("2026-01-01")), Diet(2, 2, 5, perDay = 40.0, since = day("2026-01-01")), Diet(3, 3, 5, perDay = 500.0, since = day("2026-01-01"))),
+        )
+        assertEquals(100.0, library.perDay(food, today), 1e-9)
+        assertEquals(500.0, library.left(food, today)!!, 1e-9)
+        assertEquals(day("2026-12-30"), library.runsOut(food, today))
+        assertEquals("500 g left  ·  runs out in 5 days" to true, library.stockLine(food, today))
+        val new = library.refill(food, 2000.0, today)
+        assertEquals(2500.0, new.stock!!, 1e-9)
+        assertEquals(today, new.stockDay)
+        assertNull(library.left(food.copy(stock = null), today))
+        assertNull(library.runsOut(food.copy(id = 9), today))
+    }
+
+    @Test fun `another amount from some day on`() {
+        val food = Food(id = 5, stock = 1000.0, stockDay = day("2026-12-01"))
+        val library = Library(pets = listOf(mimi), foods = listOf(food), diets = listOf(Diet(1, 1, 5, perDay = 50.0, since = day("2026-11-01"), until = day("2026-12-10")), Diet(2, 1, 5, perDay = 100.0, since = day("2026-12-11"))))
+        assertEquals(1000 - 10 * 50 - 2 * 100.0, library.left(food, day("2026-12-13"))!!, 1e-9)
+    }
+
+    @Test fun `kilocalories only if every food has them`() {
+        val library = Library(
+            foods = listOf(Food(1, kcal = 400.0), Food(2, kcal = 100.0), Food(3)),
+            diets = listOf(Diet(1, 1, 1, perDay = 50.0), Diet(2, 1, 2, perDay = 100.0), Diet(3, 2, 3, perDay = 10.0)),
+        )
+        assertEquals(300, library.kcalPerDay(1, day("2026-12-25")))
+        assertNull(library.kcalPerDay(2, day("2026-12-25")))
+    }
+
+    // ---- words and numbers ----
+
+    @Test fun `numbers are read with comma and point`() {
+        assertEquals(4.35, readNumber("4,35")!!, 1e-9)
+        assertEquals(4.35, readNumber(" 4.35 ")!!, 1e-9)
+        assertEquals(0.5, readNumber(".5")!!, 1e-9)
+        for (wrong in listOf("", "a", "-3", "1,2,3", "1e5", "NaN", "12345678")) assertNull(wrong, readNumber(wrong))
+        assertEquals("4,35", number(4.35, 2, german))
+        assertEquals("4", number(4.0, 2, german))
+    }
+
+    @Test fun `money is read as it is written`() {
+        for ((text, cents) in mapOf("85" to 8500L, "12,5" to 1250L, "12.50" to 1250L, "1.250,50" to 125050L, "1,250.50" to 125050L, "1.250" to 125000L, "1'250.50" to 125050L, "85 €" to 8500L, ",5" to 50L, "1.250.000" to 125000000L)) {
+            assertEquals(text, cents, readMoney(text, "EUR"))
+        }
+        for (wrong in listOf("", "abc", "12-", "-5")) assertNull(wrong, readMoney(wrong, "EUR"))
+        assertEquals(1250L, readMoney("1250", "JPY"))
+        assertEquals("1.250,50 €", money(125050, "EUR", german))
+        // what the field shows is read again as the same
+        for (cents in listOf(1L, 50L, 1250L, 100000L, 123456789L)) assertEquals(cents, readMoney(moneyField(cents, "EUR", german), "EUR"))
+    }
+
+    @Test fun `days near and far`() {
+        val today = day("2026-12-25")
+        assertEquals("Tomorrow", day("2026-12-26").near(today))
+        assertEquals("Mon 4 Jan", day("2027-01-04").near(today))
+        assertEquals("25 Jun 2027", day("2027-06-25").near(today))
+        assertEquals("in 3 days", day("2026-12-28").away(today))
+        assertEquals("3 weeks ago", day("2026-12-04").away(today))
+        assertEquals("in 5 months", day("2027-06-10").away(today))
+        assertEquals("2 years ago", day("2024-12-01").away(today))
+    }
+
+    @Test fun `search finds words without accents and in any order`() {
+        val library = Library(
+            pets = listOf(mimi, Pet(id = 2, name = "León")),
+            entries = listOf(Entry(1, 1, Kind.VET, day("2026-12-01"), title = "Check-up", diagnosis = "Zahnstein"), Entry(2, 2, Kind.SYMPTOM, day("2026-11-01"), title = "Limping", note = "left paw")),
+        )
+        assertEquals(listOf(2L), library.search("leon paw").map { it.id })
+        assertEquals(listOf(1L), library.search("zahn december").map { it.id })
+        assertEquals(2, library.search("  ").size)
+        assertTrue(library.search("nothing").isEmpty())
+    }
+
+    @Test fun `expenses by month and kind`() {
+        val entries = listOf(
+            Entry(1, 1, Kind.VET, day("2026-01-10"), cost = 8000), Entry(2, 2, Kind.PURCHASE, day("2026-01-31"), cost = 2000), Entry(3, 1, Kind.VET, day("2026-03-01"), cost = 500), Entry(4, 1, Kind.VET, day("2025-12-31"), cost = 999),
+        )
+        val all = costs(entries, day("2026-01-01"), day("2026-12-31"))
+        assertEquals(10500, all.total)
+        assertEquals(listOf(Kind.VET to 8500L, Kind.PURCHASE to 2000L), all.kinds)
+        assertEquals(12, all.months.size)
+        assertEquals(listOf(10000L, 0L, 500L), all.months.take(3).map { it.second })
+    }
+
+    @Test fun `a table that no spreadsheet mistakes for a formula`() {
+        val library = Library(pets = listOf(mimi), entries = listOf(Entry(1, 1, Kind.WEIGHT, day("2026-12-01"), value = 4350.0, note = "He said \"fine\",\nthen left"), Entry(2, 1, Kind.VET, day("2026-12-02"), title = "=1+1", cost = 1250)))
+        val lines = library.csv("EUR")
+        assertTrue(lines.startsWith("\uFEFFdate,time,pet,kind"))
+        assertTrue(lines.contains("2026-12-01,,Mimi,Weight,,4350,g"))
+        assertTrue(lines.contains("\"He said \"\"fine\"\",\nthen left\""))
+        assertTrue(lines.contains("'=1+1"))
+        assertTrue(lines.contains("12.50,EUR"))
+    }
+
+    @Test fun `axes have round numbers and hold everything`() {
+        for ((low, high) in listOf(3900.0 to 4350.0, 4000.0 to 4000.0, 0.0 to 0.0, 0.2 to 0.21, 12.0 to 98000.0)) {
+            val scale = scale(low, high)
+            assertTrue("$low $high $scale", scale.from <= low && scale.to >= high && scale.to > scale.from)
+            assertTrue(scale.ticks.size in 2..8)
+        }
+        assertEquals(0.0, scale(0.0, 85.0, zero = true).from, 0.0)
+    }
+
+    // ---- names of backups ----
+
+    @Test fun `old backups go, but not all of them`() {
+        val now = at("2026-12-25T04:00")
+        val daily = (0L..60L).map { Names.make("7f3a", now.minusDays(it), false) }
+        val other = Names.make("aaaa", now.minusDays(50), true)
+        val gone = Names.outdated(daily + other + "photo.zip" + "noteket.zip", "7f3a", 5, now)
+        val left = daily - gone.toSet()
+        // the newest five, and the last ones of November and October
+        assertEquals(daily.take(5) + Names.make("7f3a", at("2026-11-30T04:00"), false) + Names.make("7f3a", at("2026-10-31T04:00"), false), left)
+        assertFalse(other in gone)
+        assertTrue(Names.outdated(daily.take(3), "7f3a", 5, now).isEmpty())
+        assertEquals(2, daily.take(3).size - Names.outdated(daily.take(3), "7f3a", 0, now).size + 1)
+    }
+
+    @Test fun `names are recognised, also those a phone has numbered`() {
+        assertTrue(Names.isBackup("noteket-7f3a-2026-12-25-0453.zip"))
+        assertTrue(Names.isBackup("noteket-7f3a-2026-12-25-0453 (1).noteket"))
+        assertFalse(Names.isBackup("noteket-7f3a-2026-12-25-0453.zip.part"))
+        assertNotNull(Names.at("noteket-7f3a-2026-12-25-0453.zip"))
+        assertNull(Names.at("noteket-7f3a-2026-13-45-0453.zip"))
+    }
+}

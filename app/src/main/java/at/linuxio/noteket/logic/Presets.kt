@@ -37,6 +37,8 @@ fun presets(kind: Kind, species: Species?): List<String> = when (kind) {
 
 /** Titles used before for this kind, most used first, then the usual ones. */
 fun Library.suggestions(kind: Kind, species: Species?): List<String> {
+    // each moment is another one
+    if (kind == Kind.NOTE) return emptyList()
     val ids = pets.filter { species == null || it.species == species }.map { it.id }.toSet()
     val used = (entries.filter { it.kind == kind && it.petId in ids }.map { it.title } + plans.filter { it.kind == kind && it.petId in ids }.map { it.title })
         .filter(String::isNotBlank).groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }.take(6)

@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,7 +63,7 @@ fun LineChart(points: List<Point>, text: (Double) -> String, modifier: Modifier 
         if (!bare) {
             val shown = points[picked ?: points.lastIndex]
             Text(text(shown.value), color = look.text, style = Type.figure)
-            Muted(shown.day.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)))
+            Muted(shown.day.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)), Modifier.padding(bottom = 10.dp))
         }
         val touch = if (bare) Modifier else Modifier.pointerInput(points) {
             fun pick(x: Float) {
