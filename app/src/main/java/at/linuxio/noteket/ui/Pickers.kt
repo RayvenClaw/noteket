@@ -51,10 +51,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import at.linuxio.noteket.data.Attachment
+import at.linuxio.noteket.data.NotReadable
 import at.linuxio.noteket.data.Pet
 import at.linuxio.noteket.logic.near
 import at.linuxio.noteket.logic.text
 import java.io.File
+import java.io.FileNotFoundException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -150,13 +152,17 @@ fun rememberTaking(many: Boolean = true, onTaken: (List<Attachment>) -> Unit): T
     var busy by remember { mutableIntStateOf(0) }
     var shot by rememberSaveable { mutableStateOf<String?>(null) }
 
-    fun take(uris: List<Uri>, after: () -> Unit = {}) {
+    /** [otherwise] is another way to the same file, if the phone cannot hand it over like this. */
+    fun take(uris: List<Uri>, otherwise: (() -> Unit)? = null, after: () -> Unit = {}) {
         if (uris.isEmpty()) return
         busy++
         shell.run {
             val taken = mutableListOf<Attachment>()
             try {
                 for (uri in uris) taken += context.files.take(uri)
+            } catch (e: NotReadable) {
+                if (otherwise == null || e.cause !is FileNotFoundException) throw e
+                shell.toast = Toast("The phone's picture chooser did not hand over the picture.", "Other way", otherwise)
             } finally {
                 busy--
                 after()
@@ -165,13 +171,15 @@ fun rememberTaking(many: Boolean = true, onTaken: (List<Attachment>) -> Unit): T
         }
     }
 
-    val one = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { take(listOfNotNull(it)) }
-    val several = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { take(it) }
+    val classic = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { take(if (many) it else it.take(1)) }
+    val otherWay = { classic.launch(arrayOf("image/*")) }
+    val one = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { take(listOfNotNull(it), otherWay) }
+    val several = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { take(it, otherWay) }
     val pdf = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { take(it) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val file = shot?.let(::File)
         shot = null
-        if (ok && file != null) take(listOf(Uri.fromFile(file))) { file.delete() } else file?.delete()
+        if (ok && file != null) take(listOf(Uri.fromFile(file)), after = { file.delete() }) else file?.delete()
     }
     val images = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
     return Taking(
