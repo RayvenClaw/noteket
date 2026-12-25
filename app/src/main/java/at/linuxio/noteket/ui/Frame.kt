@@ -143,7 +143,7 @@ private fun Pages(nav: Nav) {
             PredictiveBackHandler(nav.depth > 1) { gesture ->
                 val below = nav.below
                 try {
-                    gesture.collect { if (below != null) shown.seekTo(it.progress * 0.6f, below) }
+                    gesture.collect { if (below != null) shown.seekTo(Motion.moment(it.progress * 0.6f), below) }
                     nav.back()
                 } catch (e: CancellationException) {
                     scope.launch { shown.animateTo(nav.top) }

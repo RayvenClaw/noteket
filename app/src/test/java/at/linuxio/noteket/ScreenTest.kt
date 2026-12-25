@@ -1,5 +1,6 @@
 package at.linuxio.noteket
 
+import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
@@ -316,6 +317,30 @@ class ScreenTest {
         see("December 2026")
         tap("Weight")
         see("Add a weight")
+    }
+
+    @Test fun `the page goes along with the finger that leads back`() {
+        open(example = true)
+        go(Page.OnePet(library.pets.first { it.name == "Rex" }.id))
+        val back = rule.activity.onBackPressedDispatcher
+        fun drag(to: Float) = rule.runOnUiThread { back.dispatchOnBackProgressed(BackEventCompat(to * 400, 800f, to, BackEventCompat.EDGE_LEFT)) }
+        rule.runOnUiThread { back.dispatchOnBackStarted(BackEventCompat(0f, 800f, 0f, BackEventCompat.EDGE_LEFT)) }
+        for (i in 1..8) { drag(i / 10f); rule.waitForIdle() }
+        // both are there: the page, and what it uncovers
+        see("Arthritis")
+        see("To do today")
+        shot("27-back-half-way")
+        rule.runOnUiThread { back.dispatchOnBackCancelled() }
+        rule.waitForIdle()
+        rule.onNodeWithText("Arthritis in the left hip").assertIsDisplayed()
+        rule.onNodeWithText("To do today").assertDoesNotExist()
+        assertEquals(2, shell.nav.depth)
+        rule.runOnUiThread { back.dispatchOnBackStarted(BackEventCompat(0f, 800f, 0f, BackEventCompat.EDGE_LEFT)) }
+        drag(0.5f)
+        rule.runOnUiThread { back.onBackPressed() }
+        rule.waitForIdle()
+        see("To do today")
+        rule.onNodeWithText("Arthritis in the left hip").assertDoesNotExist()
     }
 
     @Test fun `pets in the order one likes`() {

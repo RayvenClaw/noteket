@@ -69,6 +69,14 @@ object Motion {
     const val COME = 280
     const val GO = 200
     val rest = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+    /** When a movement with [rest] has come so far: for what a finger moves, which must be where the finger is. */
+    fun moment(way: Float): Float {
+        var from = 0f
+        var to = 1f
+        repeat(12) { val middle = (from + to) / 2; if (rest.transform(middle) < way) from = middle else to = middle }
+        return (from + to) / 2
+    }
 }
 
 object Sizes {

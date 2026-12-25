@@ -347,6 +347,10 @@ class LogicTest {
         assertEquals(0.0, scale(0.0, 85.0, zero = true).from, 0.0)
     }
 
+    @Test fun `a page is where the finger is`() {
+        for (way in listOf(0f, 0.1f, 0.3f, 0.6f, 1f)) assertEquals(way, at.linuxio.noteket.ui.Motion.rest.transform(at.linuxio.noteket.ui.Motion.moment(way)), 0.01f)
+    }
+
     // ---- names of backups ----
 
     @Test fun `old backups go, but not all of them`() {

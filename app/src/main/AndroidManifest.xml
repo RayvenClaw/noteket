@@ -23,6 +23,7 @@
         android:name=".App"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/extraction"
+        android:enableOnBackInvokedCallback="true"
         android:fullBackupContent="@xml/old_extraction"
         android:hasFragileUserData="true"
         android:icon="@mipmap/icon"
