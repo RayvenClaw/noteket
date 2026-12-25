@@ -159,11 +159,13 @@ private fun WeightLine(pet: Pet) {
 private fun HomeBanner() {
     val shell = shell
     val memory by shell.app.store.memory.collectAsState()
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (!ok) openNotificationSettings(shell.app) else shell.run { shell.app.notices.schedule(shell.repo.now()) } }
-    val now = now
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        shell.mayNotify = shell.app.notices.allowed()
+        if (!ok) openNotificationSettings(shell.app) else shell.run { shell.app.notices.schedule(shell.repo.now()) }
+    }
     when {
         memory.backupError.isNotEmpty() -> Banner("The last backup did not work. ${memory.backupError}", danger = true, action = "Look at it") { shell.go(Page.BackupPage) }
-        library.plans.any { it.open && it.before.isNotEmpty() } && now.year > 0 && !shell.app.notices.allowed() ->
+        library.plans.any { it.open && it.before.isNotEmpty() } && !shell.mayNotify ->
             Banner("Notifications are off, so nothing will remind you.", action = "Turn on") {
                 if (android.os.Build.VERSION.SDK_INT >= 33) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) else openNotificationSettings(shell.app)
             }

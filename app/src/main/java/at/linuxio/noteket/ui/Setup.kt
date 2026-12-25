@@ -78,7 +78,7 @@ fun SetupPage() = SubPage("Settings") {
             store.settings { it.copy(birthdays = on) }
             shell.run { shell.app.notices.schedule(shell.repo.now()) }
         }
-        if (!shell.app.notices.allowed()) Notice("Notifications are off for noteket.", Icons.Bell, onClick = { openNotificationSettings(shell.app) })
+        if (!shell.mayNotify) Notice("Notifications are off for noteket.", Icons.Bell, onClick = { openNotificationSettings(shell.app) })
     }
     Card {
         Heading("Units")

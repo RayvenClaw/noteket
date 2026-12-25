@@ -65,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import at.linuxio.noteket.data.Theme
 import at.linuxio.noteket.logic.overdue
 import kotlinx.coroutines.delay
@@ -80,6 +81,12 @@ fun Frame(shell: Shell) {
             now = shell.clock().withSecond(0).withNano(0)
             delay(60_000L - System.currentTimeMillis() % 60_000)
         }
+    }
+    // it may be another day by now, or something was changed in the phone's settings
+    LifecycleResumeEffect(shell) {
+        now = shell.clock().withSecond(0).withNano(0)
+        shell.mayNotify = shell.app.notices.allowed()
+        onPauseOrDispose { }
     }
     val dark = when (settings.theme) {
         Theme.SYSTEM -> isSystemInDarkTheme()

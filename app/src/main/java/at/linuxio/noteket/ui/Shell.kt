@@ -124,6 +124,8 @@ class Shell(val app: App, val nav: Nav, private val scope: CoroutineScope, val c
     /** Pictures that came from another app and wait for an entry. */
     var shared by mutableStateOf<List<Attachment>>(emptyList())
     var searching by mutableStateOf(false)
+    /** Whether the phone lets the app remind; looked up again whenever the app comes back to the front. */
+    var mayNotify by mutableStateOf(app.notices.allowed())
 
     val repo get() = app.repo
 
