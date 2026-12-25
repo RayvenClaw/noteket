@@ -215,7 +215,7 @@ fun AddSheet() {
             val columns = if (LocalDensity.current.fontScale > 1.25f) 3 else 4
             for (line in Kind.entries.chunked(columns)) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                 for (kind in line) Column(
-                    Modifier.weight(1f).heightIn(min = 92.dp).tap(RoundedCornerShape(12.dp)) { go(Page.EntryForm(kind, petId = petId)) }.padding(horizontal = 4.dp, vertical = 8.dp),
+                    Modifier.weight(1f).heightIn(min = 92.dp).tap(RoundedCornerShape(12.dp)) { go(Page.EntryForm(kind, petId = petId)) }.padding(vertical = 8.dp),
                     Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally,
                 ) {
                     Badge(kindIcon(kind))

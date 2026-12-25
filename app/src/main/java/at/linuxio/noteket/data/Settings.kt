@@ -19,7 +19,7 @@ import kotlinx.serialization.json.Json
 
 enum class Theme(val label: String) { SYSTEM("Like the phone"), LIGHT("Light"), DARK("Dark") }
 
-enum class BackupEvery(val label: String, val hours: Long) { NEVER("Never", 0), DAY("Every day", 24), WEEK("Every week", 7 * 24) }
+enum class BackupEvery(val label: String, val hours: Long) { NEVER("Never", 0), DAY("Daily", 24), WEEK("Weekly", 7 * 24) }
 
 /** What can be chosen. It is part of a backup, except for what belongs to this phone only ([backupFolder]). */
 @OptIn(ExperimentalSerializationApi::class)
