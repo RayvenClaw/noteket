@@ -21,7 +21,7 @@ class WidgetTest {
         val some = NextWidget.views(app, app.repo.now(), Example.now).apply(app, FrameLayout(app))
         fun text(of: Int) = some.findViewById<TextView>(of).text.toString()
         assertEquals("Mimi: Nails" to "Today", text(R.id.what1) to text(R.id.when1))
-        assertEquals("Rex: Meloxicam" to "Today at 08:00", text(R.id.what2) to text(R.id.when2))
+        assertEquals("Rex: Meloxicam" to "Today at 08:00", text(R.id.what2) to text(R.id.late2))
         assertEquals(View.GONE, some.findViewById<View>(R.id.nothing).visibility)
 
         val none = NextWidget.views(app, Library(), Example.now).apply(app, FrameLayout(app))

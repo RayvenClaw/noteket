@@ -5,18 +5,22 @@
     <LinearLayout android:id="@+id/row1" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="6dp" android:visibility="gone">
         <TextView android:id="@+id/what1" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:ellipsize="end" android:maxLines="1" android:textColor="@color/widget_text" android:textSize="15sp" />
         <TextView android:id="@+id/when1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:maxLines="1" android:textColor="@color/widget_muted" android:textSize="13sp" />
+        <TextView android:id="@+id/late1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:maxLines="1" android:textColor="@color/widget_warn" android:textSize="13sp" android:visibility="gone" />
     </LinearLayout>
     <LinearLayout android:id="@+id/row2" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="6dp" android:visibility="gone">
         <TextView android:id="@+id/what2" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:ellipsize="end" android:maxLines="1" android:textColor="@color/widget_text" android:textSize="15sp" />
         <TextView android:id="@+id/when2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:maxLines="1" android:textColor="@color/widget_muted" android:textSize="13sp" />
+        <TextView android:id="@+id/late2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:maxLines="1" android:textColor="@color/widget_warn" android:textSize="13sp" android:visibility="gone" />
     </LinearLayout>
     <LinearLayout android:id="@+id/row3" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="6dp" android:visibility="gone">
         <TextView android:id="@+id/what3" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:ellipsize="end" android:maxLines="1" android:textColor="@color/widget_text" android:textSize="15sp" />
         <TextView android:id="@+id/when3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:maxLines="1" android:textColor="@color/widget_muted" android:textSize="13sp" />
+        <TextView android:id="@+id/late3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:maxLines="1" android:textColor="@color/widget_warn" android:textSize="13sp" android:visibility="gone" />
     </LinearLayout>
     <LinearLayout android:id="@+id/row4" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="6dp" android:visibility="gone">
         <TextView android:id="@+id/what4" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:ellipsize="end" android:maxLines="1" android:textColor="@color/widget_text" android:textSize="15sp" />
         <TextView android:id="@+id/when4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:maxLines="1" android:textColor="@color/widget_muted" android:textSize="13sp" />
+        <TextView android:id="@+id/late4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:maxLines="1" android:textColor="@color/widget_warn" android:textSize="13sp" android:visibility="gone" />
     </LinearLayout>
     <TextView android:id="@+id/nothing" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="6dp" android:text="@string/nothing" android:textColor="@color/widget_muted" android:textSize="15sp" />
 </LinearLayout>

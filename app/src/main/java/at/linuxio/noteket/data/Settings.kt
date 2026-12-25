@@ -17,7 +17,11 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
 import kotlinx.serialization.json.Json
 
-enum class Theme(val label: String) { SYSTEM("Like the phone"), LIGHT("Light"), DARK("Dark") }
+enum class Theme(val label: String) {
+    SYSTEM("Like the phone"), LIGHT("Light"), DARK("Dark");
+
+    fun dark(phone: Boolean) = this == DARK || this == SYSTEM && phone
+}
 
 enum class BackupEvery(val label: String, val hours: Long) { NEVER("Never", 0), DAY("Daily", 24), WEEK("Weekly", 7 * 24) }
 

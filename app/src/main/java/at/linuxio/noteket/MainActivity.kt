@@ -1,6 +1,8 @@
 package at.linuxio.noteket
 
+import android.app.UiModeManager
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -21,12 +23,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.IntentCompat
+import androidx.core.graphics.drawable.toDrawable
 import androidx.lifecycle.Lifecycle
 import at.linuxio.noteket.backup.Backup
 import at.linuxio.noteket.data.Kind
 import at.linuxio.noteket.data.Theme
 import at.linuxio.noteket.ui.Frame
+import at.linuxio.noteket.ui.Look
 import at.linuxio.noteket.ui.Nav
 import at.linuxio.noteket.ui.Page
 import at.linuxio.noteket.ui.Shell
@@ -40,6 +45,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val app = application as App
         if (savedInstanceState == null) order = intent
+        dress(app.store.settings.value.theme.dark(resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES))
         // the picture with which the phone opens an app stays until there is something to see: no empty page in between
         val content = findViewById<View>(android.R.id.content)
         content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
@@ -51,11 +57,9 @@ class MainActivity : ComponentActivity() {
         })
         setContent {
             val settings by app.store.settings.collectAsState()
-            val dark = settings.theme == Theme.DARK || settings.theme == Theme.SYSTEM && isSystemInDarkTheme()
-            LaunchedEffect(dark) {
-                val style = if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0)
-                enableEdgeToEdge(style, style)
-            }
+            val dark = settings.theme.dark(isSystemInDarkTheme())
+            LaunchedEffect(dark) { dress(dark) }
+            LaunchedEffect(settings.theme) { tell(settings.theme) }
             val nav = rememberSaveable(saver = Nav.saver) { Nav() }
             val scope = rememberCoroutineScope()
             val shell = remember { Shell(app, nav, scope) }
@@ -70,6 +74,24 @@ class MainActivity : ComponentActivity() {
             SideEffect { if (shut == app.lock.shut.value && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) cover(false) }
             Frame(shell)
         }
+    }
+
+    /** What is seen around the pages: the signs in the phone's bars, and the ground before the first page and under the [cover]. */
+    private fun dress(dark: Boolean) {
+        val style = if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0)
+        enableEdgeToEdge(style, style)
+        window.setBackgroundDrawable(Look(dark, 0).bg.toArgb().toDrawable())
+    }
+
+    /** The phone itself draws what is seen while the app starts. Since Android 12 it remembers whether that shall be dark. */
+    private fun tell(theme: Theme) {
+        if (Build.VERSION.SDK_INT >= 31) getSystemService(UiModeManager::class.java).setApplicationNightMode(
+            when (theme) {
+                Theme.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
+                Theme.LIGHT -> UiModeManager.MODE_NIGHT_NO
+                Theme.DARK -> UiModeManager.MODE_NIGHT_YES
+            },
+        )
     }
 
     private fun hide(on: Boolean) {

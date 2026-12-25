@@ -1,5 +1,7 @@
 package at.linuxio.noteket
 
+import android.app.KeyguardManager
+import android.os.SystemClock
 import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.rememberCoroutineScope
@@ -7,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.core.view.WindowCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import at.linuxio.noteket.data.*
@@ -28,7 +31,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 
 /** The app as somebody uses it: by what can be read on the screen, and by touching it. */
 @OptIn(ExperimentalRoborazziApi::class, ExperimentalTestApi::class)
@@ -491,6 +496,58 @@ class ScreenTest {
     @Test fun `every page, dark`() {
         app.store.settings { it.copy(theme = Theme.DARK) }
         pages("-dark")
+    }
+
+    @Test fun `what lies over a page, dark`() {
+        app.store.settings { it.copy(theme = Theme.DARK) }
+        open(example = true, Page.PlanForm(Kind.CARE))
+        tap("Rex")
+        tap("Nails")
+        rule.onNodeWithContentDescription("Day").performScrollTo().performClick()
+        shot("17-day-dark")
+        tap("Cancel")
+        rule.onNodeWithContentDescription("Time").performScrollTo().performClick()
+        shot("18-time-dark")
+        tap("Cancel")
+        press("Back")
+        see("Discard what you typed?")
+        shot("14-discard-dark")
+        tap("Discard")
+        go(Page.PetForm(library.pets.first { it.name == "Rex" }.id))
+        press("Move the picture")
+        settle()
+        see("Move and enlarge")
+        shot("29-crop-dark")
+        // the phone is light: its clock and its battery would be dark on dark
+        val window = ShadowDialog.getLatestDialog().window!!
+        val bars = WindowCompat.getInsetsController(window, window.decorView)
+        assertEquals(false to false, bars.isAppearanceLightStatusBars to bars.isAppearanceLightNavigationBars)
+        tap("Cancel")
+        go(Page.OneEntry(library.entries.first { it.title == "Limping" }.id))
+        press("Delete")
+        waitFor("it to go") { library.entries.none { it.title == "Limping" } }
+        see("Undo")
+        shot("15c-deleted-dark")
+        go(Page.TrashPage)
+        see("Rex: Limping")
+        shot("73-trash-dark")
+        go(Page.Home)
+        press("Search")
+        rule.onNode(hasSetTextAction()).performTextInput("huber")
+        see("Contacts")
+        shot("15b-search-all-dark")
+    }
+
+    @Test fun `the first page and the lock, dark`() {
+        app.store.settings { it.copy(theme = Theme.DARK) }
+        open(example = false)
+        see("Who lives with you?")
+        shot("00-welcome-dark")
+        shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true)
+        app.store.memory { it.copy(lock = true) }
+        rule.runOnUiThread { app.lock.leave(); SystemClock.sleep(Lock.GRACE); app.lock.come() }
+        see("noteket is locked")
+        shot("74-locked-dark")
     }
 
     @Test fun `every page with large letters on a small phone`() {

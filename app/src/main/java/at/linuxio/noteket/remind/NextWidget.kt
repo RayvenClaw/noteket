@@ -33,8 +33,12 @@ class NextWidget : AppWidgetProvider() {
     }
 
     companion object {
+        /** The time stands there twice, once in the colour of what is late: only colours of the layout change with the home screen when it gets dark. */
+        private class Row(val all: Int, val what: Int, val time: Int, val late: Int)
+
         private val rows = listOf(
-            Triple(R.id.row1, R.id.what1, R.id.when1), Triple(R.id.row2, R.id.what2, R.id.when2), Triple(R.id.row3, R.id.what3, R.id.when3), Triple(R.id.row4, R.id.what4, R.id.when4),
+            Row(R.id.row1, R.id.what1, R.id.when1, R.id.late1), Row(R.id.row2, R.id.what2, R.id.when2, R.id.late2),
+            Row(R.id.row3, R.id.what3, R.id.when3, R.id.late3), Row(R.id.row4, R.id.what4, R.id.when4, R.id.late4),
         )
 
         fun refresh(context: Context, library: Library, now: LocalDateTime = LocalDateTime.now()) {
@@ -51,11 +55,13 @@ class NextWidget : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.widget)
             for ((i, row) in rows.withIndex()) {
                 val plan = plans.getOrNull(i)
-                views.setViewVisibility(row.first, if (plan == null) View.GONE else View.VISIBLE)
+                views.setViewVisibility(row.all, if (plan == null) View.GONE else View.VISIBLE)
                 if (plan == null) continue
-                views.setTextViewText(row.second, library.headline(plan))
-                views.setTextViewText(row.third, plan.dueTime?.let { plan.due.atTime(it).near(now.toLocalDate()) } ?: plan.due.near(now.toLocalDate()))
-                views.setTextColor(row.third, context.getColor(if (plan.overdue(now)) R.color.widget_warn else R.color.widget_muted))
+                views.setTextViewText(row.what, library.headline(plan))
+                val late = plan.overdue(now)
+                views.setViewVisibility(row.time, if (late) View.GONE else View.VISIBLE)
+                views.setViewVisibility(row.late, if (late) View.VISIBLE else View.GONE)
+                views.setTextViewText(if (late) row.late else row.time, plan.dueTime?.let { plan.due.atTime(it).near(now.toLocalDate()) } ?: plan.due.near(now.toLocalDate()))
             }
             views.setViewVisibility(R.id.nothing, if (plans.isEmpty()) View.VISIBLE else View.GONE)
             val due = open.count { it.due <= now.toLocalDate() }

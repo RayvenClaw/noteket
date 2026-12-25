@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +27,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
@@ -33,6 +35,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import at.linuxio.noteket.data.Attachment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -68,6 +72,15 @@ fun CropDialog(name: String, onClose: () -> Unit, onDone: (Attachment) -> Unit) 
     var cut by remember(name) { mutableStateOf<Cut?>(null) }
     var busy by remember { mutableStateOf(false) }
     val look = look
+    // it has a window of its own, which knows only whether the phone is dark
+    val view = LocalView.current
+    LaunchedEffect(view, look.dark) {
+        val window = (view.parent as? DialogWindowProvider)?.window ?: return@LaunchedEffect
+        WindowCompat.getInsetsController(window, view).run {
+            isAppearanceLightStatusBars = !look.dark
+            isAppearanceLightNavigationBars = !look.dark
+        }
+    }
     Column(Modifier.fillMaxSize().background(look.bg).safeDrawingPadding()) {
         TopBar("Move and enlarge", onClose)
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(look.surface)) {

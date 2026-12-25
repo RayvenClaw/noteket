@@ -70,7 +70,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import at.linuxio.noteket.data.Theme
 import at.linuxio.noteket.logic.overdue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -95,12 +94,7 @@ fun Frame(shell: Shell) {
         shell.mayNotify = shell.app.notices.allowed()
         onPauseOrDispose { }
     }
-    val dark = when (settings.theme) {
-        Theme.SYSTEM -> isSystemInDarkTheme()
-        Theme.LIGHT -> false
-        Theme.DARK -> true
-    }
-    Themed(dark, settings.hue) {
+    Themed(settings.theme.dark(isSystemInDarkTheme()), settings.hue) {
         Box(Modifier.fillMaxSize().background(look.bg)) {
             val shut by shell.app.lock.shut.collectAsState()
             if (shut) return@Box LockedPage()

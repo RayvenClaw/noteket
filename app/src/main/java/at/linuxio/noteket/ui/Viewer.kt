@@ -102,7 +102,7 @@ fun ViewerPage(names: List<String>, start: Int) {
                 shell.act("Deleted") { shell.repo.removeAttachment(paper.id) }
             }
         }
-        HorizontalPager(pager, Modifier.weight(1f).offset { IntOffset(0, pushed.value.toInt()) }.graphicsLayer { alpha = 1 - (pushed.value / far / 3).coerceIn(0f, 0.6f) }.background(if (look.dark) Color.Black else look.bg), userScrollEnabled = !zoomed, pageSpacing = 16.dp) { i ->
+        HorizontalPager(pager, Modifier.weight(1f).offset { IntOffset(0, pushed.value.toInt()) }.graphicsLayer { alpha = 1 - (pushed.value / far / 3).coerceIn(0f, 0.6f) }.background(if (look.dark) look.surface2 else look.bg), userScrollEnabled = !zoomed, pageSpacing = 16.dp) { i ->
             if (names[i].endsWith(".pdf")) PdfPages(names[i]) else ZoomPicture(names[i], i == pager.currentPage) { if (i == pager.currentPage) zoomed = it }
         }
         // what it belongs to, unless one has just come from there
