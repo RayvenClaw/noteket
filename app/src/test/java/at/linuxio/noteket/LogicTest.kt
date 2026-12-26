@@ -133,6 +133,82 @@ class LogicTest {
         assertNull(plan.copy(stock = null).daysLeft())
     }
 
+    @Test fun `a package that does until the last day is not running low`() {
+        val twice = plan("2026-12-25", "08:00").copy(times = listOf(clock("08:00"), clock("20:00")), perDose = 1.0, last = day("2026-12-28"))
+        assertTrue(twice.copy(stock = 8.0).lasts())
+        assertFalse(twice.copy(stock = 7.0).lasts())
+        // in the evening of the first day there is one turn less to come
+        assertTrue(twice.copy(stock = 7.0, dueTime = clock("20:00")).lasts())
+        assertFalse(twice.copy(stock = 800.0, last = null).lasts())
+        fun told(plan: Plan) = Library(pets = listOf(mimi), plans = listOf(plan)).moments(nine, true, at("2026-12-24T12:00")).any { it.tag.startsWith("stock") }
+        assertFalse(told(twice.copy(stock = 8.0)))
+        assertTrue(told(twice.copy(stock = 7.0)))
+    }
+
+    @Test fun `medicine that is used up soon`() {
+        val today = day("2026-12-25")
+        val daily = plan("2026-12-25").copy(perDose = 0.5)
+        assertEquals("Enough for 5 more days", daily.copy(stock = 2.5).stockLine(today))
+        assertEquals("Enough for 1 more day", daily.copy(stock = 0.5).stockLine(today))
+        assertEquals("Not enough for the next time", daily.copy(stock = 0.0).stockLine(today))
+        assertNull(daily.copy(stock = 3.0).stockLine(today))
+        assertNull(daily.copy(stock = null).stockLine(today))
+        // a slip of the finger is no reason to fall over
+        val much = daily.copy(stock = 9_999_999.0, perDose = 0.0001)
+        assertNull(much.stockLine(today))
+        assertTrue(Library(pets = listOf(mimi), plans = listOf(much)).moments(nine, true, at("2026-12-24T12:00")).isNotEmpty())
+        assertNull(daily.copy(stock = 1.0, paused = true).stockLine(today))
+        assertNull(daily.copy(stock = 1.0, last = day("2026-12-26")).stockLine(today))
+    }
+
+    @Test fun `ticked off later than it was done`() {
+        val now = at("2026-12-25T14:00")
+        val nails = plan("2026-12-20", every = 6, unit = Every.WEEK).copy(fromDone = true)
+        assertEquals(day("2027-02-01"), nails.tick(day("2026-12-21"), now).due)
+        assertEquals(nails.tick(now), nails.tick(day("2026-12-25"), now))
+        // forgotten since the 20th, but given on the 23rd: the 24th is still open
+        val daily = plan("2026-12-20").copy(stock = 10.0, perDose = 1.0)
+        assertEquals(day("2026-12-24") to 9.0, daily.tick(day("2026-12-23"), now).let { it.due to it.stock })
+        assertEquals(day("2026-12-21"), daily.tick(day("2026-12-20"), now).due)
+        val twice = plan("2026-12-24", "08:00").copy(times = listOf(clock("08:00"), clock("20:00")))
+        assertEquals(day("2026-12-24") to clock("20:00"), twice.tick(day("2026-12-24"), now).let { it.due to it.dueTime })
+        assertTrue(plan("2026-12-20", every = 0).tick(day("2026-12-19"), now).done)
+        assertTrue(daily.copy(last = day("2026-12-23")).tick(day("2026-12-23"), now).done)
+    }
+
+    // ---- health ----
+
+    @Test fun `breaths a minute from taps`() {
+        assertEquals(20.0, breaths((0L..9L).map { it * 3000 })!!, 1e-9)
+        // when the time ends in the middle of a breath does not matter
+        assertEquals(24.0, breaths((0L..11L).map { 700 + it * 2500 })!!, 1e-9)
+        assertNull(breaths(listOf(0, 3000)))
+        assertNull(breaths(listOf(5, 5, 5)))
+    }
+
+    @Test fun `how often a symptom came`() {
+        fun one(id: Long, date: String, title: String = "Seizure", pet: Long = 1) = Entry(id, pet, Kind.SYMPTOM, day(date), title = title)
+        val library = Library(entries = listOf(one(1, "2026-12-01"), one(2, "2026-12-24", "seizure"), one(3, "2026-01-01"), one(4, "2025-12-31"), one(5, "2026-12-02", "Itching"), one(6, "2026-12-02", pet = 2)))
+        val often = library.often(library.entries[0], day("2026-12-25"))
+        assertEquals(12, often.size)
+        assertEquals(listOf(1, 2), listOf(often.first().second, often.last().second))
+        assertEquals(3, often.sumOf { it.second })
+        assertEquals(0, library.often(one(7, "2026-12-01", ""), day("2026-12-25")).sumOf { it.second })
+    }
+
+    @Test fun `the next heat, if there is something to go by`() {
+        val dog = Pet(id = 1, name = "Luna", species = Species.DOG, sex = Sex.FEMALE)
+        fun next(vararg days: String, pet: Pet = dog, today: String = "2026-12-25") =
+            Library(pets = listOf(pet), entries = days.mapIndexed { i, date -> Entry(i + 1L, 1, Kind.HEAT, day(date)) }).nextHeat(pet, day(today))
+        assertEquals(day("2027-04-19"), next("2026-10-01", "2026-03-15"))
+        assertNull(next("2026-10-01"))
+        // written down twice, or once not at all
+        assertEquals(day("2027-04-22"), next("2026-10-01", "2026-10-04", "2026-03-15"))
+        assertNull(next("2026-10-01", "2024-10-01"))
+        assertNull(next("2025-03-15", "2025-10-01"))
+        for (other in listOf(dog.copy(neutered = true), dog.copy(sex = Sex.MALE), dog.copy(species = Species.CAT), dog.copy(away = true))) assertNull(next("2026-10-01", "2026-03-15", pet = other))
+    }
+
     @Test fun `overdue only after its time, or after the whole day`() {
         assertTrue(plan("2026-12-25", "08:00").overdue(at("2026-12-25T08:01")))
         assertFalse(plan("2026-12-25", "08:00").overdue(at("2026-12-25T07:59")))

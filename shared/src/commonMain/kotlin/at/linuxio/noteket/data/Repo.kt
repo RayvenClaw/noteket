@@ -147,7 +147,7 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
     /** What becomes of the plan when an entry of its kind is made. */
     private suspend fun follow(all: Library, entry: Entry, from: Plan?, again: Again?, now: LocalDateTime): Long? {
         if (again == null) {
-            if (from != null) tables.put(from.tick(now))
+            if (from != null) tables.put(from.tick(entry.date, now))
             return from?.id
         }
         // the booster of the same vaccination is one plan, however often it is given
@@ -177,16 +177,23 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
         first
     }
 
-    /** Done: it becomes an entry, and the plan goes on. */
-    suspend fun tick(planId: Long, now: LocalDateTime = LocalDateTime.now()): Undo? = change { all ->
+    /** Done, today or on a [day] before: it becomes an entry, and the plan goes on. */
+    suspend fun tick(planId: Long, now: LocalDateTime = LocalDateTime.now(), day: LocalDate = now.toLocalDate()): Undo? = change { all ->
         val plan = all.plan(planId)?.takeIf { !it.done } ?: return@change null
         val entry = Entry(
-            petId = plan.petId, kind = plan.kind, date = now.toLocalDate(), time = now.toLocalTime().minute(),
+            petId = plan.petId, kind = plan.kind, date = day, time = if (day == now.toLocalDate()) now.toLocalTime().minute() else plan.dueTime,
             title = plan.title, dose = plan.dose, vetId = plan.vetId, planId = plan.id,
         )
         val id = tables.put(entry)
-        tables.put(plan.tick(now))
+        tables.put(plan.tick(day, now))
         undo(added = Library(entries = listOf(entry.copy(id = id))), old = Library(plans = listOf(plan)))
+    }
+
+    /** Another package of a medicine: what was left counts as well. */
+    suspend fun refill(planId: Long, amount: Double): Undo? = change { all ->
+        val plan = all.plan(planId) ?: return@change null
+        tables.put(plan.copy(stock = (plan.stock ?: 0.0) + amount))
+        undo(old = Library(plans = listOf(plan)))
     }
 
     /** Left out this time. */

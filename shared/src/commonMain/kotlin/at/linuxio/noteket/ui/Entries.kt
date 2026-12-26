@@ -33,21 +33,26 @@ import at.linuxio.noteket.data.Kind
 import at.linuxio.noteket.data.Measure
 import at.linuxio.noteket.data.Owner
 import at.linuxio.noteket.data.Species
+import at.linuxio.noteket.logic.MANY_BREATHS
 import at.linuxio.noteket.logic.WeightUnit
 import at.linuxio.noteket.logic.appetites
 import at.linuxio.noteket.logic.away
 import at.linuxio.noteket.logic.chrono
 import at.linuxio.noteket.logic.conditions
+import at.linuxio.noteket.logic.count
+import at.linuxio.noteket.logic.full
 import at.linuxio.noteket.logic.heading
 import at.linuxio.noteket.logic.money
 import at.linuxio.noteket.logic.moneyField
 import at.linuxio.noteket.logic.number
+import at.linuxio.noteket.logic.often
 import at.linuxio.noteket.logic.parts
 import at.linuxio.noteket.logic.plain
 import at.linuxio.noteket.logic.plusYears
 import at.linuxio.noteket.logic.readMoney
 import at.linuxio.noteket.logic.readNumber
 import at.linuxio.noteket.logic.severities
+import at.linuxio.noteket.logic.short
 import at.linuxio.noteket.logic.suggestions
 import at.linuxio.noteket.logic.text
 import at.linuxio.noteket.logic.toLocalTime
@@ -165,7 +170,10 @@ fun EntryForm(page: Page.EntryForm) {
                 Ask("What did you measure?") { Chips { for (measure in Measure.entries) Chip(measure.label, entry.measure == measure) { entry = entry.copy(measure = measure) } } }
                 if (entry.measure == Measure.OTHER) Field(entry.title, { entry = entry.copy(title = it) }, "What", placeholder = "Ketones")
                 Field(value, { value = it }, parts(entry.measure?.label?.takeIf { entry.measure != Measure.OTHER } ?: "Value", entry.measure?.unit, by = " in ").replace(" in per", " per"), typed = Typed.NUMBER, error = if (value.isNotBlank() && number == null) "Not a number" else null)
-                if (entry.measure == Measure.BREATHS) Muted("Count for 30 seconds while it sleeps, and double it.")
+                if (entry.measure == Measure.BREATHS) {
+                    BreathCounter { value = number(it, 0) }
+                    if (number != null && number > MANY_BREATHS && pet?.species in setOf(Species.DOG, Species.CAT)) Notice("More than $MANY_BREATHS a minute while it rests is a lot for a dog or a cat. Count again later, and ask your vet if it stays like that.", Icons.Pulse)
+                }
             }
             else -> TitleField(kind, entry.title, pet?.species, rememberSuggestions(kind, pet?.species)) { entry = entry.copy(title = it) }
         }
@@ -298,6 +306,7 @@ fun EntryPage(id: Long) {
                     library.vet(entry.vetId)?.let { vet -> NavRow(vet.name, vet.phone, Icons.Stethoscope) { shell.go(Page.VetForm(vet.id)) } }
                     library.plan(entry.planId)?.takeIf { it.open }?.let { plan -> NavRow("Next time", planWhen(plan), Icons.Calendar) { shell.go(Page.OnePlan(plan.id)) } }
                 }
+                if (entry.kind == Kind.SYMPTOM && pet != null) HowOften(entry, pet.died ?: today)
                 val day = today
                 // the same once more: the usual food, the same tablet
                 if (entry.kind in setOf(Kind.PURCHASE, Kind.MEDICINE, Kind.CARE, Kind.PARASITE, Kind.FOOD, Kind.SYMPTOM) && pet?.present == true) {
@@ -308,5 +317,21 @@ fun EntryPage(id: Long) {
                 }
             }
         }
+    }
+}
+
+/** How often the same was noticed in the year up to [end]: more often or less is what a vet asks first. */
+@Composable
+private fun HowOften(entry: Entry, end: LocalDate) {
+    val library = library
+    val months = remember(library.entries, entry, end) { library.often(entry, end) }
+    val sum = months.sumOf { it.second }
+    if (sum < 2) return
+    var picked by rememberSaveable { mutableStateOf<Int?>(null) }
+    Card {
+        Heading("How often")
+        Muted(picked?.let { months[it] }?.let { (month, n) -> "${count(n, "time")} in ${month.month.full} ${month.year}" } ?: "$sum times in twelve months, tap a month to see it alone")
+        // there is no half of it, so the axis does not name one
+        BarChart(months.map { (month, n) -> month.month.short to n.toDouble() }, { if (it % 1.0 == 0.0) "${it.toInt()}" else "" }, height = 140.dp, picked = picked) { picked = it }
     }
 }
