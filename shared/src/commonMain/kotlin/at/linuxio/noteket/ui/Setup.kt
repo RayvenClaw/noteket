@@ -155,6 +155,9 @@ private fun CurrencyField(currency: String, onChange: (String) -> Unit) = Ask("C
 
 // ---- about ----
 
+/** Where everybody finds what the app is made from, as its licence promises. */
+private const val SOURCE = "https://github.com/RayvenClaw/noteket"
+
 @Composable
 fun AboutPage() = SubPage("About noteket") {
     val shell = shell
@@ -162,7 +165,7 @@ fun AboutPage() = SubPage("About noteket") {
     Card {
         Heading("Only on this phone")
         Label(words.noNetwork)
-        Muted("Pictures are stored without the place where they were taken. ${words.cloud} A map, a call or a mail opens in another app, and only when you tap on it.")
+        Muted("Pictures are stored without the place where they were taken. ${words.cloud} A map, a call, a mail or a web page opens in another app, and only when you tap on it.")
     }
     Card(spacing = 2.dp) {
         Heading("In the app")
@@ -183,7 +186,9 @@ fun AboutPage() = SubPage("About noteket") {
     }
     Card(spacing = 0.dp) {
         Heading("Licences")
-        Muted("noteket is free software under the GNU General Public License, version 3 only. It comes without any warranty.", Modifier.padding(top = 6.dp))
+        Muted("Copyright (C) 2026 RayvenClaw", Modifier.padding(top = 6.dp))
+        Muted("noteket is free software under the GNU General Public License, version 3 only: you may use it, change it and pass it on under the same terms. It comes without any warranty.", Modifier.padding(top = 6.dp))
+        NavRow("Source code", SOURCE.removePrefix("https://"), Icons.Folder) { shell.open("There is no browser on this phone.") { web(SOURCE) } }
         words.licences.forEachIndexed { i, licence -> NavRow(licence.title, icon = Icons.Doc) { shell.go(Page.OneLicence(i)) } }
     }
 }

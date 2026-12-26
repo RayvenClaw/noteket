@@ -29,6 +29,7 @@ abstract class Licences : DefaultTask() {
     fun write() {
         fun quote(text: String) = "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$").replace("\n", "\\n") + "\""
         val files = texts.files.associateBy { it.name }
+        check(files.keys == titles.get().keys) { "Each licence needs a title, and each title a licence: ${files.keys} and ${titles.get().keys}" }
         val list = titles.get().map { (file, title) -> "    Licence(${quote(title)}, ${quote(files.getValue(file).readText())})," }
         into.get().file("${value.get()}.kt").asFile.writeText(
             "package at.linuxio.noteket.phone\n\ninternal val ${value.get()} = listOf(\n${list.joinToString("\n")}\n)\n",
@@ -45,7 +46,11 @@ fun licences(name: String, folder: String, titles: Map<String, String>, vararg m
 
 val usualLicences = licences(
     "usualLicences", "licences",
-    linkedMapOf("LICENSE" to "noteket", "apache-2.0.txt" to "Kotlin, AndroidX, Compose, Room", "lucide.txt" to "Icons by Lucide"), "LICENSE",
+    linkedMapOf(
+        "LICENSE" to "noteket", "apache-2.0.txt" to "Apache License 2.0: Kotlin, AndroidX, Compose, Room", "kotlin.txt" to "Kotlin, and what is in it",
+        "threetenbp.txt" to "ThreeTenBp, in Kotlin's dates and times", "lucide.txt" to "Icons by Lucide",
+    ),
+    "LICENSE",
 )
 // what Compose Multiplatform brings along to draw with, where the phone has nothing of its own for it
 val appleLicences = licences(
@@ -53,6 +58,7 @@ val appleLicences = licences(
     linkedMapOf(
         "skia.txt" to "Skia", "icu.txt" to "ICU", "harfbuzz.txt" to "HarfBuzz", "libpng.txt" to "libpng", "libjpeg-turbo.txt" to "libjpeg-turbo",
         "libwebp.txt" to "libwebp", "expat.txt" to "Expat", "zlib.txt" to "zlib",
+        "wuffs.txt" to "Wuffs", "spider-symbol.txt" to "Spider Symbol, a font in Skia",
     ),
 )
 
