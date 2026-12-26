@@ -29,6 +29,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -40,12 +41,10 @@ import at.linuxio.noteket.data.Kind
 import at.linuxio.noteket.data.Pet
 import at.linuxio.noteket.logic.age
 import at.linuxio.noteket.logic.away
-import at.linuxio.noteket.logic.count
 import at.linuxio.noteket.logic.near
 import at.linuxio.noteket.logic.nextAnniversary
 import at.linuxio.noteket.logic.overdue
 import at.linuxio.noteket.logic.parts
-import at.linuxio.noteket.logic.runsOut
 import at.linuxio.noteket.logic.stockLine
 import at.linuxio.noteket.logic.text
 import at.linuxio.noteket.logic.trend
@@ -71,7 +70,8 @@ fun HomePage() = Column(Modifier.fillMaxSize()) {
     val library = library
     val now = now
     val today = today
-    MainBar("noteket", search = true)
+    val settings = settings
+    MainBar("noteket")
     HomeBanner()
     val here = library.pets.filter { it.present }
     val ids = here.map { it.id }.toSet()
@@ -90,21 +90,22 @@ fun HomePage() = Column(Modifier.fillMaxSize()) {
             for (plan in due) PlanRow(plan, plain = true)
             if (open.isEmpty()) Button("Plan something", Modifier.fillMaxWidth().padding(top = 8.dp), Icons.Calendar) { shell.go(Page.PlanForm(Kind.VET)) }
         }
-        val low = library.foods.mapNotNull { food -> library.stockLine(food, today)?.takeIf { it.second }?.let { food to it.first } }
+        val low = if (!settings.homeFood) emptyList() else library.foods.mapNotNull { food -> library.stockLine(food, today)?.takeIf { it.second }?.let { food to it.first } }
         if (low.isNotEmpty()) Card(side, 2.dp) {
             Heading("Running low")
             for ((food, line) in low) NavRow(food.name, line, Icons.Bowl, look.warn) { shell.go(Page.FoodForm(food.id)) }
         }
-        val concerns = here.mapNotNull { pet -> library.trend(pet, today)?.concern?.let { pet to it } }
+        val concerns = if (settings.homeWeight) here.mapNotNull { pet -> rememberTrend(pet)?.concern?.let { pet to it } } else emptyList()
         for ((pet, concern) in concerns) Box(side) { Notice(concern, Icons.Weight, title = "${pet.name}'s weight") { shell.go(Page.OnePet(pet.id, 2)) } }
         val birthdays = here.mapNotNull { pet -> pet.birthday?.let { pet to nextAnniversary(it, today) } }.filter { ChronoUnit.DAYS.between(today, it.second) <= 14 }
-        if (coming.isNotEmpty() || birthdays.isNotEmpty()) Card(side, 2.dp) {
+        if (settings.homeComing && (coming.isNotEmpty() || birthdays.isNotEmpty())) Card(side, 2.dp) {
             CardHead("Coming up", "Show all") { shell.go(Page.Planner) }
             for ((pet, day) in birthdays) NavRow("${pet.name} turns ${day.year - pet.birthday!!.year}", day.away(today).replaceFirstChar(Char::uppercase), Icons.Cake) { shell.go(Page.OnePet(pet.id)) }
             for (plan in coming) PlanRow(plan, plain = true)
         }
-        val recent = library.entries.filter { it.petId in ids && it.date <= today }.take(4)
-        Column(side, Arrangement.spacedBy(8.dp)) {
+        val recent = remember(library.entries, ids, today) { library.entries.asSequence().filter { it.petId in ids && it.date <= today }.take(4).toList() }
+        // who has not written anything yet is told how, whatever was chosen
+        if (settings.homeLately || recent.isEmpty()) Column(side, Arrangement.spacedBy(8.dp)) {
             if (recent.isNotEmpty()) CardHead("Lately", "Show all") { shell.go(Page.Diary) }
             for (entry in recent) EntryRow(entry) { shell.go(Page.OneEntry(entry.id)) }
             if (recent.isEmpty()) Card { Heading("Write down the first thing"); Muted("What does it weigh? When was it at the vet? Photos and papers can go with every entry."); Button("Add an entry", Modifier.fillMaxWidth(), Icons.Plus, primary = true) { shell.adding = 0 } }
@@ -170,7 +171,7 @@ private fun PetCards(pets: List<Pet>) {
 
 @Composable
 private fun WeightLine(pet: Pet) {
-    val trend = library.trend(pet, today) ?: return
+    val trend = rememberTrend(pet) ?: return
     Text(weight(trend.latest.value!!, settings.imperial), color = if (trend.concern != null) look.warn else look.text, style = Type.small.strong(), maxLines = 1)
 }
 
@@ -180,13 +181,13 @@ private fun HomeBanner() {
     val memory by shell.app.store.memory.collectAsState()
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         shell.mayNotify = shell.app.notices.allowed()
-        if (!ok) openNotificationSettings(shell.app) else shell.run { shell.app.notices.schedule(shell.repo.now()) }
+        if (!ok) shell.openNotificationSettings() else shell.run { shell.app.remind() }
     }
     when {
         memory.backupError.isNotEmpty() -> Banner("The last backup did not work. ${memory.backupError}", danger = true, action = "Look at it") { shell.go(Page.BackupPage) }
         library.plans.any { it.open && it.before.isNotEmpty() } && !shell.mayNotify ->
             Banner("Notifications are off, so nothing will remind you.", action = "Turn on") {
-                if (android.os.Build.VERSION.SDK_INT >= 33) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) else openNotificationSettings(shell.app)
+                if (android.os.Build.VERSION.SDK_INT >= 33) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) else shell.openNotificationSettings()
             }
     }
 }

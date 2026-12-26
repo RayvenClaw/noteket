@@ -33,7 +33,6 @@ import at.linuxio.noteket.logic.scale
 import at.linuxio.noteket.logic.text
 import at.linuxio.noteket.logic.weight
 import at.linuxio.noteket.logic.weightChange
-import at.linuxio.noteket.logic.weights
 import java.io.OutputStream
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit

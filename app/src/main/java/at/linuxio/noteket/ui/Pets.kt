@@ -2,18 +2,20 @@ package at.linuxio.noteket.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -40,6 +42,7 @@ import at.linuxio.noteket.data.Measure
 import at.linuxio.noteket.data.Owner
 import at.linuxio.noteket.data.Pet
 import at.linuxio.noteket.data.Sex
+import at.linuxio.noteket.logic.Trend
 import at.linuxio.noteket.logic.active
 import at.linuxio.noteket.logic.age
 import at.linuxio.noteket.logic.away
@@ -56,9 +59,16 @@ import at.linuxio.noteket.logic.text
 import at.linuxio.noteket.logic.trend
 import at.linuxio.noteket.logic.weight
 import at.linuxio.noteket.logic.weightChange
-import at.linuxio.noteket.logic.weights
 import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.launch
+
+/** How its weight goes, worked out once and not each time something is drawn. */
+@Composable
+fun rememberTrend(pet: Pet): Trend? {
+    val library = library
+    val today = today
+    return remember(library.entries, pet, today) { library.trend(pet, today) }
+}
 
 /** Everybody, and what is about all of them. */
 @Composable
@@ -111,7 +121,7 @@ fun PetRow(pet: Pet) {
             Text(parts(pet.breed.ifBlank { pet.kindOfAnimal }, pet.age(today)), color = look.muted, style = Type.small)
             if (pet.died != null) Text(parts(pet.birthday?.text(), pet.died.text(), by = " – "), color = look.muted, style = Type.small)
         }
-        library.trend(pet, today)?.let { Text(weight(it.latest.value!!, settings.imperial), color = look.muted, style = Type.muted.strong()) }
+        rememberTrend(pet)?.let { Text(weight(it.latest.value!!, settings.imperial), color = look.muted, style = Type.muted.strong()) }
         Pic(Icons.Next, look.muted, 18.dp)
     }
 }
@@ -190,7 +200,7 @@ private fun Overview(pet: Pet, onWeight: () -> Unit) = TabPage {
     if (pet.died != null) Notice("${pet.name} died on ${pet.died.text()}. Everything stays here.", Icons.Heart)
     if (pet.allergies.isNotBlank()) Notice(pet.allergies, Icons.Alert, danger = true, title = "Allergies")
     if (pet.conditions.isNotBlank()) Notice(pet.conditions, Icons.Pulse, title = "Conditions")
-    library.trend(pet, today)?.let { trend ->
+    rememberTrend(pet)?.let { trend ->
         Card(onClick = onWeight) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column {
@@ -286,35 +296,44 @@ private fun Papers(pet: Pet) {
 }
 
 @Composable
-private fun WeightTab(pet: Pet) = TabPage {
+private fun WeightTab(pet: Pet) {
     val shell = shell
     val library = library
     val imperial = settings.imperial
     val today = today
     val all = library.weights(pet.id)
-    if (all.isEmpty()) {
+    if (all.isEmpty()) return TabPage {
         Empty(Icons.Weight, "Not weighed yet", "Pets hide it well when they are ill. A falling weight is often the first sign.", if (pet.present) "Add a weight" else null) {
             shell.go(Page.EntryForm(Kind.WEIGHT, petId = pet.id))
         }
-        return@TabPage
     }
     var range by rememberSaveable { mutableStateOf(2) }
     val from = listOf(today.minusMonths(3), today.minusYears(1), null)[range]
     val some = all.filter { from == null || it.date >= from }.ifEmpty { all.takeLast(1) }
-    val trend = library.trend(pet, today)
-    Card {
-        Segments(listOf("3 months", "1 year", "All"), range) { range = it }
-        val band = if (pet.weightMin != null || pet.weightMax != null) (pet.weightMin ?: pet.weightMax!!)..(pet.weightMax ?: pet.weightMin!!) else null
-        LineChart(some.map { Point(it.date, it.value!!) }, { weight(it, imperial) }, band = band)
-        if (band != null) Muted("The coloured band is the target: ${targetText(pet)}")
-    }
-    trend?.concern?.let { Notice(it, Icons.Weight) }
-    if (pet.present) Button("Add a weight", Modifier.fillMaxWidth(), Icons.Plus, primary = true) { shell.go(Page.EntryForm(Kind.WEIGHT, petId = pet.id)) }
-    Card(spacing = 0.dp) {
-        val back = all.reversed()
-        for ((i, entry) in back.withIndex()) {
+    val trend = rememberTrend(pet)
+    val back = remember(all) { all.reversed() }
+    // weighed every day there are thousands of them: only what is seen is made
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(Sizes.pad)) {
+        item("chart") {
+            Column(Modifier.padding(bottom = 14.dp), Arrangement.spacedBy(14.dp)) {
+                Card {
+                    Segments(listOf("3 months", "1 year", "All"), range) { range = it }
+                    val band = if (pet.weightMin != null || pet.weightMax != null) (pet.weightMin ?: pet.weightMax!!)..(pet.weightMax ?: pet.weightMin!!) else null
+                    LineChart(some.map { Point(it.date, it.value!!) }, { weight(it, imperial) }, band = band)
+                    if (band != null) Muted("The coloured band is the target: ${targetText(pet)}")
+                }
+                trend?.concern?.let { Notice(it, Icons.Weight) }
+                if (pet.present) Button("Add a weight", Modifier.fillMaxWidth(), Icons.Plus, primary = true) { shell.go(Page.EntryForm(Kind.WEIGHT, petId = pet.id)) }
+            }
+        }
+        itemsIndexed(back, { _, entry -> entry.id }, { _, _ -> "weight" }) { i, entry ->
             val change = back.getOrNull(i + 1)?.let { weightChange(entry.value!! - it.value!!, imperial) }
-            NavRow(weight(entry.value!!, imperial), parts(entry.date.text(), entry.fact(library), entry.note.lineSequence().firstOrNull()), trailing = { if (change != null) Muted(change) }) { shell.go(Page.OneEntry(entry.id)) }
+            // together they look like one card
+            val top = if (i == 0) Sizes.card else 0.dp
+            val bottom = if (i == back.lastIndex) Sizes.card else 0.dp
+            Box(Modifier.fillMaxWidth().background(look.surface, RoundedCornerShape(top, top, bottom, bottom)).padding(start = Sizes.pad, end = Sizes.pad, top = top, bottom = bottom)) {
+                NavRow(weight(entry.value!!, imperial), parts(entry.date.text(), entry.fact(library), entry.note.lineSequence().firstOrNull()), trailing = { if (change != null) Muted(change) }) { shell.go(Page.OneEntry(entry.id)) }
+            }
         }
     }
 }

@@ -2,6 +2,7 @@ package at.linuxio.noteket.ui
 
 import androidx.activity.result.ActivityResultLauncher
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
@@ -12,12 +13,13 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.runtime.MutableState
 import at.linuxio.noteket.App
 import at.linuxio.noteket.data.Attachment
+import at.linuxio.noteket.data.Entry
 import at.linuxio.noteket.data.Kind
 import at.linuxio.noteket.data.Library
 import at.linuxio.noteket.data.Settings
+import at.linuxio.noteket.data.Start
 import at.linuxio.noteket.data.Undo
 import java.io.IOException
 import java.time.LocalDate
@@ -53,6 +55,10 @@ sealed interface Page {
     @Serializable data class Viewer(val files: List<String>, val at: Int = 0) : Page
     @Serializable data object Setup : Page
     @Serializable data object BackupPage : Page
+    @Serializable data object Reminders : Page
+    @Serializable data object Security : Page
+    @Serializable data object Lists : Page
+    @Serializable data object Taste : Page
     @Serializable data object About : Page
     @Serializable data object TrashPage : Page
 }
@@ -110,6 +116,14 @@ class Nav(spots: List<Spot> = listOf(spot(Page.Home, 0, 0))) {
     }
 }
 
+val Start.page: Page.Tab
+    get() = when (this) {
+        Start.HOME -> Page.Home
+        Start.DIARY -> Page.Diary
+        Start.PLANNER -> Page.Planner
+        Start.PETS -> Page.Pets
+    }
+
 data class Toast(val text: String, val action: String? = null, val onAction: () -> Unit = {})
 
 class Question(
@@ -145,6 +159,24 @@ class Shell(val app: App, val nav: Nav, private val scope: CoroutineScope, val c
 
     fun go(page: Page) = nav.go(page)
     fun back() = nav.back()
+
+    /** Closes the page [from] a late answer to it, but never the one somebody has gone to meanwhile. */
+    fun leave(from: Spot) {
+        if (nav.top.key == from.key) nav.back()
+    }
+
+    /** Lists by month that were seen lately: whoever comes back to one finds it there at once, and where it was. */
+    private val months = ArrayDeque<Pair<List<Entry>, Map<String, List<Entry>>>>()
+
+    fun monthsOf(entries: List<Entry>): Map<String, List<Entry>>? = months.firstOrNull { it.first === entries }?.second
+
+    fun keepMonths(entries: List<Entry>, by: Map<String, List<Entry>>) {
+        months.addFirst(entries to by)
+        while (months.size > 4) months.removeLast()
+    }
+
+    /** What the diary has found last. */
+    internal var listed: Listed? = null
     fun say(text: String) { toast = Toast(text) }
 
     /** Does something, and says why if it does not work. */
@@ -170,6 +202,8 @@ class Shell(val app: App, val nav: Nav, private val scope: CoroutineScope, val c
 }
 
 val LocalShell = staticCompositionLocalOf<Shell> { error("no shell") }
+/** The page one is in, also while it leaves. */
+val LocalSpot = staticCompositionLocalOf<Spot> { error("no page") }
 val LocalLibrary = compositionLocalOf { Library() }
 val LocalSettings = compositionLocalOf { Settings() }
 
@@ -177,6 +211,7 @@ val LocalSettings = compositionLocalOf { Settings() }
 val LocalNow = compositionLocalOf<LocalDateTime> { error("no time") }
 
 val shell: Shell @Composable @ReadOnlyComposable get() = LocalShell.current
+val spot: Spot @Composable @ReadOnlyComposable get() = LocalSpot.current
 val library: Library @Composable @ReadOnlyComposable get() = LocalLibrary.current
 val settings: Settings @Composable @ReadOnlyComposable get() = LocalSettings.current
 val now: LocalDateTime @Composable @ReadOnlyComposable get() = LocalNow.current

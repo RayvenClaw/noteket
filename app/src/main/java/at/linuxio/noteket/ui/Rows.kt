@@ -68,6 +68,20 @@ fun EntryRow(entry: Entry, modifier: Modifier = Modifier, withPet: Boolean = tru
     val library = library
     val files = library.files(Owner.ENTRY, entry.id)
     val pet = library.pet(entry.petId)
+    if (settings.compact) return Row(
+        modifier.fillMaxWidth().heightIn(min = 56.dp).tap(RoundedCornerShape(Sizes.card), look.surface, onTap = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        Hued(pet?.hue ?: 0) { Badge(kindIcon(entry.kind), 32.dp) }
+        Column(Modifier.weight(1f)) {
+            Text(entry.heading(settings.imperial), color = look.text, style = Type.row, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                parts(entry.date.near(today), pet?.name?.takeIf { withPet && library.pets.size > 1 }, if (files.isEmpty()) null else pictures(files.size)),
+                color = look.muted, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (entry.cost != null) Text(money(entry.cost, settings.currency), color = look.muted, style = Type.small)
+    }
     Row(
         modifier.fillMaxWidth().heightIn(min = 76.dp).tap(RoundedCornerShape(Sizes.card), look.surface, onTap = onClick).padding(10.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,

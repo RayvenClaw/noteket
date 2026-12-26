@@ -45,11 +45,14 @@ fun FormPage(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shell = shell
+    val here = spot
     var saving by remember { mutableStateOf(false) }
     val leave = {
-        if (dirty) shell.question = Question("Discard what you typed?", "It has not been saved yet.", "Discard", "Keep writing", danger = true) { shell.back() } else shell.back()
+        // while it is saved it closes by itself
+        if (saving) Unit
+        else if (dirty) shell.question = Question("Discard what you typed?", "It has not been saved yet.", "Discard", "Keep writing", danger = true) { shell.leave(here) } else shell.leave(here)
     }
-    BackHandler(dirty) { leave() }
+    BackHandler(dirty || saving) { leave() }
     Column(Modifier.fillMaxSize()) {
         TopBar(title, { leave() }, actions)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(Sizes.pad), Arrangement.spacedBy(16.dp), content = content)
@@ -103,6 +106,7 @@ fun HuePicker(hue: Int, onPick: (Int) -> Unit) = Chips {
 @Composable
 fun PetForm(id: Long) {
     val shell = shell
+    val here = spot
     val library = library
     val today = today
     val old = library.pet(id)
@@ -136,7 +140,7 @@ fun PetForm(id: Long) {
         },
         onSave = {
             val saved = shell.repo.save(pet.copy(name = pet.name.trim(), weightMin = grams(min, unit), weightMax = grams(max, unit)))
-            if (id == 0L) shell.nav.swap(Page.OnePet(saved)) else shell.back()
+            if (id != 0L) shell.leave(here) else if (shell.nav.top.key == here.key) shell.nav.swap(Page.OnePet(saved))
         },
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {

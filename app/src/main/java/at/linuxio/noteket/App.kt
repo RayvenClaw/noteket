@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Puts the parts together. There is one of each. */
 open class App : Application() {
@@ -37,6 +38,9 @@ open class App : Application() {
             Backup.schedule(this@App)
         }
     }
+
+    /** After another choice in the settings. */
+    suspend fun remind() = withContext(Dispatchers.Default) { notices.schedule(repo.load()) }
 
     suspend fun refreshWidget() = NextWidget.refresh(this, repo.load())
 }

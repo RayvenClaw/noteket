@@ -14,7 +14,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -56,10 +55,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -72,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import at.linuxio.noteket.logic.overdue
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -131,7 +135,7 @@ private fun Pages(nav: Nav) {
             Alignment.TopCenter,
         ) {
             val shown = remember { SeekableTransitionState(nav.top) }
-            LaunchedEffect(nav.top) { shown.animateTo(nav.top) }
+            LaunchedEffect(nav.top) { shown.come(nav.top) }
             val scope = rememberCoroutineScope()
             // the page goes along with the finger, and one sees what it uncovers
             PredictiveBackHandler(nav.depth > 1) { gesture ->
@@ -164,12 +168,42 @@ private fun Pages(nav: Nav) {
                 contentAlignment = Alignment.TopCenter,
             ) { spot ->
                 holder.SaveableStateProvider(spot.key) {
-                    Box(Modifier.fillMaxSize().background(look.bg), Alignment.TopCenter) { Box(Modifier.fillMaxSize().widthIn(max = 720.dp)) { Content(spot.page) } }
+                    // a page on its way out takes no taps any more: a second one on "Back" or "Delete" would count for the next page
+                    val leaves = spot.key != nav.top.key
+                    Box(Modifier.fillMaxSize().background(look.bg).then(if (leaves) Modifier.deaf() else Modifier), Alignment.TopCenter) {
+                        Box(Modifier.fillMaxSize().widthIn(max = 720.dp)) { CompositionLocalProvider(LocalSpot provides spot) { Content(spot.page) } }
+                    }
                 }
             }
         }
         AnimatedVisibility(tab && !typing, enter = slideInVertically(tween(Motion.STATE)) { it }, exit = slideOutVertically(tween(Motion.STATE)) { it }) { TabBar(nav) }
     }
+}
+
+private fun Modifier.deaf() = pointerInput(Unit) {
+    awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
+}
+
+/**
+ * Leads to another page. The first picture of a page takes longest, and by the clock the movement would be over before the second
+ * one: so no picture counts for more than a thirtieth of a second.
+ */
+private suspend fun <S> SeekableTransitionState<S>.come(target: S) {
+    val speed = currentCoroutineContext()[MotionDurationScale]?.scaleFactor ?: 1f
+    // nothing moves on this phone, or the way has begun already, e.g. with the finger
+    if (speed == 0f || currentState != targetState || currentState == target) return animateTo(target)
+    seekTo(0f, target)
+    val all = Motion.COME * 1_000_000f * speed
+    var gone = 0L
+    var last = withFrameNanos { it }
+    while (true) {
+        val now = withFrameNanos { it }
+        gone += (now - last).coerceAtMost(Motion.PICTURE)
+        last = now
+        if (gone >= all) break
+        seekTo(gone / all, target)
+    }
+    snapTo(target)
 }
 
 @Composable
@@ -193,13 +227,19 @@ private fun Content(page: Page) = when (page) {
     is Page.Viewer -> ViewerPage(page.files, page.at)
     Page.Setup -> SetupPage()
     Page.BackupPage -> BackupPage()
+    Page.Reminders -> RemindersPage()
+    Page.Security -> SecurityPage()
+    Page.Lists -> ListsPage()
+    Page.Taste -> TastePage()
     Page.About -> AboutPage()
     Page.TrashPage -> TrashPage()
 }
 
 @Composable
 private fun TabBar(nav: Nav) = Column(Modifier.background(look.bar)) {
-    val open = library.plans.count { it.overdue(now) || it.open && it.due <= today && library.pet(it.petId)?.present == true }
+    val library = library
+    val now = now
+    val open = remember(library, now) { library.plans.count { (it.overdue(now) || it.open && it.due <= now.toLocalDate()) && library.pet(it.petId)?.present == true } }
     Box(Modifier.fillMaxWidth().height(1.dp).background(look.border))
     Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)).height(68.dp)) {
         TabButton(Icons.Home, "Home", Page.Home, nav)
@@ -281,7 +321,7 @@ private fun Ask(question: Question, onClose: () -> Unit) {
 
 /** The same bar on top of the four main pages. */
 @Composable
-fun MainBar(title: String, note: String = "", search: Boolean = true, /** What the plus sign does on this page, if not the usual. */ onAdd: (() -> Unit)? = null) = Row(
+fun MainBar(title: String, note: String = "", /** What the plus sign does on this page, if not the usual. */ onAdd: (() -> Unit)? = null) = Row(
     Modifier.fillMaxWidth().height(60.dp).background(look.bg).padding(start = Sizes.pad, end = 6.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     val shell = shell
@@ -290,7 +330,7 @@ fun MainBar(title: String, note: String = "", search: Boolean = true, /** What t
         if (note.isNotEmpty()) Text(note, color = look.muted, style = Type.bar.copy(fontWeight = FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     if (library.pets.isNotEmpty()) {
-        if (search) IconButton(Icons.Search, "Search") { shell.searching = true; shell.go(Page.Diary) }
+        IconButton(Icons.Search, "Search") { shell.searching = true; shell.go(Page.Diary) }
         IconButton(Icons.Plus, "Add") { if (onAdd != null) onAdd() else shell.adding = 0 }
     }
     IconButton(Icons.Gear, "Settings") { shell.go(Page.Setup) }

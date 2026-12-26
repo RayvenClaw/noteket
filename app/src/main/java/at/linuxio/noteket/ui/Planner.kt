@@ -51,14 +51,16 @@ fun PlannerPage() = Column(Modifier.fillMaxSize()) {
     val shell = shell
     val library = library
     var view by rememberSaveable { mutableStateOf(0) }
-    var pet by rememberSaveable { mutableStateOf(0L) }
+    var petAsked by rememberSaveable { mutableStateOf(0L) }
+    val here = library.pets.filter { it.present }
+    val ids = here.map { it.id }.toSet()
+    // its chip is gone when the pet is
+    val pet = if (petAsked in ids) petAsked else 0L
     val today = today
     var chosen by rememberDraft { today.toString() }
     // in the calendar for the day one looks at
     val day = if (view == 1 && LocalDate.parse(chosen) >= today) chosen else ""
     MainBar("Planner") { shell.go(Page.PlanForm(Kind.VET, petId = pet, day = day)) }
-    val here = library.pets.filter { it.present }
-    val ids = here.map { it.id }.toSet()
     val plans = library.plans.filter { it.petId in ids && (pet == 0L || it.petId == pet) }
     if (library.pets.isEmpty() || library.plans.isEmpty() && view == 0) {
         Empty(
@@ -68,7 +70,7 @@ fun PlannerPage() = Column(Modifier.fillMaxSize()) {
         return@Column
     }
     Tabs(listOf("List", "Calendar"), view) { view = it }
-    if (here.size > 1) Box(Modifier.padding(top = 10.dp)) { PetChips(pet, here) { pet = it } }
+    if (here.size > 1) Box(Modifier.padding(top = 10.dp)) { PetChips(pet, here) { petAsked = it } }
     if (view == 0) PlanList(plans, Modifier.weight(1f)) else Calendar(library, plans, pet, chosen, { chosen = it }, Modifier.weight(1f))
 }
 
@@ -117,7 +119,7 @@ private fun Calendar(library: Library, plans: List<Plan>, pet: Long, day: String
     val weeks = if (start.plusDays(35) >= first.plusMonths(1)) 5 else 6
     val end = start.plusDays(weeks * 7L - 1)
     val due = remember(plans, start) { plans.flatMap { plan -> plan.days(start, end).map { it to plan } }.groupBy({ it.first }, { it.second }) }
-    val entries = remember(library, pet, start) { library.entries.filter { it.date in start..end && (pet == 0L || it.petId == pet) }.groupBy { it.date } }
+    val entries = remember(library.entries, pet, start) { library.entries.filter { it.date in start..end && (pet == 0L || it.petId == pet) }.groupBy { it.date } }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {

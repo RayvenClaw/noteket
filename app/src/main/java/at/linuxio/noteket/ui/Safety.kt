@@ -46,19 +46,24 @@ fun LockedPage() {
 }
 
 @Composable
-fun LockCard() = Card {
+fun LockCard() = Card(spacing = 8.dp) {
     val shell = shell
     val activity: Activity? = LocalActivity.current
     val lock = shell.app.lock
-    val memory by shell.app.store.memory.collectAsState()
-    Heading("App lock")
-    Toggle("Open with finger, face or PIN", memory.lock && lock.possible, hint = "The way your phone is unlocked. The list of recent apps shows nothing of noteket then.") { on ->
+    val store = shell.app.store
+    val memory by store.memory.collectAsState()
+    Toggle("Lock the app", memory.lock && lock.possible, hint = "Opens with your fingerprint, face or the phone's PIN. The list of recent apps shows nothing of noteket then.") { on ->
         if (!lock.possible) shell.say("Set a screen lock in the phone's settings first.")
         // whoever changes it must be able to open it
         else if (activity != null) lock.ask(activity, if (on) "Lock noteket" else "Leave noteket open") {
             lock.set(on)
             shell.run { NextWidget.refresh(shell.app, shell.repo.now()) }
         }
+    }
+    if (lock.on) {
+        Muted("Lock again after")
+        val times = listOf(0, 30, 5 * 60, 15 * 60)
+        Segments(listOf("At once", "30 s", "5 min", "15 min"), times.indexOf(memory.lockAfter)) { i -> store.memory { it.copy(lockAfter = times[i]) } }
     }
     if (!lock.possible) Notice("This phone has no screen lock. The app can use only what the phone has.", Icons.Lock) { shell.open(Intent(Settings.ACTION_SECURITY_SETTINGS), "Look for the screen lock in the phone's settings.") }
 }

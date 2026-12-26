@@ -27,6 +27,7 @@ It has the same colours and the same controls everywhere, light and dark.
   something right from a day in the calendar. *Save* says what is missing.
 * **Pictures**: move and enlarge one until the face is in the circle, take any of them as the pet's picture, go from a picture to what it belongs to.
 * For a pet from a shelter the **age** is enough if nobody knows the birthday.
+* **Settings** for the look, the first page, what the start page and lists show, reminders, units and security.
 * A widget with what is due next, shortcuts on the app's icon, and "share" from other apps to add a photo or a PDF.
 
 ## Backups
@@ -56,8 +57,8 @@ After a new installation choose *Restore a backup instead*, *Choose a file*, and
 * No permission for the network; the build fails if a dependency ever brings one in (`checkNoNetwork` in [`app/build.gradle.kts`](app/build.gradle.kts)).
 * Pictures are written anew when they are added: at most 2560 pixels, and without the place and the camera they came from.
 * Google's cloud backup of Android gets nothing. Moving to a new phone directly from the old one works.
-* **App lock**, if you want: noteket opens with your finger, face or PIN, half a minute after you have left it. The phone itself asks, and the app learns only whether it was right.
-  While it is on, the list of recent apps shows nothing, and the widget only says how much is due.
+* **App lock**, if you want: noteket opens with your finger, face or PIN, half a minute after you have left it, or as soon as you choose. The phone itself asks, and the app learns only whether it was right.
+  While it is on, the list of recent apps shows nothing, and the widget only says how much is due. Screenshots can be forbidden as well.
 * A backup from elsewhere is looked at before anything of it is used: it cannot name files outside of the app, and what is impossible is refused.
 * Calling, maps, mail, the calendar and sharing open another app, and only when you tap on them.
 

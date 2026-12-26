@@ -101,6 +101,24 @@ class NoticesTest {
         assertNotEquals(plan.due, app.repo.library.value!!.plans.single().due)
     }
 
+    @Test fun `in an hour it is told again, but not if it was done meanwhile`() {
+        tablet(now.minusDays(1))
+        val plan = app.repo.library.value!!.plans.single()
+        fun again() {
+            app.sendBroadcast(Intent(app, AlarmReceiver::class.java).setAction(Notices.AGAIN).setData("noteket:${plan.id}".toUri()))
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+        again()
+        waitFor { shown == listOf("Mimi: Tablet") }
+        // yesterday's, and then today's
+        runBlocking { repeat(2) { app.repo.tick(plan.id, now.withHour(23)) } }
+        val next = app.repo.library.value!!.plans.single()
+        assertEquals(now.toLocalDate().plusDays(1), next.due)
+        // its time has not come yet, although the plan is still open
+        assertEquals(true to false, next.open to app.notices.isUp(next, now.withHour(23)))
+        assertEquals(true, app.notices.isUp(next, next.due.atTime(12, 0)))
+    }
+
     @Test fun `a journey through time zones does not silence it`() = runBlocking {
         val due = now.plusDays(2)
         tablet(due)

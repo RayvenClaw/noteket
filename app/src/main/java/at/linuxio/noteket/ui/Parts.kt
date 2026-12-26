@@ -338,22 +338,6 @@ fun Toggle(text: String, checked: Boolean, modifier: Modifier = Modifier, hint: 
     ) { Box(Modifier.offset(x).size(size).background(knob, CircleShape)) }
 }
 
-@Composable
-fun Choice(text: String, checked: Boolean, hint: String? = null, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().heightIn(min = Sizes.control).tap(role = Role.RadioButton, onTap = onClick)
-        .semantics(mergeDescendants = true) { selected = checked }.padding(vertical = 6.dp),
-    Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-) {
-    val dot by animateDpAsState(if (checked) 12.dp else 0.dp, tween(Motion.STATE, easing = Motion.rest), label = "dot")
-    Box(Modifier.size(22.dp).border(2.dp, if (checked) look.accent else look.borderControl, CircleShape), Alignment.Center) {
-        Box(Modifier.size(dot).background(look.accent, CircleShape))
-    }
-    Column(Modifier.weight(1f)) {
-        Label(text)
-        if (hint != null) Muted(hint)
-    }
-}
-
 /** A few choices side by side in one rounded bar. */
 @Composable
 fun Segments(options: List<String>, current: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) = BoxWithConstraints(
@@ -436,6 +420,18 @@ fun NavRow(
         if (!hint.isNullOrBlank()) Text(hint, color = hintColor, style = Type.small)
     }
     if (trailing != null) trailing() else if (arrow) Pic(Icons.Next, look.muted, 18.dp)
+}
+
+/** A calmer line that leads somewhere: its name, and below it how things stand there. */
+@Composable
+fun LinkRow(text: String, value: String = "", onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().heightIn(min = Sizes.control).tap(onTap = onClick), Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f)) {
+        Text(text, color = look.muted, style = Type.muted.strong())
+        if (value.isNotEmpty()) Label(value)
+    }
+    Pic(Icons.Next, look.muted)
 }
 
 /** A name and what it is, to be read. */
@@ -575,18 +571,6 @@ fun Pushable(enabled: Boolean, shape: Shape, modifier: Modifier = Modifier, onDo
                 },
             ),
         ) { content() }
-    }
-}
-
-/** A large number with what it counts. */
-@Composable
-fun StatCard(icon: ImageVector, number: String, text: String, modifier: Modifier = Modifier, warn: Boolean = false, onClick: () -> Unit) = Column(
-    modifier.heightIn(min = 116.dp).tap(RoundedCornerShape(Sizes.card), look.surface, onTap = onClick).padding(14.dp), Arrangement.SpaceBetween,
-) {
-    Pic(icon, if (warn) look.warn else look.accent)
-    Column(Modifier.padding(top = 8.dp)) {
-        Text(number, color = look.text, style = Type.figure, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(text, color = look.muted, style = Type.small)
     }
 }
 

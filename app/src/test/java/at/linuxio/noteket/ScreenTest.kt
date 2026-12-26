@@ -1,5 +1,8 @@
 package at.linuxio.noteket
 
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.click
+import at.linuxio.noteket.data.Start
 import android.app.KeyguardManager
 import android.os.SystemClock
 import androidx.activity.BackEventCompat
@@ -468,6 +471,117 @@ class ScreenTest {
         rule.onNodeWithText("Arthritis in the left hip").assertDoesNotExist()
     }
 
+    @Test fun `the settings lead everywhere, and what is chosen counts at once`() {
+        open(example = true)
+        press("Settings")
+        tap("Lists and start page")
+        tap("Coming up", all = true)
+        tap("Lately", all = true)
+        tap("Compact", all = true)
+        assertEquals(listOf(false, false, true), app.store.settings.value.let { listOf(it.homeComing, it.homeLately, it.compact) })
+        press("Back")
+        tap("Colour, units and habits")
+        tap("Planner")
+        press("Purple")
+        assertEquals(Start.PLANNER to 4, app.store.settings.value.let { it.start to it.hue })
+        press("Back")
+        tap("Vets and contacts")
+        see("Animal clinic")
+        press("Back")
+        tap("Dark")
+        assertEquals(Theme.DARK, app.store.settings.value.theme)
+        press("Back")
+        see("To do today")
+        rule.onNodeWithText("Coming up").assertDoesNotExist()
+        rule.onNodeWithText("Lately").assertDoesNotExist()
+        see("Running low")
+        go(Page.Diary)
+        settle()
+        see("First snow")
+        rule.onNodeWithText("Did not want to come in again").assertDoesNotExist()
+        shot("22c-diary-compact")
+    }
+
+    @Test fun `a second tap on back does not close the page below as well`() {
+        open(example = true)
+        go(Page.OnePet(library.pets.first { it.name == "Rex" }.id))
+        go(Page.OneEntry(library.entries.first { it.title == "Limping" }.id))
+        assertEquals(3, shell.nav.depth)
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.mainClock.advanceTimeBy(64)
+        rule.onRoot().performTouchInput { click(Offset(70f, 80f)) }
+        rule.mainClock.advanceTimeBy(64)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals(2, shell.nav.depth)
+    }
+
+    @Test fun `a page comes in many small steps`() {
+        open(example = true)
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { shell.go(Page.Setup) }
+        val way = mutableListOf<Float>()
+        repeat(30) {
+            rule.mainClock.advanceTimeByFrame()
+            rule.onAllNodesWithText("Settings").fetchSemanticsNodes().firstOrNull()?.let { way += it.positionInRoot.x }
+        }
+        rule.mainClock.autoAdvance = true
+        println("DRAW the way of a page: ${way.map { it.toInt() }}")
+        assertEquals("never back", way.sortedDescending(), way)
+        assertTrue("it is seen on its way: $way", way.distinct().size > 8)
+        rule.waitForIdle()
+        assertEquals("and it arrives", way.last(), rule.onNodeWithText("Settings").fetchSemanticsNode().positionInRoot.x)
+    }
+
+    @Test fun `the diary does not stay with a pet that is gone`() {
+        open(example = true, Page.Diary)
+        val hoppel = library.pets.first { it.name == "Hoppel" }.id
+        settle()
+        rule.onNode(hasText("Hoppel") and hasClickAction()).performClick()
+        see("Nothing found")
+        rule.runOnUiThread { shell.run { app.repo.removePet(hoppel) } }
+        waitFor("it to go") { library.pet(hoppel) == null }
+        see("First snow")
+    }
+
+    @Test fun `every letter in a plan counts as typed`() {
+        open(example = true)
+        go(Page.PlanForm(Kind.MEDICINE, library.plans.first { it.title == "Meloxicam" }.id))
+        type("Taken each time", "2")
+        press("Back")
+        see("Discard what you typed?")
+        tap("Discard")
+        see("To do today")
+        // and what nobody has touched does not
+        go(Page.PlanForm(Kind.MEDICINE, library.plans.first { it.title == "Meloxicam" }.id))
+        press("Back")
+        see("To do today")
+    }
+
+    @Test fun `the search is where it was when one comes back from an entry`() {
+        runBlocking {
+            app.repo.load()
+            val pet = app.repo.save(Pet(name = "Mimi"))
+            for (i in 0L..150L) app.repo.save(Entry(kind = Kind.NOTE, title = "Walk $i", date = LocalDate.of(2026, 12, 20).minusDays(i)), listOf(pet), emptyList())
+        }
+        open(example = false)
+        press("Search")
+        rule.onNode(hasSetTextAction()).performTextInput("walk")
+        see("151 entries")
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollToIndexAction()).onLast().performScrollToIndex(80)
+        rule.waitForIdle()
+        val seen = rule.onAllNodes(hasText("Walk", substring = true) and hasClickAction()).fetchSemanticsNodes().size
+        assertTrue(seen > 0)
+        rule.onNodeWithText("Walk 0").assertDoesNotExist()
+        rule.onNode(hasText("Walk 77") and hasClickAction()).performClick()
+        rule.waitForIdle()
+        press("Back")
+        settle()
+        see("Walk 77")
+        rule.onNodeWithText("Walk 0").assertDoesNotExist()
+    }
+
     @Test fun `pets in the order one likes`() {
         open(example = true, Page.Pets)
         tap("Order")
@@ -545,7 +659,7 @@ class ScreenTest {
         shot("00-welcome-dark")
         shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true)
         app.store.memory { it.copy(lock = true) }
-        rule.runOnUiThread { app.lock.leave(); SystemClock.sleep(Lock.GRACE); app.lock.come() }
+        rule.runOnUiThread { app.lock.leave(); SystemClock.sleep(30_000); app.lock.come() }
         see("noteket is locked")
         shot("74-locked-dark")
     }
@@ -590,6 +704,12 @@ class ScreenTest {
         go(Page.Report(mimi)); see("What is in it"); shot("66-report$suffix")
         go(Page.Viewer(library.attachments.map { it.file }.distinct())); shot("67-viewer$suffix")
         go(Page.Setup); see("Reminders"); shot("70-settings$suffix")
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollAction()).onLast().performTouchInput { swipeUp() }
+        shot("70b-settings-below$suffix")
+        go(Page.Reminders); see("What has no time of its own"); shot("75-reminders$suffix")
+        go(Page.Security); see("No screenshots"); shot("76-security$suffix")
+        go(Page.Lists); see("Compact"); shot("77-lists$suffix")
+        go(Page.Taste); see("Accent colour"); shot("78-taste$suffix")
         go(Page.BackupPage); see("By itself"); shot("71-backup$suffix")
         go(Page.About); see("Only on this phone"); shot("72-about$suffix")
         // and all the way back

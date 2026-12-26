@@ -25,6 +25,9 @@ enum class Theme(val label: String) {
 
 enum class BackupEvery(val label: String, val hours: Long) { NEVER("Never", 0), DAY("Daily", 24), WEEK("Weekly", 7 * 24) }
 
+/** The page the app opens with. */
+enum class Start(val label: String) { HOME("Home"), DIARY("Diary"), PLANNER("Planner"), PETS("Pets") }
+
 /** What can be chosen. It is part of a backup, except for what belongs to this phone only ([backupFolder]). */
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
@@ -41,6 +44,14 @@ data class Settings(
     val backupKeep: Int = 5,
     /** The folder chosen for backups; null: Download/noteket. */
     val backupFolder: String? = null,
+    val start: Start = Start.HOME,
+    /** Entries in lists without pictures and notes. */
+    val compact: Boolean = false,
+    /** What the start page shows besides the pets and what is to be done today. */
+    val homeFood: Boolean = true,
+    val homeWeight: Boolean = true,
+    val homeComing: Boolean = true,
+    val homeLately: Boolean = true,
 )
 
 /** What the app has to remember about itself on this phone. Never part of a backup. */
@@ -61,6 +72,10 @@ data class Memory(
     val sealedKey: String = "",
     /** The app opens only with finger, face or PIN. */
     val lock: Boolean = false,
+    /** So many seconds after it was left. */
+    val lockAfter: Int = 30,
+    /** No screenshots, and nothing to see in the list of recent apps. */
+    val secure: Boolean = false,
     /** The word about backups that lie on this phone only was read. */
     val hintRead: Boolean = false,
     /** Four characters that tell this installation's backups from those of others. */

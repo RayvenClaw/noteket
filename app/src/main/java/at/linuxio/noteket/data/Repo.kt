@@ -47,9 +47,11 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
     suspend fun load(): Library = _library.value ?: lock.withLock { _library.value ?: refresh() }
 
     private suspend fun refresh(): Library {
-        val new = withContext(Dispatchers.IO) { tables.library() }
+        val old = _library.value
+        val new = withContext(Dispatchers.IO) { tables.library().like(old).ready() }
         _library.value = new
-        onChange(new)
+        // alarms and the widget: nothing the screen should wait for
+        withContext(Dispatchers.Default) { onChange(new) }
         return new
     }
 
@@ -257,9 +259,5 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
             trash.clean()
             files.clean(tables.library().fileNames() + trash.fileNames())
         }
-    }
-
-    companion object {
-        const val DAY = 24 * 60
     }
 }

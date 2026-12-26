@@ -27,12 +27,12 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import at.linuxio.noteket.data.Again
-import at.linuxio.noteket.data.Attachment
 import at.linuxio.noteket.data.Entry
 import at.linuxio.noteket.data.Every
 import at.linuxio.noteket.data.Kind
 import at.linuxio.noteket.data.Measure
 import at.linuxio.noteket.data.Owner
+import at.linuxio.noteket.data.Species
 import at.linuxio.noteket.logic.WeightUnit
 import at.linuxio.noteket.logic.appetites
 import at.linuxio.noteket.logic.away
@@ -51,13 +51,13 @@ import at.linuxio.noteket.logic.suggestions
 import at.linuxio.noteket.logic.text
 import at.linuxio.noteket.logic.weight
 import at.linuxio.noteket.logic.weightChange
-import at.linuxio.noteket.logic.weights
 import java.time.LocalDate
 import java.time.LocalTime
 
 @Composable
 fun EntryForm(page: Page.EntryForm) {
     val shell = shell
+    val here = spot
     val library = library
     val settings = settings
     val now = now
@@ -66,7 +66,8 @@ fun EntryForm(page: Page.EntryForm) {
     val plan = library.plan(page.planId)
     val kind = page.kind
     val before = library.entry(page.like)
-    val initial = remember {
+    // the same when one comes back to it from another page, a minute later
+    val initial by rememberDraft {
         old ?: before?.copy(
             id = 0, date = today, time = now.toLocalTime().takeIf { before.time != null }, planId = null, note = "", until = null, batch = "", diagnosis = "", treatment = "", score = null,
         ) ?: Entry(
@@ -114,7 +115,8 @@ fun EntryForm(page: Page.EntryForm) {
         cost.isNotBlank() && cents == null -> "The cost is not an amount."
         else -> null
     }
-    val dirty = entry != initial || files != had || value != startValue || cost != startCost || alone.isNotEmpty()
+    val dirty = entry != initial || files != had || value != startValue || cost != startCost || alone.isNotEmpty() || pets != listOf(initial.petId).filter { it != 0L } || next.isNotEmpty() ||
+        old == null && kind == Kind.PARASITE && (every != (plan?.every ?: 0) || every > 0 && unitOf != plan?.unit)
 
     FormPage(
         if (old == null) kind.add else "Edit ${kind.label.lowercase()}", dirty, missing,
@@ -130,7 +132,7 @@ fun EntryForm(page: Page.EntryForm) {
                 entry.copy(title = entry.title.trim(), note = entry.note.trim(), value = when (kind) { Kind.WEIGHT -> grams; Kind.MEASURE -> number; else -> entry.value }, cost = cents?.takeIf { it > 0 }),
                 pets, files, again, shell.clock(),
             )
-            shell.back()
+            shell.leave(here)
             shell.say(if (again != null) "Saved. The phone will remind you." else "Saved")
         },
     ) {
@@ -162,7 +164,7 @@ fun EntryForm(page: Page.EntryForm) {
                 Field(value, { value = it }, parts(entry.measure?.label?.takeIf { entry.measure != Measure.OTHER } ?: "Value", entry.measure?.unit, by = " in ").replace(" in per", " per"), typed = Typed.NUMBER, error = if (value.isNotBlank() && number == null) "Not a number" else null)
                 if (entry.measure == Measure.BREATHS) Muted("Count for 30 seconds while it sleeps, and double it.")
             }
-            else -> TitleField(kind, entry.title, pet?.species, library.suggestions(kind, pet?.species)) { entry = entry.copy(title = it) }
+            else -> TitleField(kind, entry.title, pet?.species, rememberSuggestions(kind, pet?.species)) { entry = entry.copy(title = it) }
         }
         when (kind) {
             Kind.SYMPTOM -> Ask("How bad?") { Segments(severities, (entry.score ?: 0) - 1) { entry = entry.copy(score = if (entry.score == it + 1) null else it + 1) } }
@@ -211,9 +213,16 @@ fun EntryForm(page: Page.EntryForm) {
     }
 }
 
+/** What was typed before goes through all entries: once, not with every letter. */
+@Composable
+fun rememberSuggestions(kind: Kind, species: Species?): List<String> {
+    val library = library
+    return remember(library.entries, library.plans, library.pets, kind, species) { library.suggestions(kind, species) }
+}
+
 /** A title with what is usual to tap on. */
 @Composable
-fun TitleField(kind: Kind, title: String, species: at.linuxio.noteket.data.Species?, suggestions: List<String>, onChange: (String) -> Unit) {
+fun TitleField(kind: Kind, title: String, species: Species?, suggestions: List<String>, onChange: (String) -> Unit) {
     val label = when (kind) {
         Kind.VET -> "What for"
         Kind.SYMPTOM -> "What did you notice"

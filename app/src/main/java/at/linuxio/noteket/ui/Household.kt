@@ -92,6 +92,7 @@ fun FoodsPage() = SubPage("Food cupboard", { val shell = shell; IconButton(Icons
 @Composable
 fun FoodForm(id: Long, petId: Long) {
     val shell = shell
+    val here = spot
     val library = library
     val today = today
     val old = library.food(id)
@@ -128,7 +129,7 @@ fun FoodForm(id: Long, petId: Long) {
                 ),
                 diets.map { it.copy(perDay = readNumber(amounts[it.petId].orEmpty())?.takeIf { g -> g > 0 }) }, today,
             )
-            shell.back()
+            shell.leave(here)
             shell.say("Saved")
         },
     ) {
@@ -192,6 +193,7 @@ fun VetLines(vet: Vet) {
 @Composable
 fun VetForm(id: Long) {
     val shell = shell
+    val here = spot
     val library = library
     val old = library.vet(id)
     if (id != 0L && old == null) return
@@ -208,7 +210,7 @@ fun VetForm(id: Long) {
         onSave = {
             val saved = shell.repo.save(vet.copy(name = vet.name.trim()))
             if (id == 0L) shell.newVet = saved
-            shell.back()
+            shell.leave(here)
             shell.say("Saved")
         },
     ) {

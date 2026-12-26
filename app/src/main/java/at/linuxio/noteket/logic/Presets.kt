@@ -2,8 +2,10 @@ package at.linuxio.noteket.logic
 
 import at.linuxio.noteket.data.Kind
 import at.linuxio.noteket.data.Library
-import at.linuxio.noteket.data.Repo.Companion.DAY
 import at.linuxio.noteket.data.Species
+
+/** In minutes. */
+const val DAY = 24 * 60
 
 // What usually is typed into the title of something. What the user has typed before comes first.
 

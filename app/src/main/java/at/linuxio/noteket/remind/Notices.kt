@@ -59,11 +59,15 @@ class Notices(private val context: Context, private val store: Store) {
 
     private fun Library.coming(after: LocalDateTime): List<Moment> = store.settings.value.let { moments(it.remindAt, it.birthdays, after) }
 
+    /** It is time to speak of it. One that was ticked off meanwhile and comes again tomorrow is not. */
+    fun isUp(plan: Plan, now: LocalDateTime = LocalDateTime.now()) =
+        plan.open && plan.due.atTime(plan.dueTime ?: store.settings.value.remindAt).minusMinutes((plan.before.maxOrNull() ?: 0).toLong()) <= now
+
     /** After every change, after a restart, and when the clock is set. */
     fun schedule(library: Library, now: LocalDateTime = LocalDateTime.now()) {
         if (store.memory.value.toldUntil == 0L) told(now)
         // what is not due any more need not be on the screen
-        val open = library.plans.filter { it.open && it.due.atTime(it.dueTime ?: store.settings.value.remindAt).minusMinutes((it.before.maxOrNull() ?: 0).toLong()) <= now }
+        val open = library.plans.filter { isUp(it, now) }
         for (shown in runCatching { manager.activeNotifications }.getOrDefault(emptyList())) {
             val tag = shown.tag ?: continue
             if (tag.startsWith("plan-") && open.none { "plan-${it.id}" == tag }) manager.cancel(tag, 0)
@@ -190,7 +194,7 @@ class AlarmReceiver : BroadcastReceiver() {
                         id?.let(app.notices::done)
                     }
                     Notices.LATER -> id?.let(app.notices::later)
-                    Notices.AGAIN -> library.plan(id)?.takeIf { it.open }?.let {
+                    Notices.AGAIN -> library.plan(id)?.takeIf { app.notices.isUp(it) }?.let {
                         app.notices.again(library, it)
                     }
                     else -> app.notices.tell(library)

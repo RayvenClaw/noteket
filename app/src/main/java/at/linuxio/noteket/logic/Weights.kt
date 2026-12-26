@@ -1,7 +1,6 @@
 package at.linuxio.noteket.logic
 
 import at.linuxio.noteket.data.Entry
-import at.linuxio.noteket.data.Kind
 import at.linuxio.noteket.data.Library
 import at.linuxio.noteket.data.Pet
 import java.time.LocalDate
@@ -38,9 +37,6 @@ fun weightChange(grams: Double, imperial: Boolean = false, locale: Locale = Loca
     val sign = if (size < 0.5) "±" else if (grams > 0) "+" else "−"
     return sign + weight(size, imperial, locale)
 }
-
-fun Library.weights(petId: Long): List<Entry> =
-    entriesOf(petId).filter { it.kind == Kind.WEIGHT && it.value != null }.sortedWith(compareBy({ it.date }, { it.time }, { it.id }))
 
 data class Trend(
     val latest: Entry,

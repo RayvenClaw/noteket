@@ -70,6 +70,8 @@ object Motion {
     /** A page or a sheet comes, and goes. */
     const val COME = 280
     const val GO = 200
+    /** The most time one picture of a movement counts for, in nanoseconds. */
+    const val PICTURE = 33_333_333L
     val rest = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
     /** When a movement with [rest] has come so far: for what a finger moves, which must be where the finger is. */

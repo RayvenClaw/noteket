@@ -1,5 +1,7 @@
 package at.linuxio.noteket
 
+import android.view.WindowManager
+import org.robolectric.shadows.ShadowLooper
 import android.app.KeyguardManager
 import android.view.View
 import androidx.test.core.app.ActivityScenario
@@ -20,7 +22,7 @@ class LockTest {
 
     private fun lock(on: Boolean = true, secure: Boolean = true): Lock {
         phone.setIsDeviceSecure(secure)
-        app.store.memory { it.copy(lock = on) }
+        app.store.memory { it.copy(lock = on, lockAfter = 30, secure = false) }
         return Lock(app, app.store) { clock }
     }
 
@@ -53,6 +55,57 @@ class LockTest {
         lock.errand()
         lock.awayFor(11 * 60_000)
         assertTrue(lock.shut.value)
+    }
+
+    @Test fun `whoever has opened it with a finger has not left it for an errand`() {
+        val lock = lock()
+        // the phone's question lies over the app, which is not left for it
+        lock.errand()
+        lock.open()
+        lock.awayFor(31_000)
+        assertTrue(lock.shut.value)
+        // the PIN has a page of its own: that is left and come back to
+        lock.errand()
+        lock.leave()
+        clock += 60_000
+        lock.open()
+        lock.come()
+        assertFalse(lock.shut.value)
+        lock.awayFor(31_000)
+        assertTrue(lock.shut.value)
+    }
+
+    @Test fun `it shuts as soon as was chosen`() {
+        val lock = lock().apply { open() }
+        app.store.memory { it.copy(lockAfter = 0) }
+        lock.awayFor(0)
+        assertTrue(lock.shut.value)
+        lock.open()
+        app.store.memory { it.copy(lockAfter = 15 * 60) }
+        lock.awayFor(14 * 60_000)
+        assertFalse(lock.shut.value)
+        lock.errand()
+        lock.awayFor(14 * 60_000)
+        assertFalse("an errand is never shorter", lock.shut.value)
+        lock.awayFor(15 * 60_000)
+        assertTrue(lock.shut.value)
+    }
+
+    @Test fun `screenshots are possible unless somebody wants none`() {
+        lock(on = false)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            fun secure(): Boolean {
+                ShadowLooper.idleMainLooper()
+                var flags = 0
+                scenario.onActivity { flags = it.window.attributes.flags }
+                return flags and WindowManager.LayoutParams.FLAG_SECURE != 0
+            }
+            assertFalse(secure())
+            app.store.memory { it.copy(secure = true) }
+            assertTrue(secure())
+            app.store.memory { it.copy(secure = false) }
+            assertFalse(secure())
+        }
     }
 
     @Test fun `without it, and without a lock on the phone, nobody is shut out`() {

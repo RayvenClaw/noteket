@@ -26,6 +26,9 @@ class Lock(context: Context, private val store: Store, private val clock: () -> 
     /** Without a lock on the phone there is nothing to open it with, so nobody is shut out. */
     val on get() = store.memory.value.lock && possible
 
+    /** Whoever only looks at a message does not have to open it again. */
+    private val grace get() = store.memory.value.lockAfter * 1000L
+
     private val _shut = MutableStateFlow(on)
     val shut: StateFlow<Boolean> = _shut.asStateFlow()
 
@@ -37,6 +40,11 @@ class Lock(context: Context, private val store: Store, private val clock: () -> 
         errand = true
     }
 
+    /** Nothing came of the errand, or it is over without the app having been left: the next time counts as any other. */
+    fun stayed() {
+        if (left == null) errand = false
+    }
+
     fun leave() {
         left = clock()
     }
@@ -44,18 +52,19 @@ class Lock(context: Context, private val store: Store, private val clock: () -> 
     fun come() {
         val away = left?.let { clock() - it }
         if (!on) _shut.value = false
-        else if (away != null && away >= if (errand) ERRAND else GRACE) _shut.value = true
+        else if (away != null && away >= if (errand) maxOf(ERRAND, grace) else grace) _shut.value = true
         left = null
         errand = false
     }
 
     fun open() {
         _shut.value = false
+        stayed()
     }
 
     fun set(on: Boolean) {
         store.memory { it.copy(lock = on) }
-        _shut.value = false
+        open()
     }
 
     /** The phone's own question. [done] is told about success only: there is a button to try again. */
@@ -68,13 +77,12 @@ class Lock(context: Context, private val store: Store, private val clock: () -> 
             CancellationSignal(), activity.mainExecutor,
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = done()
+                override fun onAuthenticationError(code: Int, text: CharSequence) = stayed()
             },
         )
     }
 
     companion object {
-        /** Whoever only looks at a message does not have to open it again. */
-        const val GRACE = 30_000L
         const val ERRAND = 10 * 60_000L
     }
 }

@@ -49,9 +49,14 @@ fun ReportPage(petId: Long) {
     }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         if (uri != null) shell.run {
-            val file = make()
-            withContext(Dispatchers.IO) { (shell.app.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("This file cannot be written.")).use { out -> file.inputStream().use { it.copyTo(out) } } }
-            shell.say("Saved")
+            busy = true
+            try {
+                val file = make()
+                withContext(Dispatchers.IO) { (shell.app.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("This file cannot be written.")).use { out -> file.inputStream().use { it.copyTo(out) } } }
+                shell.say("Saved")
+            } finally {
+                busy = false
+            }
         }
     }
     Column(Modifier.fillMaxSize()) {
@@ -62,7 +67,7 @@ fun ReportPage(petId: Long) {
                     Segments(listOf("The vet", "A sitter"), if (chosen.toSet() == forVet) 0 else if (chosen.toSet() == forSitter) 1 else -1) { chosen = (if (it == 0) forVet else forSitter).toList() }
                 }
                 Ask("From when?") { Segments(listOf("3 months", "1 year", "All"), range) { range = it } }
-                Muted("${library.reportEntries(pet, from)} from that time")
+                Muted("${remember(library.entries, pet, from) { library.reportEntries(pet, from) }} from that time")
                 Card(spacing = androidx.compose.ui.unit.Dp(0f)) {
                     Heading("What is in it")
                     for (part in Part.entries) Toggle(part.label, part in chosen) { on -> chosen = if (on) chosen + part else chosen - part }

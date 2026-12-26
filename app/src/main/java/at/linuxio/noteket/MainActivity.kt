@@ -10,9 +10,9 @@ import android.view.View
 import android.view.ViewTreeObserver
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.SystemBarStyle
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -36,6 +36,7 @@ import at.linuxio.noteket.ui.Nav
 import at.linuxio.noteket.ui.Page
 import at.linuxio.noteket.ui.Shell
 import at.linuxio.noteket.ui.finish
+import at.linuxio.noteket.ui.page
 
 class MainActivity : ComponentActivity() {
     /** What the app was opened for, until it has been done. */
@@ -46,6 +47,7 @@ class MainActivity : ComponentActivity() {
         val app = application as App
         if (savedInstanceState == null) order = intent
         dress(app.store.settings.value.theme.dark(resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES))
+        swift()
         // the picture with which the phone opens an app stays until there is something to see: no empty page in between
         val content = findViewById<View>(android.R.id.content)
         content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
@@ -60,7 +62,7 @@ class MainActivity : ComponentActivity() {
             val dark = settings.theme.dark(isSystemInDarkTheme())
             LaunchedEffect(dark) { dress(dark) }
             LaunchedEffect(settings.theme) { tell(settings.theme) }
-            val nav = rememberSaveable(saver = Nav.saver) { Nav() }
+            val nav = rememberSaveable(saver = Nav.saver) { Nav().apply { app.store.settings.value.start.page.let { if (it != Page.Home) choose(it) } } }
             val scope = rememberCoroutineScope()
             val shell = remember { Shell(app, nav, scope) }
             LaunchedEffect(order) {
@@ -69,7 +71,7 @@ class MainActivity : ComponentActivity() {
             }
             // the list of recent apps, and what records the screen, get nothing while there is a lock
             val memory by app.store.memory.collectAsState()
-            LaunchedEffect(memory.lock) { hide(app.lock.on) }
+            LaunchedEffect(memory.lock, memory.secure) { hide(app.lock.on, memory.secure) }
             val shut by app.lock.shut.collectAsState()
             SideEffect { if (shut == app.lock.shut.value && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) cover(false) }
             Frame(shell)
@@ -94,9 +96,18 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun hide(on: Boolean) {
-        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!on)
-        else if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    private fun hide(locked: Boolean, secure: Boolean) {
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!locked && !secure)
+        // before Android 13 there is only one way for both
+        if (secure || locked && Build.VERSION.SDK_INT < 33) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    /** Some phones show an app like this one 60 pictures a second though they can do 120. They may still go lower to save power. */
+    private fun swift() {
+        @Suppress("DEPRECATION") val screen = windowManager.defaultDisplay ?: return
+        val now = screen.mode
+        val best = screen.supportedModes.filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }.maxByOrNull { it.refreshRate } ?: return
+        window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
     }
 
     /** Nothing may be seen for even one picture before it is clear whether the app is shut. */

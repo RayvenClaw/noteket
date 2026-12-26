@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -24,7 +23,7 @@ import androidx.compose.ui.unit.dp
 import at.linuxio.noteket.data.Every
 import at.linuxio.noteket.data.Kind
 import at.linuxio.noteket.data.Plan
-import at.linuxio.noteket.data.Repo.Companion.DAY
+import at.linuxio.noteket.logic.DAY
 import at.linuxio.noteket.logic.advance
 import at.linuxio.noteket.logic.count
 import at.linuxio.noteket.logic.daysLeft
@@ -36,7 +35,6 @@ import at.linuxio.noteket.logic.overdue
 import at.linuxio.noteket.logic.parts
 import at.linuxio.noteket.logic.readNumber
 import at.linuxio.noteket.logic.rhythm
-import at.linuxio.noteket.logic.suggestions
 import at.linuxio.noteket.logic.text
 import at.linuxio.noteket.logic.usualReminders
 import java.time.LocalDate
@@ -66,10 +64,12 @@ fun beforeText(minutes: Int) = when {
 @Composable
 fun PlanForm(page: Page.PlanForm) {
     val shell = shell
+    val here = spot
     val library = library
     val today = today
     val old = library.plan(page.id)
-    val initial = remember {
+    // the same when one comes back to it from another page
+    val initial by rememberDraft {
         old ?: Plan(
             petId = page.petId.takeIf { it != 0L } ?: library.pets.filter { it.present }.let { here -> if (here.size == 1) here.single().id else 0 },
             kind = page.kind, due = if (page.day.isNotEmpty()) LocalDate.parse(page.day) else if (page.kind == Kind.MEDICINE) today else today.plusDays(1), every = if (page.kind == Kind.MEDICINE) 1 else 0, before = usualReminders(page.kind),
@@ -101,8 +101,11 @@ fun PlanForm(page: Page.PlanForm) {
         )
     }
 
+    val dirty = plan != initial || pets != listOf(initial.petId).filter { it != 0L } || stock != initial.stock?.let { number(it, 3) }.orEmpty() ||
+        perDose != (initial.perDose?.let { number(it, 3) } ?: "1") || custom && everyText != plan.every.toString()
+
     FormPage(
-        if (old == null) "Plan" else "Edit plan", plan != initial || stock != initial.stock?.let { number(it, 3) }.orEmpty(),
+        if (old == null) "Plan" else "Edit plan", dirty,
         when {
             pets.isEmpty() -> "Choose for whom it is."
             needsTitle && plan.title.isBlank() -> "Say what is to be done."
@@ -126,13 +129,13 @@ fun PlanForm(page: Page.PlanForm) {
             // all times of today are over already
             if (clocks.isNotEmpty() && first == null) saved = saved.copy(dueTime = clocks.last()).advance(now).let { if (it.done) saved else it }
             shell.repo.save(saved, pets)
-            shell.back()
+            shell.leave(here)
             shell.say("Saved")
         },
     ) {
         Ask("What is it?") { Chips { for (kind in planKinds) Chip(planLabel(kind), plan.kind == kind, kindIcon(kind)) { setKind(kind) } } }
         PetsField(pets, many = old == null) { pets = it }
-        TitleField(plan.kind, plan.title, pet?.species, library.suggestions(plan.kind, pet?.species)) { plan = plan.copy(title = it) }
+        TitleField(plan.kind, plan.title, pet?.species, rememberSuggestions(plan.kind, pet?.species)) { plan = plan.copy(title = it) }
         if (plan.kind == Kind.MEDICINE || plan.kind == Kind.PARASITE) Field(plan.dose, { plan = plan.copy(dose = it) }, "How much", placeholder = if (plan.kind == Kind.MEDICINE) "Half a tablet, with food" else "One pipette")
         Heading("When")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -256,7 +259,7 @@ fun PlanPage(id: Long) {
                     }
                     if (plan.kind == Kind.VET || plan.kind == Kind.VACCINE) Button("To calendar", Modifier.weight(1f), Icons.Calendar) { shell.toCalendar(library.headline(plan), plan, library.vet(plan.vetId)?.address.orEmpty()) }
                 }
-                val before = library.entries.filter { it.planId == id }
+                val before = remember(library.entries, id) { library.entries.filter { it.planId == id } }
                 if (before.isNotEmpty()) Card(spacing = 2.dp) {
                     Heading("Done before")
                     for (entry in before.take(12)) NavRow(parts(entry.date.text(), entry.time?.text()), entry.note.ifBlank { null }) { shell.go(Page.OneEntry(entry.id)) }
@@ -289,8 +292,10 @@ fun Shell.open(intent: Intent, otherwise: String) {
     try {
         app.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: android.content.ActivityNotFoundException) {
+        app.lock.stayed()
         say(otherwise)
     } catch (_: SecurityException) {
+        app.lock.stayed()
         say(otherwise)
     }
 }

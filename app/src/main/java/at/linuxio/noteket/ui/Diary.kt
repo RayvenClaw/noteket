@@ -71,15 +71,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** [asked] is what it answers: another question is seen from its top. */
-private class Listed(val hits: Hits, val asked: String)
+internal class Listed(val hits: Hits, val asked: String)
 
 /** All that has happened, newest first; and the search, which looks everywhere. */
 @Composable
 fun DiaryPage() = Column(Modifier.fillMaxSize()) {
     val shell = shell
     val library = library
-    var pet by rememberSaveable { mutableStateOf(0L) }
-    var kind by rememberSaveable { mutableStateOf<Kind?>(null) }
+    var petAsked by rememberSaveable { mutableStateOf(0L) }
+    var kindAsked by rememberSaveable { mutableStateOf<Kind?>(null) }
+    val kinds = remember(library.entries) { library.entries.mapTo(HashSet()) { it.kind }.sorted() }
+    // what was deleted meanwhile cannot be asked for any more: its chip is gone, and nothing would lead out of an empty list
+    val pet = if (library.pet(petAsked) != null) petAsked else 0L
+    val kind = kindAsked?.takeIf { it in kinds }
     var query by rememberSaveable { mutableStateOf("") }
     val searching = shell.searching
     if (searching) {
@@ -94,16 +98,19 @@ fun DiaryPage() = Column(Modifier.fillMaxSize()) {
     }
     // all of it beside the screen, so that the keyboard never waits; until there is something new, what was found before stays
     val index by produceState<SearchIndex?>(null, library, searching) { if (searching) value = withContext(Dispatchers.Default) { SearchIndex(library) } }
-    val listed by produceState<Listed?>(null, library, index, query, pet, kind) {
+    val all = query.isBlank() && pet == 0L && kind == null
+    val asked = if (all) "" else "$query $pet $kind"
+    // whoever comes back finds the list as it was, without an empty page before
+    val first = remember { if (all) Listed(Hits(entries = library.entries), "") else shell.listed?.takeIf { it.asked == asked } }
+    val listed by produceState(first, library, index, query, pet, kind) {
         val hits = if (query.isBlank()) Hits(entries = library.entries) else index?.let { withContext(Dispatchers.Default) { it.find(query) } } ?: return@produceState
         val entries = if (pet == 0L && kind == null) hits.entries else withContext(Dispatchers.Default) { hits.entries.filter { (pet == 0L || it.petId == pet) && (kind == null || it.kind == kind) } }
-        value = Listed(if (pet == 0L && kind == null) hits.copy(entries = entries) else Hits(entries = entries), if (query.isBlank() && pet == 0L && kind == null) "" else "$query $pet $kind")
+        value = Listed(if (pet == 0L && kind == null) hits.copy(entries = entries) else Hits(entries = entries), asked).also { shell.listed = it }
     }
     Column(Modifier.padding(vertical = 6.dp), Arrangement.spacedBy(8.dp)) {
-        PetChips(pet) { pet = it }
-        val kinds = remember(library) { library.entries.mapTo(HashSet()) { it.kind }.sorted() }
+        PetChips(pet) { petAsked = it }
         if (kinds.size > 1) ChipLine {
-            for (k in kinds) Chip(k.label, kind == k, kindIcon(k)) { kind = if (kind == k) null else k }
+            for (k in kinds) Chip(k.label, kind == k, kindIcon(k)) { kindAsked = if (kind == k) null else k }
         }
     }
     val shown = listed ?: return@Column
@@ -128,6 +135,11 @@ private fun LazyListScope.Others(hits: Hits) {
     }
 }
 
+/** So few entries take no time that anybody could notice. */
+private const val AT_ONCE = 500
+
+private fun byMonth(entries: List<Entry>) = entries.groupBy { it.date.month() }
+
 /** Does something when the tab that is shown already is tapped again, and only then. */
 @Composable
 fun OnAgain(work: suspend () -> Unit) {
@@ -145,9 +157,13 @@ fun EntryList(entries: List<Entry>, modifier: Modifier = Modifier, head: String?
     val shell = shell
     val list = rememberSaveable(top, saver = LazyListState.Saver) { LazyListState() }
     OnAgain { list.animateScrollToItem(0) }
-    val months by produceState<Map<String, List<Entry>>?>(null, entries) { value = withContext(Dispatchers.Default) { entries.groupBy { it.date.month() } } }
-    // read here and not in the list, so that it cannot become another one while the list is measured
-    val groups = months.orEmpty()
+    val first = remember { shell.monthsOf(entries) ?: if (entries.size <= AT_ONCE) byMonth(entries).also { shell.keepMonths(entries, it) } else null }
+    val months by produceState(first, entries) {
+        value = shell.monthsOf(entries) ?: withContext(Dispatchers.Default) { byMonth(entries) }.also { shell.keepMonths(entries, it) }
+    }
+    // read here and not in the list, so that it cannot become another one while the list is measured; and a list without
+    // its entries would forget how far it was scrolled
+    val groups = months ?: return
     Box(modifier.fillMaxSize()) { LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = 16.dp)) {
         before()
         if (head != null) item("head") { Section(head) }

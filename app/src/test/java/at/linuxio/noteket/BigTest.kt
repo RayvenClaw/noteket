@@ -1,5 +1,6 @@
 package at.linuxio.noteket
 
+import org.junit.Assert.assertTrue
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -50,6 +51,14 @@ class BigTest {
         time("group by month") { library.entries.groupBy { it.date.month() } }
         time("suggestions") { library.suggestions(Kind.CARE, Species.CAT) }
         time("costs of a year") { costs(library.entries, today.minusYears(1), today) }
+        // what a change leaves alone stays the same list, so that nobody has to compare or group 15,000 entries again
+        val old = db.tables().library()
+        val read = db.tables().library()
+        val like = read.like(old)
+        assertTrue(like == old && like.entries === old.entries && like.attachments === old.attachments)
+        val moved = read.copy(plans = read.plans.drop(1)).like(old)
+        assertTrue(moved != old && moved.entries === old.entries && moved.plans !== old.plans)
+        time("compare with the state before") { read.like(old) }
         db.close()
     }
 }

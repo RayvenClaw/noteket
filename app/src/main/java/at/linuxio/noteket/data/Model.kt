@@ -294,10 +294,26 @@ data class Library(
     private val entriesByPet by lazy { entries.groupBy { it.petId } }
     private val filesByOwner by lazy { attachments.groupBy { it.owner to it.ownerId } }
 
+    private val weightsByPet by lazy {
+        entries.filter { it.kind == Kind.WEIGHT && it.value != null }.groupBy { it.petId }.mapValues { (_, all) -> all.sortedWith(compareBy({ it.date }, { it.time }, { it.id })) }
+    }
+
+    /** Works all of that out now, beside the screen, so that no page has to. */
+    fun ready() = apply { petById; entryById; entriesByPet; filesByOwner; weightsByPet }
+
+    /** The same with the lists of [old] where nothing has changed. Whoever compares two states then sees at once what is the same. */
+    fun like(old: Library?) = if (old == null) this else Library(
+        if (pets == old.pets) old.pets else pets, if (entries == old.entries) old.entries else entries, if (plans == old.plans) old.plans else plans,
+        if (foods == old.foods) old.foods else foods, if (diets == old.diets) old.diets else diets, if (vets == old.vets) old.vets else vets,
+        if (attachments == old.attachments) old.attachments else attachments,
+    )
+
     fun pet(id: Long?) = petById[id]
     fun entry(id: Long?) = entryById[id]
     /** Newest first. */
     fun entriesOf(petId: Long): List<Entry> = entriesByPet[petId].orEmpty()
+    /** All weights of a pet, oldest first. */
+    fun weights(petId: Long): List<Entry> = weightsByPet[petId].orEmpty()
     fun plan(id: Long?) = plans.firstOrNull { it.id == id }
     fun food(id: Long?) = foods.firstOrNull { it.id == id }
     fun vet(id: Long?) = vets.firstOrNull { it.id == id }
