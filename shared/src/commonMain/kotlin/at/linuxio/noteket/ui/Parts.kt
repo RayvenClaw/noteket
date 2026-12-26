@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,11 +47,10 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -71,11 +71,13 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
@@ -170,6 +172,13 @@ fun MutableInteractionSource.touched(): Boolean {
 
 private val Rounded8 = RoundedCornerShape(8.dp)
 
+/** All the words in the app. */
+@Composable
+fun Text(
+    text: String, modifier: Modifier = Modifier, color: Color = look.text, style: TextStyle = Type.label, textAlign: TextAlign? = null,
+    maxLines: Int = Int.MAX_VALUE, overflow: TextOverflow = TextOverflow.Clip,
+) = BasicText(text, modifier, style.merge(color = color, textAlign = textAlign ?: TextAlign.Unspecified), maxLines = maxLines, overflow = overflow)
+
 @Composable
 fun Label(text: String, modifier: Modifier = Modifier, color: Color = look.text) = Text(text, modifier, color, style = Type.label)
 
@@ -181,7 +190,8 @@ fun Muted(text: String, modifier: Modifier = Modifier, color: Color = look.muted
 fun Heading(text: String, modifier: Modifier = Modifier) = Text(text, modifier.semantics { heading() }, look.text, style = Type.heading)
 
 @Composable
-fun Pic(icon: ImageVector, tint: Color = look.text, size: Dp = 24.dp, modifier: Modifier = Modifier) = Icon(icon, null, modifier.size(size), tint)
+fun Pic(icon: ImageVector, tint: Color = look.text, size: Dp = 24.dp, modifier: Modifier = Modifier) =
+    Image(rememberVectorPainter(icon), null, modifier.size(size), colorFilter = ColorFilter.tint(tint))
 
 @Composable
 fun IconButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, tint: Color = look.text, enabled: Boolean = true, badge: Int = 0, onClick: () -> Unit) {

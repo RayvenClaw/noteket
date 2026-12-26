@@ -28,9 +28,10 @@ fun LocalDate.month(): String = format(monthFormat)
 fun LocalTime.text(): String = "${two(hour)}:${two(minute)}"
 private fun two(n: Int) = "$n".padStart(2, '0')
 
-/** "January", "Jan", "Mon". */
+/** "January", "Jan", "Monday", "Mon". */
 val Month.full get() = MonthNames.ENGLISH_FULL.names[ordinal]
 val Month.short get() = MonthNames.ENGLISH_ABBREVIATED.names[ordinal]
+val DayOfWeek.full get() = DayOfWeekNames.ENGLISH_FULL.names[ordinal]
 val DayOfWeek.short get() = DayOfWeekNames.ENGLISH_ABBREVIATED.names[ordinal]
 
 private val dayMonth = LocalDate.Format { day(Padding.NONE); char(' '); monthName(MonthNames.ENGLISH_ABBREVIATED) }

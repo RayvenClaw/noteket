@@ -94,7 +94,6 @@ kotlin {
         commonMain.dependencies {
             api(libs.mp.ui)
             api(libs.mp.foundation)
-            implementation(libs.mp.material3)
             implementation(libs.mp.lifecycle)
             api(libs.datetime)
             api(libs.coroutines.core)
@@ -104,7 +103,6 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.activity.compose)
             implementation(libs.core)
-            implementation(libs.room.ktx)
             implementation(libs.coroutines.android)
         }
         iosMain.dependencies {

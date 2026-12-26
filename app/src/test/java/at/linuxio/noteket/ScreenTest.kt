@@ -205,7 +205,7 @@ class ScreenTest {
         tap("Nails")
         rule.onNodeWithContentDescription("Day").performScrollTo().performClick()
         shot("17-day")
-        rule.onNode(hasText("Thursday, December 31", substring = true) or hasText("Thursday, 31 December", substring = true)).performClick()
+        press("Thursday, 31 Dec 2026")
         tap("OK")
         rule.onNodeWithContentDescription("Time").performScrollTo().performClick()
         shot("18-time")
@@ -213,6 +213,58 @@ class ScreenTest {
         tap("Save")
         waitFor("the plan") { library.plans.any { it.title == "Nails" && it.due == LocalDate.of(2026, 12, 31) } }
         assertEquals(LocalTime.of(14, 0), library.plans.first { it.due == LocalDate.of(2026, 12, 31) }.dueTime)
+    }
+
+    @Test fun `a day long ago is a few taps away, and none that cannot be`() {
+        open(example = true, Page.PetForm())
+        fun birthday() = rule.onNodeWithContentDescription("Birthday").performScrollTo().performClick()
+        birthday()
+        // today is the last day a pet can be born on
+        rule.onNodeWithContentDescription("Next month").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Sunday, 27 Dec 2026").assertIsNotEnabled()
+        press("Previous month")
+        rule.onNodeWithContentDescription("November 2026, choose a year").assertExists()
+        rule.onNodeWithContentDescription("Monday, 2 Nov 2026").performTouchInput { swipeRight(startX = 0f, endX = 600f) }
+        rule.waitForIdle()
+        press("October 2026, choose a year")
+        shot("17b-years")
+        rule.onNodeWithContentDescription("2026").assertIsSelected()
+        press("2017")
+        shot("17c-months")
+        press("February 2017")
+        rule.onNodeWithContentDescription("Wednesday, 29 Feb 2017").assertDoesNotExist()
+        press("Tuesday, 28 Feb 2017")
+        tap("OK")
+        see("28 Feb 2017")
+        // what was chosen is there again, and nothing happens without OK
+        birthday()
+        rule.onNodeWithContentDescription("Tuesday, 28 Feb 2017").assertIsSelected()
+        press("Wednesday, 1 Feb 2017")
+        tap("Cancel")
+        see("28 Feb 2017")
+    }
+
+    @Test fun `every minute can be chosen`() {
+        open(example = true, Page.PlanForm(Kind.CARE))
+        rule.onNodeWithContentDescription("Time").performScrollTo().performClick()
+        press("0 o'clock")
+        // on to the minutes by itself
+        press("0 minutes")
+        press("One minute less")
+        shot("18b-minutes")
+        rule.onNodeWithContentDescription("Minute 59").assertIsSelected()
+        press("One minute more")
+        press("35 minutes")
+        press("One minute more")
+        press("One minute more")
+        tap("OK")
+        see("00:37")
+        rule.onNodeWithContentDescription("Time").performScrollTo().performClick()
+        press("Minute 37")
+        press("Hour 00")
+        press("23 o'clock")
+        tap("OK")
+        see("23:37")
     }
 
     @Test fun `restoring comes first on a new phone`() {
@@ -687,6 +739,8 @@ class ScreenTest {
         tap("Cancel")
         rule.onNodeWithContentDescription("Time").performScrollTo().performClick()
         shot("18-time-dark")
+        press("7 o'clock")
+        shot("18b-minutes-dark")
         tap("Cancel")
         press("Back")
         see("Discard what you typed?")
@@ -733,6 +787,18 @@ class ScreenTest {
         RuntimeEnvironment.setQualifiers("w340dp-h640dp-xhdpi")
         RuntimeEnvironment.setFontScale(1.6f)
         pages("-large")
+        go(Page.PlanForm(Kind.CARE))
+        rule.onNodeWithContentDescription("Day").performScrollTo().performClick()
+        shot("17-day-large")
+        press("Next month")
+        press("Sunday, 31 Jan 2027")
+        tap("OK")
+        rule.onNodeWithContentDescription("Time").performScrollTo().performClick()
+        shot("18-time-large")
+        press("14 o'clock")
+        shot("18b-minutes-large")
+        tap("OK")
+        see("31 Jan")
     }
 
     @Test @Config(sdk = [29]) fun `every page on Android 10`() = pages("-android10")
