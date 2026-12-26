@@ -105,19 +105,20 @@ Android installs an update only if it is signed with the same key as the app tha
 
 ### Releasing
 
-`git tag v1.2.3 && git push origin v1.2.3` is all: [`apk.yaml`](.gitea/workflows/apk.yaml) runs the checks, builds and signs `noteket-v1.2.3.apk`, and attaches it to the release of
-the tag. The version comes from the tag. It needs these secrets of the repository in Gitea (*Settings, Actions, Secrets*):
+`git tag v1.2.3 && git push github v1.2.3` is all; GitHub builds both apps, and the version comes from the tag:
+
+* [`apk.yaml`](.github/workflows/apk.yaml) runs the checks, builds and signs `noteket-v1.2.3.apk`, and attaches it to the release of the tag.
+* [`ios.yaml`](.github/workflows/ios.yaml) runs the tests in the simulator on a Mac, builds `noteket-v1.2.3-unsigned.ipa` and attaches it to the same release. It needs no secret.
+
+The APK needs these secrets of the repository (*Settings, Secrets and variables, Actions*):
 
 | Secret | Value |
 |---|---|
 | `ANDROID_KEYSTORE_BASE64` | `base64 -w0 ~/noteket-key/noteket.p12` |
 | `ANDROID_KEYSTORE_PASSWORD` | `cat ~/noteket-key/password` |
-| `RELEASE_TOKEN` | only if the last step may not write the release: an access token with `write:repository` |
 
-Gitea builds only the APK. The IPA needs a Mac, and GitHub has some: push the repository to one there, and [`ios.yaml`](.github/workflows/ios.yaml) runs the tests in the simulator, builds the IPA and attaches it to the release of
-the tag on GitHub. No secret and no runner has to be set up. *Actions, ios, Run workflow* does it without a release, once the file is on the default branch there. That iOS still compiles is checked by `scripts/check.sh`.
-
-The runner of the APK needs the label `ubuntu-latest` and docker inside its jobs. With another key than that of the earlier releases it stops before it builds; `CERTIFICATE` in the workflow says which one it is.
+Without them, or with another key than that of the earlier releases, it stops before it builds; `CERTIFICATE` in the workflow says which one it is. *Actions, Run workflow* builds either app
+without a release, and the APK without the key. That iOS still compiles is checked by `scripts/check.sh` too.
 
 The code is in `shared/`: `commonMain` is the app, `androidMain` and `iosMain` are what each phone does in its own way. `app/` is the shell for Android with its alarm, notifications and widget, and all tests that need no iPhone;
 `ios/` is the one for iOS, with a few lines of Swift.
@@ -143,12 +144,12 @@ Copyright (C) 2026 the noteket authors
 noteket is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, **version 3 only**
 (`GPL-3.0-only`), see [`LICENSE`](LICENSE). It comes without any warranty.
 
-What it is made with keeps its own licence. All of them may be used in a program under the GPL 3:
+What it is made with keeps its own licence. The app shows them under *Settings, About*:
 
 | What | Licence |
 |---|---|
 | In the app: Kotlin and its libraries, AndroidX, Jetpack Compose, Compose Multiplatform, Room, Guava's ListenableFuture, JSpecify, Skiko (iOS) | Apache-2.0 |
-| In the app for iOS, inside Skiko: Skia | BSD-3-Clause |
+| In the app for iOS, inside Skiko: Skia, ICU, HarfBuzz, libpng, libjpeg-turbo, libwebp, Expat, zlib, Adobe DNG SDK | each its own: [`licences/ios/`](licences/ios) |
 | In the app: the icons of animals and health, from [Lucide](https://lucide.dev) | ISC, some MIT: [`licences/lucide.txt`](licences/lucide.txt) |
 | In this repository: the Gradle wrapper | Apache-2.0 |
 | For the tests only, in no app: Robolectric, Roborazzi, JUnit, Hamcrest and what they need | MIT, Apache-2.0, EPL-1.0, BSD-3-Clause and others |

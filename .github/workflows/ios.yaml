@@ -1,10 +1,7 @@
 # Tests the app for iOS on one of GitHub's Macs, builds its IPA, and attaches it to the release of the tag.
 #
-# For a copy of this repository on GitHub. Gitea does not look in here, because there is .gitea/workflows; only the APK is
-# built there.
-#
 # Runs when a v* tag is pushed, or by hand (Actions, ios, Run workflow), which builds the IPA without releasing it: it lies
-# with the run for two weeks. Not at each push, because a private repository pays ten times as much for a Mac.
+# with the run for two weeks.
 #
 # Nothing has to be set. The IPA is not signed: that needs a paid membership of Apple (README.md, "Installing on an iPhone").
 name: ios
@@ -101,5 +98,6 @@ jobs:
           name: ipa
       - name: Attach it to the release
         run: |
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "$TAG" --notes ""
+          # apk.yaml does the same at the same time, and may be faster
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "$TAG" --notes "" || gh release view "$TAG" >/dev/null
           gh release upload "$TAG" --clobber noteket-v*-unsigned.ipa*

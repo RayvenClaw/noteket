@@ -168,6 +168,7 @@ private fun Content(page: Page) = when (page) {
     Page.Lists -> ListsPage()
     Page.Taste -> TastePage()
     Page.About -> AboutPage()
+    is Page.OneLicence -> LicencePage(page.at)
     Page.TrashPage -> TrashPage()
 }
 

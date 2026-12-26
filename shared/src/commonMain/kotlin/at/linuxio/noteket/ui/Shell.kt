@@ -62,6 +62,7 @@ sealed interface Page {
     @Serializable data object Lists : Page
     @Serializable data object Taste : Page
     @Serializable data object About : Page
+    @Serializable data class OneLicence(val at: Int) : Page
     @Serializable data object TrashPage : Page
 }
 

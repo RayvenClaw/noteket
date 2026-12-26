@@ -12,4 +12,5 @@ actual val words = Words(
     lock = "Opens with Face ID, Touch ID or the phone's code. The app switcher shows nothing of noteket then.",
     hide = "Hide in the app switcher", hideHint = "Also without a lock. An iPhone does not let an app forbid screenshots.",
     madeWith = "Kotlin, Compose Multiplatform and Room (Apache License 2.0), and icons by Lucide (ISC License).",
+    licences = usualLicences + appleLicences,
 )

@@ -1,6 +1,12 @@
 package at.linuxio.noteket.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -175,4 +181,34 @@ fun AboutPage() = SubPage("About noteket") {
         Heading("Made with")
         Muted(words.madeWith)
     }
+    Card(spacing = 0.dp) {
+        Heading("Licences")
+        Muted("noteket is free software under the GNU General Public License, version 3 only. It comes without any warranty.", Modifier.padding(top = 6.dp))
+        words.licences.forEachIndexed { i, licence -> NavRow(licence.title, icon = Icons.Doc) { shell.go(Page.OneLicence(i)) } }
+    }
 }
+
+/** The text of a licence. Some are long: only what is seen is made. */
+@Composable
+fun LicencePage(at: Int) {
+    val shell = shell
+    val licence = words.licences.getOrNull(at) ?: return
+    val paragraphs = remember(at) { flowing(licence.text) }
+    Column(Modifier.fillMaxSize()) {
+        TopBar(licence.title, { shell.back() })
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(Sizes.pad), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(paragraphs) { Muted(it) }
+        }
+    }
+}
+
+/** Paragraphs of a text that was broken into lines of some 75 letters. A line that ends early was meant to end there. */
+internal fun flowing(text: String): List<String> = text.split(Regex("\n\\s*\n")).map { paragraph ->
+    val lines = paragraph.lines()
+    buildString {
+        lines.forEachIndexed { i, line ->
+            append(line.trim())
+            if (i < lines.lastIndex) append(if (line.length < 55) '\n' else ' ')
+        }
+    }.trim()
+}.filter { it.isNotEmpty() }

@@ -9,6 +9,53 @@ plugins {
     alias(libs.plugins.room)
 }
 
+// The licences the app shows are the files of this repository, so that there is one copy of each.
+abstract class Licences : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val texts: ConfigurableFileCollection
+
+    /** Name of the file to what the app calls it, in the order in which they are shown. */
+    @get:Input
+    abstract val titles: MapProperty<String, String>
+
+    @get:Input
+    abstract val value: Property<String>
+
+    @get:OutputDirectory
+    abstract val into: DirectoryProperty
+
+    @TaskAction
+    fun write() {
+        fun quote(text: String) = "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$").replace("\n", "\\n") + "\""
+        val files = texts.files.associateBy { it.name }
+        val list = titles.get().map { (file, title) -> "    Licence(${quote(title)}, ${quote(files.getValue(file).readText())})," }
+        into.get().file("${value.get()}.kt").asFile.writeText(
+            "package at.linuxio.noteket.phone\n\ninternal val ${value.get()} = listOf(\n${list.joinToString("\n")}\n)\n",
+        )
+    }
+}
+
+fun licences(name: String, folder: String, titles: Map<String, String>, vararg more: String) = tasks.register<Licences>("${name}Texts") {
+    texts.from(fileTree(rootDir.resolve(folder)) { include("*.txt") }, more.map { rootDir.resolve(it) })
+    this.titles.set(titles)
+    value.set(name)
+    into.set(layout.buildDirectory.dir("generated/licences/$name"))
+}
+
+val usualLicences = licences(
+    "usualLicences", "licences",
+    linkedMapOf("LICENSE" to "noteket", "apache-2.0.txt" to "Kotlin, AndroidX, Compose, Room", "lucide.txt" to "Icons by Lucide"), "LICENSE",
+)
+// what Compose Multiplatform brings along to draw with, where the phone has nothing of its own for it
+val appleLicences = licences(
+    "appleLicences", "licences/ios",
+    linkedMapOf(
+        "skia.txt" to "Skia", "icu.txt" to "ICU", "harfbuzz.txt" to "HarfBuzz", "libpng.txt" to "libpng", "libjpeg-turbo.txt" to "libjpeg-turbo",
+        "libwebp.txt" to "libwebp", "expat.txt" to "Expat", "zlib.txt" to "zlib", "dng-sdk.txt" to "Adobe DNG SDK",
+    ),
+)
+
 // Everything that Android and iOS have in common, and what each of them does in its own way.
 kotlin {
     android {
@@ -36,6 +83,8 @@ kotlin {
 
     sourceSets {
         all { languageSettings.optIn("kotlin.uuid.ExperimentalUuidApi") }
+        commonMain { kotlin.srcDir(usualLicences) }
+        iosMain { kotlin.srcDir(appleLicences) }
         commonMain.dependencies {
             api(libs.mp.ui)
             api(libs.mp.foundation)

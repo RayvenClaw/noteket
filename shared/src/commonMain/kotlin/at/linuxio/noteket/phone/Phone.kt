@@ -76,6 +76,10 @@ class Words(
     val lock: String,
     val hide: String, val hideHint: String,
     val madeWith: String,
+    /** What the app itself and everything in it may be used for. */
+    val licences: List<Licence>,
 )
 
 expect val words: Words
+
+class Licence(val title: String, val text: String)

@@ -10,4 +10,5 @@ actual val words = Words(
     lock = "Opens with your fingerprint, face or the phone's PIN. The list of recent apps shows nothing of noteket then.",
     hide = "No screenshots", hideHint = "Also hides the app's content among the recent apps.",
     madeWith = "Kotlin, Jetpack Compose and Room (Apache License 2.0), and icons by Lucide (ISC License).",
+    licences = usualLicences,
 )

@@ -766,6 +766,7 @@ class ScreenTest {
         go(Page.Taste); see("Accent colour"); shot("78-taste$suffix")
         go(Page.BackupPage); see("By itself"); shot("71-backup$suffix")
         go(Page.About); see("Only on this phone"); shot("72-about$suffix")
+        go(Page.OneLicence(0)); see("GNU GENERAL PUBLIC LICENSE"); shot("79-licence$suffix")
         // and all the way back
         while (shell.nav.depth > 1) { rule.runOnUiThread { shell.back() }; rule.waitForIdle() }
         see("To do today")
