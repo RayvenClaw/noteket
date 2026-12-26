@@ -154,7 +154,8 @@ What it is made with keeps its own licence. The app shows them under *Settings, 
 | What | Licence |
 |---|---|
 | In the app: Kotlin and its libraries, AndroidX, Jetpack Compose, Compose Multiplatform, Room, Guava's ListenableFuture, JSpecify, Skiko (iOS) | Apache-2.0 |
-| In the app for iOS, inside Skiko: Skia, ICU, HarfBuzz, libpng, libjpeg-turbo, libwebp, Expat, zlib, Adobe DNG SDK | each its own: [`licences/ios/`](licences/ios) |
+| In the app for iOS, inside Skiko: Skia, ICU, HarfBuzz, libpng, libjpeg-turbo, libwebp, Expat, zlib | each its own: [`licences/ios/`](licences/ios) |
+| In the app: the other icons | our own, like the app |
 | In the app: the icons of animals and health, from [Lucide](https://lucide.dev) | ISC, some MIT: [`licences/lucide.txt`](licences/lucide.txt) |
 | In this repository: the Gradle wrapper | Apache-2.0 |
 | For the tests only, in no app: Robolectric, Roborazzi, JUnit, Hamcrest and what they need | MIT, Apache-2.0, EPL-1.0, BSD-3-Clause and others |

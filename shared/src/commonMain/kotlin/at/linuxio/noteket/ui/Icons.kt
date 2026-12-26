@@ -9,8 +9,8 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 
 /**
- * All icons: thin rounded strokes on a grid of 24. The animals and
- * everything about health are from Lucide (https://lucide.dev, ISC licence, see licences/lucide.txt).
+ * All icons: thin rounded strokes on a grid of 24. The general ones are our own; the animals and everything about health
+ * are from Lucide (https://lucide.dev, ISC licence, see licences/lucide.txt).
  */
 object Icons {
     private fun icon(name: String, vararg paths: String): Lazy<ImageVector> = lazy(LazyThreadSafetyMode.NONE) {

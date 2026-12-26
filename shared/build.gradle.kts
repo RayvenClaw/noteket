@@ -52,7 +52,7 @@ val appleLicences = licences(
     "appleLicences", "licences/ios",
     linkedMapOf(
         "skia.txt" to "Skia", "icu.txt" to "ICU", "harfbuzz.txt" to "HarfBuzz", "libpng.txt" to "libpng", "libjpeg-turbo.txt" to "libjpeg-turbo",
-        "libwebp.txt" to "libwebp", "expat.txt" to "Expat", "zlib.txt" to "zlib", "dng-sdk.txt" to "Adobe DNG SDK",
+        "libwebp.txt" to "libwebp", "expat.txt" to "Expat", "zlib.txt" to "zlib",
     ),
 )
 

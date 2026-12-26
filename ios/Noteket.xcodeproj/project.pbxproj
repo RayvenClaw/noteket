@@ -13,6 +13,7 @@
 		965FA034FD8D4C78330C9476 /* old.noteket in Resources */ = {isa = PBXBuildFile; fileRef = BE25D82F25780D1373B96942 /* old.noteket */; };
 		A0BE5C87C2CBA31B487F625C /* old.zip in Resources */ = {isa = PBXBuildFile; fileRef = 673E812C476CB5956D4EDF94 /* old.zip */; };
 		DAF76D5C2AE2FC83C2C2F161 /* BackupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34DC4C9D021AC3D91D26B2B9 /* BackupTests.swift */; };
+		F396D98D81547570C9FDD748 /* NoRaw.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 444E82BF72C6127A58C26510 /* NoRaw.cpp */; };
 		FBD16AAC2268E4715FB6F872 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 6474E6AE127B872A087C9BFE /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -29,6 +30,7 @@
 /* Begin PBXFileReference section */
 		22E9A0B1C7DA09DA7B17FF6F /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		34DC4C9D021AC3D91D26B2B9 /* BackupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupTests.swift; sourceTree = "<group>"; };
+		444E82BF72C6127A58C26510 /* NoRaw.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = NoRaw.cpp; sourceTree = "<group>"; };
 		6474E6AE127B872A087C9BFE /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		6486497E57D08F56A35F9E37 /* Gcm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Gcm.swift; sourceTree = "<group>"; };
 		673E812C476CB5956D4EDF94 /* old.zip */ = {isa = PBXFileReference; lastKnownFileType = archive.zip; path = old.zip; sourceTree = "<group>"; };
@@ -47,6 +49,7 @@
 				6474E6AE127B872A087C9BFE /* Assets.xcassets */,
 				6486497E57D08F56A35F9E37 /* Gcm.swift */,
 				F97E25169C9C243BFE5827E2 /* Info.plist */,
+				444E82BF72C6127A58C26510 /* NoRaw.cpp */,
 				22E9A0B1C7DA09DA7B17FF6F /* PrivacyInfo.xcprivacy */,
 			);
 			path = Noteket;
@@ -153,10 +156,11 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1430;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+				};
 			};
 			buildConfigurationList = 49E5C550DFA55253A3AC9047 /* Build configuration list for PBXProject "Noteket" */;
-			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -166,6 +170,7 @@
 			mainGroup = B6B320E0BB470B8E5EAEE02C;
 			minimizedProjectReferenceProxies = 1;
 			preferredProjectObjectVersion = 77;
+			productRefGroup = A9D62B0F3453E6F8DED3E1B5 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
@@ -233,6 +238,7 @@
 			files = (
 				50F5C313331146EF9A9828CB /* App.swift in Sources */,
 				86F557ED995DA55CFE1154E7 /* Gcm.swift in Sources */,
+				F396D98D81547570C9FDD748 /* NoRaw.cpp in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
