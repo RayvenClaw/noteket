@@ -137,6 +137,11 @@ A new field needs a default value, because older backups do not have it, and a R
 
 Known limits: the app speaks English only (numbers, weeks and currency follow the phone). Some manufacturers stop background work of all apps; backups are then made when you leave the app.
 
+## Responsible AI disclosure
+
+Much of this repository was written with the help of AI coding tools. Most of the critical code, such as the app lock, the encryption, the backups and restoring them, and anything that changes or
+deletes what you have entered, was reviewed by hand, to the best of my ability. Not every line was. If something looks wrong, please say so in an [issue](https://github.com/RayvenClaw/noteket/issues).
+
 ## Licence
 
 Copyright (C) 2026 the noteket authors
