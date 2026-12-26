@@ -4,9 +4,9 @@ import at.linuxio.noteket.backup.Names
 import at.linuxio.noteket.data.*
 import at.linuxio.noteket.logic.*
 import at.linuxio.noteket.ui.Cut
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.LocalTime
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

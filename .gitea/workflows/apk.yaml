@@ -78,7 +78,7 @@ jobs:
       - name: Lint, tests, no network
         run: |
           git archive HEAD | docker run $SANDBOX $CACHE "$IMAGE" sh -euc 'tar -x --no-same-owner
-            ./gradlew --no-daemon --console=plain :app:lintDebug :app:testDebugUnitTest'
+            ./gradlew --no-daemon --console=plain :shared:lintAndroidMain :app:lintDebug :app:testDebugUnitTest'
       # Without the key: nothing that comes from the internet runs next to it.
       - name: Build the APK
         run: |

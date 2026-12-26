@@ -14,10 +14,21 @@ import at.linuxio.noteket.data.Plan
 import at.linuxio.noteket.data.Settings
 import at.linuxio.noteket.remind.AlarmReceiver
 import at.linuxio.noteket.remind.Notices
-import java.time.Instant
-import java.time.LocalDateTime
-import java.time.LocalTime
-import java.time.ZoneId
+import at.linuxio.noteket.logic.of
+import at.linuxio.noteket.logic.now
+import at.linuxio.noteket.logic.plusDays
+import at.linuxio.noteket.logic.minusDays
+import at.linuxio.noteket.logic.plusHours
+import at.linuxio.noteket.logic.minusHours
+import at.linuxio.noteket.logic.minusMinutes
+import at.linuxio.noteket.logic.plusMinutes
+import at.linuxio.noteket.logic.atTime
+import at.linuxio.noteket.logic.toLocalDate
+import at.linuxio.noteket.logic.toLocalTime
+import at.linuxio.noteket.logic.ofMillis
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -34,7 +45,7 @@ class NoticesTest {
     private val alarms = shadowOf(app.getSystemService(AlarmManager::class.java))
     private val shown get() = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.map { it.extras.getString("android.title") }
     // to the minute, and never so that today ends in between
-    private val now = LocalDateTime.now().withHour(12).withMinute(0).withSecond(0).withNano(0)
+    private val now = LocalDate.now().atTime(12, 0)
 
     @Before fun start() {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
@@ -44,7 +55,7 @@ class NoticesTest {
     }
 
     private fun nextAlarm(): LocalDateTime? =
-        alarms.scheduledAlarms.minByOrNull { it.triggerAtMs }?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it.triggerAtMs), ZoneId.systemDefault()) }
+        alarms.scheduledAlarms.minByOrNull { it.triggerAtMs }?.let { LocalDateTime.ofMillis(it.triggerAtMs) }
 
     private fun tablet(at: LocalDateTime) = runBlocking {
         val pet = app.repo.save(Pet(name = "Mimi"))
@@ -111,11 +122,11 @@ class NoticesTest {
         again()
         waitFor { shown == listOf("Mimi: Tablet") }
         // yesterday's, and then today's
-        runBlocking { repeat(2) { app.repo.tick(plan.id, now.withHour(23)) } }
+        runBlocking { repeat(2) { app.repo.tick(plan.id, LocalDateTime(now.date, LocalTime.of(23, 0))) } }
         val next = app.repo.library.value!!.plans.single()
         assertEquals(now.toLocalDate().plusDays(1), next.due)
         // its time has not come yet, although the plan is still open
-        assertEquals(true to false, next.open to app.notices.isUp(next, now.withHour(23)))
+        assertEquals(true to false, next.open to app.notices.isUp(next, LocalDateTime(now.date, LocalTime.of(23, 0))))
         assertEquals(true, app.notices.isUp(next, next.due.atTime(12, 0)))
     }
 

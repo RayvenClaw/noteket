@@ -6,8 +6,9 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
-import java.time.LocalDate
-import java.time.LocalTime
+import at.linuxio.noteket.logic.of
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -173,5 +174,19 @@ class ArchiveTest {
         val read = Archive.read(ByteArrayInputStream(zip("noteket.json" to "{\"library\":{\"pets\":[{\"id\":1,\"name\":\"Rex\",\"species\":\"DRAGON\",\"wings\":2}]},\"new\":true}")), noKey)
         // a species this version does not know becomes the usual one, and the pet is still there
         assertEquals("Rex", read.library.pets.single().name)
+    }
+
+    @Test fun `backups of version 0_5 are read, encrypted or not`() {
+        // written by that version itself; the tests of the iPhone read the same files
+        for (name in listOf("old.zip", "old.noteket")) {
+            var bytes = 0
+            val read = File("../shared/fixtures/$name").inputStream().use { input ->
+                Archive.read(input, { salt, rounds -> Key.make("correct horse 🐈", salt, rounds) }) { packed, from -> bytes += from.readBytes().size.also { assertEquals(packed.size, it.toLong()) } }
+            }
+            assertEquals(listOf("Mimi", "Rex"), read.library.pets.map { it.name }.take(2))
+            assertEquals(3 to 55_403, read.files.size to bytes)
+            assertEquals(Triple("EUR", 3, LocalTime.of(7, 45)), read.settings.run { Triple(currency, hue, remindAt) })
+            assertEquals(null, Archive.flaw(read.library))
+        }
     }
 }

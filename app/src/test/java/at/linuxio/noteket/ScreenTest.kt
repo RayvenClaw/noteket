@@ -23,8 +23,10 @@ import at.linuxio.noteket.ui.Shell
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import java.io.File
-import java.time.LocalDate
-import java.time.LocalTime
+import at.linuxio.noteket.logic.of
+import at.linuxio.noteket.logic.minusDays
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import java.util.Locale
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -140,7 +142,7 @@ class ScreenTest {
         type("You alone (kg)", "70,3")
         see("2,1 kg")
         tap("Save")
-        waitFor("the weight") { library.entries.any { it.value != null && it.value in 2099.9..2100.1 } }
+        waitFor("the weight") { library.entries.any { it.value != null && it.value!! in 2099.9..2100.1 } }
     }
 
     @Test fun `a tablet twice a day, from the plan to the tick`() {

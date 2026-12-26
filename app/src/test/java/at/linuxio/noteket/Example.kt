@@ -7,9 +7,15 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
 import at.linuxio.noteket.data.*
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.LocalTime
+import at.linuxio.noteket.logic.of
+import at.linuxio.noteket.logic.plusDays
+import at.linuxio.noteket.logic.minusDays
+import at.linuxio.noteket.logic.minusMonths
+import at.linuxio.noteket.logic.minusYears
+import at.linuxio.noteket.logic.toLocalDate
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 
 /** A household with some history, for tests and for the pictures in the README. */
 object Example {

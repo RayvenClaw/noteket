@@ -1,8 +1,8 @@
 # noteket
 
-An Android app about your pets: age, weight, health, food, vet visits, vaccinations, medicine, care, photos and what it all costs.
+An app about your pets, for Android and iOS: age, weight, health, food, vet visits, vaccinations, medicine, care, photos and what it all costs.
 Everything stays on the phone. There is no account, no server, no advertising and no statistics, and the app **does not have the permission to use
-the internet**, so Android itself keeps it from sending anything.
+the internet**, so Android itself keeps it from sending anything. iOS knows no such permission; there the app contains nothing that could open a connection, and each build is searched for it.
 
 | | | | |
 |---|---|---|---|
@@ -38,7 +38,7 @@ everything, into `Download/noteket`. Those files stay when the app is removed.
 * **Checked**: each backup is read again from where it lies, and every picture compared with its checksum, before it counts and before an old one is deleted.
 * **Kept**: the newest five (or as many as you choose), and the last one of each of the three months before. Several phones can use the same folder.
 * **Elsewhere**: choose a folder on a memory card, or one that an app like Syncthing copies to your computer. On the phone alone a backup does not help if the phone is lost.
-* **Encrypted** if you set a passphrase: AES-256-GCM, with a key made by PBKDF2-HMAC-SHA256 (600 000 rounds). [`Crypt.kt`](app/src/main/java/at/linuxio/noteket/backup/Crypt.kt) describes the format, and
+* **Encrypted** if you set a passphrase: AES-256-GCM, with a key made by PBKDF2-HMAC-SHA256 (600 000 rounds). [`Crypt.kt`](shared/src/commonMain/kotlin/at/linuxio/noteket/backup/Crypt.kt) describes the format, and
   [`scripts/decrypt.py`](scripts/decrypt.py) opens such a file on a computer without the app. Without the passphrase nobody can, so write it down.
 * **Readable** without the app if you do not: an ordinary ZIP file with `noteket.json` and your pictures.
 * **Told**: if backups do not work, the start page says so and why, and after two days a notification does.
@@ -62,19 +62,43 @@ After a new installation choose *Restore a backup instead*, *Choose a file*, and
 * A backup from elsewhere is looked at before anything of it is used: it cannot name files outside of the app, and what is impossible is refused.
 * Calling, maps, mail, the calendar and sharing open another app, and only when you tap on them.
 
+## On an iPhone
+
+The same app from the same code, for iOS 17 or newer. A backup of one kind of phone can be restored on the other, encrypted ones too. Some things are different, because iOS is:
+
+* **Backups** go to *On My iPhone/noteket*, which the app Files shows, and a computer at the other end of a cable. **They go with the app if it is removed**, so choose another folder, e.g. on a USB stick. A folder in iCloud is refused.
+  They are made when you leave the app, and at night while the phone is charged.
+* **Reminders**: iOS keeps the next 60 of them. They are handed over anew whenever the app runs; whoever does not open it for a very long time, with very many plans, gets no more after those.
+* iCloud's backup of the phone, and that of a computer, leave the app out. To move to a new iPhone, take a backup along.
+* Screenshots cannot be forbidden; what the app switcher shows can be hidden.
+* There is no widget, and no entry in the share sheet of other apps. *Open in noteket* does the same for one picture or PDF.
+
 ## Installing
 
 Android 10 or newer. Copy `noteket-v….apk` to the phone and open it.
+
+### Installing on an iPhone
+
+`noteket-v…-unsigned.ipa` is not signed, and an iPhone takes only what is. Sign it with your own Apple ID, e.g. with [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io) (free, to be renewed every 7 days), or
+open `ios/Noteket.xcodeproj` in Xcode, choose your team under *Signing & Capabilities*, and run it. The App Store and TestFlight need a paid membership of Apple.
 
 ## Developing
 
 Nothing but docker is needed; the first run builds the toolchain image and downloads the dependencies.
 
 ```sh
-sh scripts/check.sh                                       # lint, all tests, no network permission
+sh scripts/check.sh                                       # lint, all tests, no network permission, and iOS can be compiled
 sh scripts/check.sh -Pscreenshots=/src/app/build/shots    # and pictures of every page, light, dark and with large letters
 sh scripts/new-signing-key.sh ~/noteket-key               # once; keep a copy of it
 KEY=~/noteket-key sh scripts/build-apk.sh 0.1.0           # the signed APK
+```
+
+For iOS everything can be written and compiled with docker as well, but only a Mac with Xcode and a JDK 21 can put the app together and run it:
+
+```sh
+sh scripts/check-ios.sh                                   # the tests in the simulator
+sh scripts/build-ipa.sh 0.1.0                             # the IPA, not signed
+sh scripts/make-xcodeproj.sh                              # after a change of ios/project.yml; needs XcodeGen
 ```
 
 Android installs an update only if it is signed with the same key as the app that is there, so do not lose it.
@@ -90,10 +114,17 @@ the tag. The version comes from the tag. It needs these secrets of the repositor
 | `ANDROID_KEYSTORE_PASSWORD` | `cat ~/noteket-key/password` |
 | `RELEASE_TOKEN` | only if the last step may not write the release: an access token with `write:repository` |
 
-The runner needs the label `ubuntu-latest` and docker inside its jobs. With another key than that of the earlier releases it stops before it builds; `CERTIFICATE` in the workflow says which one it is.
+[`ios.yaml`](.gitea/workflows/ios.yaml) does the same for iOS, and can also be started by hand. On the usual runner it compiles everything that is for iOS. The IPA needs **a runner on a Mac** with Xcode and a JDK 21: register
+[act_runner](https://docs.gitea.com/usage/actions/act-runner) there with a label of the form `macos:host`, and set the variable `IOS_RUNNER` of the repository (*Settings, Actions, Variables*) to `macos`. Without it that job is skipped, with a warning.
+
+The runner of the APK needs the label `ubuntu-latest` and docker inside its jobs. With another key than that of the earlier releases it stops before it builds; `CERTIFICATE` in the workflow says which one it is.
+
+The code is in `shared/`: `commonMain` is the app, `androidMain` and `iosMain` are what each phone does in its own way. `app/` is the shell for Android with its alarm, notifications and widget, and all tests that need no iPhone;
+`ios/` is the one for iOS, with a few lines of Swift.
 
 | Folder | What is in it |
 |---|---|
+| `phone/` | what the app needs of a phone, as interfaces: files, ZIP, cryptography, numbers, pictures, other apps |
 | `data/` | the tables, the database, pictures, settings; `Repo` is the only way to change something |
 | `logic/` | everything that can be computed without a phone: ages, schedules, reminders, stocks, weights |
 | `backup/` | the format of backups, encryption, the places they go to, and the job that makes them |

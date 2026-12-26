@@ -6,8 +6,6 @@ import org.gradle.api.tasks.TaskAction
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
-    alias(libs.plugins.serialization)
-    alias(libs.plugins.ksp)
     alias(libs.plugins.roborazzi)
 }
 
@@ -93,25 +91,19 @@ android {
     }
 }
 
-ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
-}
-
 dependencies {
+    implementation(project(":shared"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
-    implementation(libs.compose.material3)
     implementation(libs.activity.compose)
     implementation(libs.core)
-    implementation(libs.room.runtime)
-    implementation(libs.room.ktx)
-    implementation(libs.serialization.json)
     implementation(libs.coroutines.android)
-    ksp(libs.room.compiler)
 
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.junit)
+    testImplementation(libs.room.runtime)
+    testImplementation(libs.serialization.json)
     testImplementation(libs.androidx.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.coroutines.test)

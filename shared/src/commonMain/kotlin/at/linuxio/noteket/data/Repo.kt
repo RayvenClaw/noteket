@@ -1,0 +1,269 @@
+package at.linuxio.noteket.data
+
+import at.linuxio.noteket.logic.advance
+import at.linuxio.noteket.logic.heading
+import at.linuxio.noteket.logic.headline
+import at.linuxio.noteket.logic.minusDays
+import at.linuxio.noteket.logic.minute
+import at.linuxio.noteket.logic.name
+import at.linuxio.noteket.logic.now
+import at.linuxio.noteket.logic.plain
+import at.linuxio.noteket.logic.tick
+import at.linuxio.noteket.logic.toLocalDate
+import at.linuxio.noteket.logic.toLocalTime
+import at.linuxio.noteket.logic.usualReminders
+import at.linuxio.noteket.phone.IOException
+import at.linuxio.noteket.phone.diskThreads
+import at.linuxio.noteket.phone.millis
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+
+/** Puts things back as they were before. */
+typealias Undo = suspend () -> Unit
+
+/** When something that was entered is to be done again. */
+data class Again(val due: LocalDate, val time: LocalTime? = null, val every: Int = 0, val unit: Every = Every.MONTH)
+
+/**
+ * The one way to read and change things. All of it is kept in memory: a life with several pets is a few thousand
+ * entries, and so every page, the search, the reminders and the backup look at the same, whole picture.
+ */
+class Repo(private val db: Db, private val files: Files, private val store: Store, val trash: Trash) {
+    private val tables = db.tables()
+    private val _library = MutableStateFlow<Library?>(null)
+    /** null until it has been read. */
+    val library: StateFlow<Library?> = _library.asStateFlow()
+
+    /** Is told about every new state, e.g. to set the next alarm. */
+    var onChange: suspend (Library) -> Unit = {}
+
+    private val lock = Mutex()
+
+    suspend fun load(): Library = _library.value ?: lock.withLock { _library.value ?: refresh() }
+
+    private suspend fun refresh(): Library {
+        val old = _library.value
+        val new = withContext(diskThreads) { tables.library().like(old).ready() }
+        _library.value = new
+        // alarms and the widget: nothing the screen should wait for
+        withContext(Dispatchers.Default) { onChange(new) }
+        return new
+    }
+
+    suspend fun now(): Library = library.filterNotNull().first()
+
+    /** All of it or nothing, also if the phone ends the app in the middle; and whoever asked for it may be gone by then. */
+    private suspend fun <T> change(work: suspend (Library) -> T): T = withContext(NonCancellable) { lock.withLock {
+        val before = _library.value ?: withContext(diskThreads) { tables.library() }
+        val result = db.whole { work(before) }
+        store.memory { it.copy(changed = maxOf(millis(), it.changed + 1)) }
+        refresh()
+        result
+    } }
+
+    /** Room answers -1 if the row was there already. */
+    private fun rowId(answer: Long, old: Long) = if (answer == -1L) old else answer
+
+    /** Deletes, but keeps it in the trash for some weeks. */
+    private suspend fun discard(title: String, gone: Library): Undo {
+        val kept = withContext(diskThreads) { trash.keep(title, gone) }
+        tables.remove(gone)
+        return { bringBack(kept) }
+    }
+
+    /** Out of the trash again. What belongs to a pet needs that pet. */
+    suspend fun bringBack(gone: Gone) {
+        val all = load()
+        val pets = (all.pets + gone.what.pets).map { it.id }.toSet()
+        val needs = gone.what.run { entries.map { it.petId } + plans.map { it.petId } + diets.map { it.petId } + attachments.filter { it.owner == Owner.PET }.map { it.ownerId } }
+        // a food goes on without a pet that is not there any more
+        if (gone.what.foods.isEmpty() && needs.any { it !in pets }) throw IOException("The pet it belongs to is deleted as well. Bring that back first.")
+        change { tables.put(gone.what.copy(diets = gone.what.diets.filter { it.petId in pets })) }
+        trash.drop(gone.id)
+    }
+
+    private fun undo(added: Library = Library(), old: Library = Library()): Undo = { change { tables.remove(added); tables.put(old) } }
+
+    // ---- pets ----
+
+    suspend fun save(pet: Pet): Long = change { all ->
+        val new = if (pet.id == 0L) pet.copy(position = (all.pets.maxOfOrNull { it.position } ?: 0) + 1) else pet
+        rowId(tables.put(new), pet.id)
+    }
+
+    suspend fun order(pets: List<Pet>) = change { tables.putPets(pets.mapIndexed { i, pet -> pet.copy(position = i + 1) }) }
+
+    /** With all that is about it. */
+    suspend fun removePet(petId: Long): Undo = change { all ->
+        val entries = all.entries.filter { it.petId == petId }
+        val of = entries.map { it.id }.toSet()
+        val gone = Library(
+            pets = all.pets.filter { it.id == petId },
+            entries = entries,
+            plans = all.plans.filter { it.petId == petId },
+            diets = all.diets.filter { it.petId == petId },
+            attachments = all.attachments.filter { if (it.owner == Owner.PET) it.ownerId == petId else it.ownerId in of },
+        )
+        discard(all.pet(petId)?.name.orEmpty(), gone)
+    }
+
+    // ---- entries ----
+
+    /**
+     * Saves an entry with its pictures, for one pet or the same for several. If it was ticked off from a plan, the plan
+     * goes on; [again] makes or moves the plan for the next time.
+     */
+    suspend fun save(entry: Entry, pets: List<Long>, attachments: List<Attachment>, again: Again? = null, now: LocalDateTime = LocalDateTime.now()): Long =
+        change { all ->
+            var first = 0L
+            for ((i, petId) in pets.distinct().withIndex()) {
+                // only the first one is the entry that was opened; the others are new
+                val old = if (i == 0) all.entry(entry.id) else null
+                val of = if (entry.planId == null) null else all.plan(entry.planId)?.takeIf { it.petId == petId }
+                val planId = if (old == null) follow(all, entry.copy(petId = petId), of, again, now) else entry.planId
+                val saved = entry.copy(id = old?.id ?: 0, petId = petId, planId = planId)
+                val id = rowId(tables.put(saved), saved.id)
+                if (i == 0) first = id
+                val had = if (old == null) emptyList() else all.files(Owner.ENTRY, id)
+                val keep = attachments.map { it.file }.toSet()
+                tables.removeAttachments(had.filter { it.file !in keep })
+                val there = had.map { it.file }.toSet()
+                tables.putAttachments(attachments.filter { it.file !in there }.map { it.copy(id = 0, owner = Owner.ENTRY, ownerId = id) })
+            }
+            first
+        }
+
+    /** What becomes of the plan when an entry of its kind is made. */
+    private suspend fun follow(all: Library, entry: Entry, from: Plan?, again: Again?, now: LocalDateTime): Long? {
+        if (again == null) {
+            if (from != null) tables.put(from.tick(now))
+            return from?.id
+        }
+        // the booster of the same vaccination is one plan, however often it is given
+        val plan = from ?: all.plans.firstOrNull {
+            it.petId == entry.petId && it.kind == entry.kind && !it.done && plain(it.name) == plain(entry.title.ifBlank { entry.kind.label })
+        }
+        val new = (plan ?: Plan(petId = entry.petId, kind = entry.kind, title = entry.title, dose = entry.dose, vetId = entry.vetId, before = usualReminders(entry.kind)))
+            .copy(due = again.due, dueTime = again.time, times = emptyList(), anchor = again.due, every = again.every, unit = again.unit, fromDone = again.every > 0, done = false, paused = false)
+        return rowId(tables.put(new), new.id)
+    }
+
+    suspend fun removeEntry(entryId: Long): Undo = change { all ->
+        val entry = all.entry(entryId)
+        val title = listOfNotNull(all.pet(entry?.petId)?.name, entry?.heading(store.settings.value.imperial)).joinToString(": ")
+        discard(title, Library(entries = listOfNotNull(entry), attachments = all.files(Owner.ENTRY, entryId)))
+    }
+
+    // ---- plans ----
+
+    suspend fun save(plan: Plan, pets: List<Long>): Long = change { all ->
+        var first = 0L
+        for ((i, petId) in pets.distinct().withIndex()) {
+            val saved = plan.copy(id = if (i == 0) plan.id else 0, petId = petId)
+            val id = rowId(tables.put(saved), saved.id)
+            if (i == 0) first = id
+        }
+        first
+    }
+
+    /** Done: it becomes an entry, and the plan goes on. */
+    suspend fun tick(planId: Long, now: LocalDateTime = LocalDateTime.now()): Undo? = change { all ->
+        val plan = all.plan(planId)?.takeIf { !it.done } ?: return@change null
+        val entry = Entry(
+            petId = plan.petId, kind = plan.kind, date = now.toLocalDate(), time = now.toLocalTime().minute(),
+            title = plan.title, dose = plan.dose, vetId = plan.vetId, planId = plan.id,
+        )
+        val id = tables.put(entry)
+        tables.put(plan.tick(now))
+        undo(added = Library(entries = listOf(entry.copy(id = id))), old = Library(plans = listOf(plan)))
+    }
+
+    /** Left out this time. */
+    suspend fun skip(planId: Long, now: LocalDateTime = LocalDateTime.now()): Undo? = change { all ->
+        val plan = all.plan(planId)?.takeIf { !it.done } ?: return@change null
+        tables.put(plan.advance(now))
+        undo(old = Library(plans = listOf(plan)))
+    }
+
+    /** Not today: this one time on another day. What comes after it stays where it is. */
+    suspend fun postpone(planId: Long, to: LocalDate): Undo? = change { all ->
+        val plan = all.plan(planId)?.takeIf { !it.done } ?: return@change null
+        tables.put(plan.copy(due = to))
+        undo(old = Library(plans = listOf(plan)))
+    }
+
+    suspend fun removePlan(planId: Long): Undo = change { all ->
+        discard(all.plan(planId)?.let(all::headline).orEmpty(), Library(plans = all.plans.filter { it.id == planId }))
+    }
+
+    // ---- food ----
+
+    /** Saves a food and who gets it: [diets] are all of its diets that run now, those that are missing end. */
+    suspend fun save(food: Food, diets: List<Diet>, today: LocalDate = LocalDate.now()): Long = change { all ->
+        val id = rowId(tables.put(food), food.id)
+        val before = all.diets.filter { it.foodId == id && (it.until == null || it.until >= today) }
+        for (diet in diets) {
+            val old = before.firstOrNull { it.id == diet.id }
+            if (old != null && old.since < today && old.perDay != diet.perDay) {
+                // another amount from today on; what was eaten until now stays what it was
+                tables.put(old.copy(until = today.minusDays(1)))
+                tables.put(diet.copy(id = 0, foodId = id, since = today))
+            } else {
+                tables.put(diet.copy(foodId = id))
+            }
+        }
+        for (old in before.filter { old -> diets.none { it.id == old.id } }) {
+            if (old.since >= today) tables.removeDiets(listOf(old)) else tables.put(old.copy(until = today.minusDays(1)))
+        }
+        id
+    }
+
+    suspend fun save(diet: Diet): Long = change { rowId(tables.put(diet), diet.id) }
+
+    suspend fun removeFood(foodId: Long): Undo = change { all ->
+        discard(all.food(foodId)?.name.orEmpty(), Library(foods = all.foods.filter { it.id == foodId }, diets = all.diets.filter { it.foodId == foodId }))
+    }
+
+    // ---- contacts and papers ----
+
+    suspend fun save(vet: Vet): Long = change { rowId(tables.put(vet), vet.id) }
+
+    suspend fun removeVet(vetId: Long): Undo = change { all ->
+        discard(all.vet(vetId)?.name.orEmpty(), Library(vets = all.vets.filter { it.id == vetId }))
+    }
+
+    suspend fun addPapers(petId: Long, papers: List<Attachment>) =
+        change { tables.putAttachments(papers.map { it.copy(id = 0, owner = Owner.PET, ownerId = petId) }) }
+
+    suspend fun removeAttachment(id: Long): Undo = change { all ->
+        val gone = all.attachments.filter { it.id == id }
+        discard(listOfNotNull(all.pet(gone.firstOrNull()?.ownerId)?.name, gone.firstOrNull()?.name?.ifEmpty { "Picture" }).joinToString(": "), Library(attachments = gone))
+    }
+
+    // ---- all of it ----
+
+    /** The trash goes with what it came from: its numbers could mean something else in another library. */
+    suspend fun replace(all: Library) {
+        change { tables.replace(all) }
+        withContext(diskThreads) { trash.empty() }
+    }
+
+    /** Deletes the files nothing refers to any more. */
+    suspend fun clean() = lock.withLock {
+        withContext(diskThreads) {
+            trash.clean()
+            files.clean(tables.library().fileNames() + trash.fileNames())
+        }
+    }
+}

@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "noteket"
-include(":app")
+include(":shared", ":app")

@@ -16,24 +16,27 @@ import androidx.core.net.toUri
 import at.linuxio.noteket.App
 import at.linuxio.noteket.MainActivity
 import at.linuxio.noteket.R
+import at.linuxio.noteket.Reminders
 import at.linuxio.noteket.data.Kind
 import at.linuxio.noteket.data.Library
 import at.linuxio.noteket.data.Plan
 import at.linuxio.noteket.data.Store
 import at.linuxio.noteket.logic.Moment
 import at.linuxio.noteket.logic.headline
+import at.linuxio.noteket.logic.isUp
 import at.linuxio.noteket.logic.moments
+import at.linuxio.noteket.logic.needsForm
+import at.linuxio.noteket.logic.now
+import at.linuxio.noteket.logic.ofWall
+import at.linuxio.noteket.logic.plusHours
 import at.linuxio.noteket.logic.text
-import java.time.LocalDateTime
-import java.time.ZoneId
-import java.time.ZoneOffset
+import at.linuxio.noteket.logic.toMillis
+import at.linuxio.noteket.logic.toWall
 import kotlinx.coroutines.launch
-
-/** These are done by saying what happened, so a tap on "Done" opens the form. */
-fun needsForm(kind: Kind) = kind == Kind.VET || kind == Kind.VACCINE || kind == Kind.WEIGHT || kind == Kind.MEASURE
+import kotlinx.datetime.LocalDateTime
 
 /** Sets one alarm for the next thing to tell, and tells it. */
-class Notices(private val context: Context, private val store: Store) {
+class Notices(private val context: Context, private val store: Store) : Reminders {
     private val alarms = context.getSystemService(AlarmManager::class.java)
     private val manager = NotificationManagerCompat.from(context)
 
@@ -46,10 +49,12 @@ class Notices(private val context: Context, private val store: Store) {
         )
     }
 
-    fun allowed() = manager.areNotificationsEnabled() &&
+    override fun look(then: (Boolean) -> Unit) = then(allowed())
+
+    override fun allowed() = manager.areNotificationsEnabled() &&
         (Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
 
-    private fun local(seconds: Long) = LocalDateTime.ofEpochSecond(seconds, 0, ZoneOffset.UTC)
+    private fun local(seconds: Long) = LocalDateTime.ofWall(seconds)
 
     /** Up to when everything has been told; after a journey west that would lie in the future. */
     private fun toldUntil(now: LocalDateTime): LocalDateTime {
@@ -61,7 +66,7 @@ class Notices(private val context: Context, private val store: Store) {
 
     /** It is time to speak of it. One that was ticked off meanwhile and comes again tomorrow is not. */
     fun isUp(plan: Plan, now: LocalDateTime = LocalDateTime.now()) =
-        plan.open && plan.due.atTime(plan.dueTime ?: store.settings.value.remindAt).minusMinutes((plan.before.maxOrNull() ?: 0).toLong()) <= now
+        plan.isUp(store.settings.value.remindAt, now)
 
     /** After every change, after a restart, and when the clock is set. */
     fun schedule(library: Library, now: LocalDateTime = LocalDateTime.now()) {
@@ -79,7 +84,7 @@ class Notices(private val context: Context, private val store: Store) {
     }
 
     private fun setAlarm(at: LocalDateTime, intent: PendingIntent) {
-        val millis = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val millis = at.toMillis()
         if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) {
             alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, intent)
         } else {
@@ -87,7 +92,7 @@ class Notices(private val context: Context, private val store: Store) {
         }
     }
 
-    private fun told(until: LocalDateTime) = store.memory { it.copy(toldUntil = until.toEpochSecond(ZoneOffset.UTC)) }
+    private fun told(until: LocalDateTime) = store.memory { it.copy(toldUntil = until.toWall()) }
 
     /** Tells what has become due since the last time, each thing once, and waits for the next. */
     fun tell(library: Library, now: LocalDateTime = LocalDateTime.now()) {
@@ -112,7 +117,7 @@ class Notices(private val context: Context, private val store: Store) {
         val reminder = plan != null && moment.tag.startsWith("plan-")
         val open = when {
             reminder -> page(MainActivity.PLAN, plan.id)
-            moment.petId != null -> page(MainActivity.PET, moment.petId)
+            moment.petId != null -> page(MainActivity.PET, moment.petId!!)
             else -> page(MainActivity.FOOD, moment.tag.substringAfter('-').toLongOrNull() ?: 0)
         }
         val notice = NotificationCompat.Builder(context, DUE)
@@ -142,7 +147,7 @@ class Notices(private val context: Context, private val store: Store) {
         }
     }
 
-    fun done(planId: Long) = manager.cancel("plan-$planId", 0)
+    override fun done(planId: Long) = manager.cancel("plan-$planId", 0)
 
     fun later(planId: Long) {
         done(planId)

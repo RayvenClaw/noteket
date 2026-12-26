@@ -1,4 +1,6 @@
 .gradle/
+xcuserdata/
+*.ipa
 .kotlin/
 build/
 local.properties

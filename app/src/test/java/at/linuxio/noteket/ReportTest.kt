@@ -7,12 +7,17 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import at.linuxio.noteket.data.*
 import at.linuxio.noteket.report.Part
+import at.linuxio.noteket.report.CanvasSheet
 import at.linuxio.noteket.report.HEIGHT
 import at.linuxio.noteket.report.Pages
+import at.linuxio.noteket.report.Sheet
 import at.linuxio.noteket.report.WIDTH
 import at.linuxio.noteket.report.drawReport
 import java.io.File
-import java.time.LocalDate
+import at.linuxio.noteket.logic.of
+import at.linuxio.noteket.logic.plusDays
+import at.linuxio.noteket.logic.toLocalDate
+import kotlinx.datetime.LocalDate
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -28,12 +33,12 @@ class ReportTest {
         val all = mutableListOf<Bitmap>()
         var open = 0
         drawReport(object : Pages {
-            override fun start(number: Int): Canvas {
+            override fun start(number: Int): Sheet {
                 assertEquals("one page after the other", 0, open++)
                 assertEquals(all.size + 1, number)
                 val page = Bitmap.createBitmap(WIDTH * 2, HEIGHT * 2, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
                 all += page
-                return Canvas(page).apply { scale(2f, 2f) }
+                return CanvasSheet(Canvas(page).apply { scale(2f, 2f) })
             }
             override fun finish() { open-- }
         }, library, pet, Part.entries.toSet(), null, today, Settings(currency = "EUR", imperial = false), photo)

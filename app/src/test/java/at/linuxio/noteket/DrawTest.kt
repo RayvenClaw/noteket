@@ -9,7 +9,10 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import at.linuxio.noteket.data.*
 import at.linuxio.noteket.ui.*
-import java.time.LocalTime
+import at.linuxio.noteket.logic.NOON
+import at.linuxio.noteket.logic.minusDays
+import at.linuxio.noteket.logic.toLocalDate
+import kotlinx.datetime.LocalTime
 import kotlin.system.measureNanoTime
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule

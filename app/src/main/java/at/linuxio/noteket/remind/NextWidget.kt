@@ -12,11 +12,14 @@ import at.linuxio.noteket.App
 import at.linuxio.noteket.MainActivity
 import at.linuxio.noteket.R
 import at.linuxio.noteket.data.Library
+import at.linuxio.noteket.logic.atTime
 import at.linuxio.noteket.logic.headline
 import at.linuxio.noteket.logic.near
+import at.linuxio.noteket.logic.now
 import at.linuxio.noteket.logic.overdue
-import java.time.LocalDateTime
+import at.linuxio.noteket.logic.toLocalDate
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDateTime
 
 /** What is due next, on the home screen. */
 class NextWidget : AppWidgetProvider() {
