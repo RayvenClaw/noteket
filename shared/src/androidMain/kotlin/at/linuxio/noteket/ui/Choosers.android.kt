@@ -10,8 +10,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.CancellationSignal
 import android.provider.DocumentsContract
+import android.view.ViewGroup
 import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.PickVisualMediaRequest
@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -42,7 +43,6 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.OutputStream
 import java.util.UUID
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -187,22 +187,20 @@ private fun Lock.ask(activity: Activity, title: String, done: () -> Unit) {
 @Composable
 actual fun BackHandler(enabled: Boolean, onBack: () -> Unit) = androidx.activity.compose.BackHandler(enabled, onBack)
 
-@Composable
-actual fun BackGesture(enabled: Boolean, onMove: suspend (Float) -> Unit, onBack: () -> Unit, onStay: () -> Unit) = PredictiveBackHandler(enabled) { gesture ->
-    try {
-        gesture.collect { onMove(it.progress) }
-        onBack()
-    } catch (e: CancellationException) {
-        onStay()
-        throw e
-    }
-}
-
 actual val wholeScreen = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
 
 @Composable
 actual fun DialogBars(dark: Boolean) {
     val view = LocalView.current
+    // before its first picture: how it comes and what it dims is drawn in it, and the phone shall add nothing of its own
+    DisposableEffect(view) {
+        (view.parent as? DialogWindowProvider)?.window?.run {
+            setWindowAnimations(0)
+            setDimAmount(0f)
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+        onDispose { }
+    }
     LaunchedEffect(view, dark) {
         val window = (view.parent as? DialogWindowProvider)?.window ?: return@LaunchedEffect
         WindowCompat.getInsetsController(window, view).run {

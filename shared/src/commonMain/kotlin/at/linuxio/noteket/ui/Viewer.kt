@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -57,6 +58,7 @@ import at.linuxio.noteket.phone.diskThreads
 import at.linuxio.noteket.phone.high
 import at.linuxio.noteket.phone.image
 import at.linuxio.noteket.phone.wide
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -76,13 +78,11 @@ fun ViewerPage(names: List<String>, start: Int) {
     val entry = library.attachments.firstOrNull { it.file == name && it.owner == Owner.ENTRY }?.let { library.entry(it.ownerId) }
     val pet = library.pet(entry?.petId ?: paper?.ownerId)
     var cutting by rememberSaveable { mutableStateOf<String?>(null) }
-    cutting?.let { from ->
-        CropDialog(from, { cutting = null }) { made ->
-            cutting = null
-            if (pet != null) shell.act("This is ${pet.name}'s picture now") {
-                shell.repo.save(pet.copy(photo = made.file))
-                suspend { shell.repo.save(pet) }
-            }
+    CropDialog(cutting, { cutting = null }) { made ->
+        cutting = null
+        if (pet != null) shell.act("This is ${pet.name}'s picture now") {
+            shell.repo.save(pet.copy(photo = made.file))
+            suspend { shell.repo.save(pet) }
         }
     }
     // pushed down far enough it closes, as pictures do everywhere
@@ -92,7 +92,7 @@ fun ViewerPage(names: List<String>, start: Int) {
     Column(
         Modifier.fillMaxSize().draggable(
             rememberDraggableState { by -> scope.launch { pushed.snapTo((pushed.value + by).coerceAtLeast(0f)) } }, Orientation.Vertical, enabled = !zoomed && !name.endsWith(".pdf"),
-            onDragStopped = { speed -> if (pushed.value > far || speed > 3000 && pushed.value > far / 4) shell.back() else pushed.animateTo(0f, tween(Motion.GO, easing = Motion.rest)) },
+            onDragStopped = { speed -> if (pushed.value > far || speed > 3000 && pushed.value > far / 4) shell.back() else pushed.animateTo(0f, tween(Motion.GO, easing = Motion.settle)) },
         ),
     ) {
         TopBar(if (names.size > 1) "${pager.currentPage + 1} of ${names.size}" else library.attachments.firstOrNull { it.file == name }?.name.orEmpty(), { shell.back() }) {
@@ -118,14 +118,25 @@ fun ViewerPage(names: List<String>, start: Int) {
 private fun ZoomPicture(name: String, current: Boolean, onZoom: (Boolean) -> Unit) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
-    LaunchedEffect(scale > 1f, current) { if (current) onZoom(scale > 1f) else { scale = 1f; offset = Offset.Zero } }
+    val scope = rememberCoroutineScope()
+    var glide by remember { mutableStateOf<Job?>(null) }
+    /** One sees the way there. */
+    fun glideTo(large: Float, place: Offset) {
+        val (fromScale, fromOffset) = scale to offset
+        glide?.cancel()
+        glide = scope.launch {
+            pace(Motion.COME) {
+                val way = Motion.way.transform(it)
+                scale = fromScale + (large - fromScale) * way
+                offset = lerp(fromOffset, place, way)
+            }
+        }
+    }
+    LaunchedEffect(scale > 1f, current) { if (current) onZoom(scale > 1f) else { glide?.cancel(); scale = 1f; offset = Offset.Zero } }
     Box(
         Modifier.fillMaxSize().pointerInput(Unit) {
             detectTapGestures(onDoubleTap = { at ->
-                if (scale > 1f) { scale = 1f; offset = Offset.Zero } else {
-                    scale = 2.5f
-                    offset = (Offset(size.width / 2f, size.height / 2f) - at) * 1.5f
-                }
+                if (scale > 1f) glideTo(1f, Offset.Zero) else glideTo(2.5f, (Offset(size.width / 2f, size.height / 2f) - at) * 1.5f)
             })
         }.pointerInput(Unit) {
             awaitEachGesture {
@@ -133,10 +144,13 @@ private fun ZoomPicture(name: String, current: Boolean, onZoom: (Boolean) -> Uni
                 do {
                     val event = awaitPointerEvent()
                     val zoom = event.calculateZoom()
-                    if (event.changes.size > 1 || scale > 1f) {
+                    val pan = event.calculatePan()
+                    if ((event.changes.size > 1 || scale > 1f) && (zoom != 1f || pan != Offset.Zero)) {
+                        // the fingers have it now
+                        glide?.cancel()
                         val next = (scale * zoom).coerceIn(1f, 6f)
                         val middle = event.calculateCentroid(false).let { if (it == Offset.Unspecified) Offset.Zero else it - Offset(size.width / 2f, size.height / 2f) }
-                        val moved = (offset - middle) * (next / scale) + middle + event.calculatePan()
+                        val moved = (offset - middle) * (next / scale) + middle + pan
                         val room = Offset(size.width * (next - 1) / 2, size.height * (next - 1) / 2)
                         scale = next
                         offset = Offset(moved.x.coerceIn(-room.x, room.x), moved.y.coerceIn(-room.y, room.y))

@@ -19,7 +19,7 @@ An app about pets for Android and iOS, in Kotlin and Compose Multiplatform. `REA
 - **What can be deleted can be taken back**: at once (`Shell.act`) and for 30 days (`Repo.discard`, `Trash`). What was typed is not lost without a question (`FormPage`).
 - **Nothing that grows with the number of entries runs on the main thread** (search, grouping, reading). `BigTest` prints how long things take with 15,000 entries.
 - **A late answer closes only its own page**: after something was saved it is `Shell.leave(spot)`, not `Shell.back()`; somebody may have gone on meanwhile.
-- **Page movements count pictures, not the clock** (`come` in `ui/Frame.kt`), or the slow first picture swallows them.
+- **Everything moves in the app's own way**: pages, sheets and questions come and go with what is in `ui/Moves.kt`, not with Material's own or `AnimatedContent`. The movements count pictures, not the clock (`pace`), or the slow first picture swallows them.
 - **`Archive.flaw` is asked only before restoring**, never when a backup is made: whatever somebody has typed must be possible to back up.
 - **Whoever starts another app for a result uses `Shell.fetch` (Android) or `Shell.open`**, or the app lock shuts the app behind them.
 

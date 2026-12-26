@@ -8,6 +8,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import java.util.Locale
+import at.linuxio.noteket.ui.Motion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -366,8 +367,13 @@ class LogicTest {
         assertEquals(after.x - 50, after.moved(50f, 0f, 1f, 1000, 1000).x, 0.01f)
     }
 
-    @Test fun `a page is where the finger is`() {
-        for (way in listOf(0f, 0.1f, 0.3f, 0.6f, 1f)) assertEquals(way, at.linuxio.noteket.ui.Motion.rest.transform(at.linuxio.noteket.ui.Motion.moment(way)), 0.01f)
+    @Test fun `every movement begins at its beginning and never goes back`() {
+        for (way in listOf(Motion.rest, Motion.settle, Motion.way, Motion.off)) {
+            val steps = (0..20).map { way.transform(it / 20f) }
+            assertEquals(0f, steps.first(), 0.001f)
+            assertEquals(1f, steps.last(), 0.001f)
+            assertEquals(steps.sorted(), steps)
+        }
     }
 
     // ---- names of backups ----

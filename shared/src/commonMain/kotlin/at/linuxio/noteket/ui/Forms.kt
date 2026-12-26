@@ -80,7 +80,7 @@ fun WeightField(label: String, text: String, unit: WeightUnit, modifier: Modifie
     trailing = {
         Row(Modifier.padding(4.dp)) {
             for (u in WeightUnit.of(settings.imperial)) Box(
-                Modifier.size(46.dp, 40.dp).tap(CircleShape, if (u == unit) look.accentSoft else null) { onUnit(u) }.semantics { selected = u == unit; contentDescription = u.label }, Alignment.Center,
+                Modifier.size(46.dp, 40.dp).tap(CircleShape, eased(if (u == unit) look.accentSoft else look.accentSoft.copy(alpha = 0f))) { onUnit(u) }.semantics { selected = u == unit; contentDescription = u.label }, Alignment.Center,
             ) { Text(u.label, color = if (u == unit) look.accentText else look.muted, style = Type.tab) }
         }
     },
@@ -126,7 +126,7 @@ fun PetForm(id: Long) {
     // which picture lies under the circle
     var cutting by rememberSaveable { mutableStateOf<String?>(null) }
     val taking = rememberTaking(many = false) { taken -> cutting = taken.first().file }
-    cutting?.let { name -> CropDialog(name, { cutting = null }) { cutting = null; pet = pet.copy(photo = it.file) } }
+    CropDialog(cutting, { cutting = null }) { cutting = null; pet = pet.copy(photo = it.file) }
 
     FormPage(
         if (old == null) "New pet" else "Edit ${old.name}", pet != initial || weightsChanged, if (pet.name.isBlank()) "Give it a name first." else if (wrong) "Look at the target weight again." else null,

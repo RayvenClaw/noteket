@@ -31,10 +31,10 @@ import at.linuxio.noteket.logic.heading
 import at.linuxio.noteket.logic.money
 import at.linuxio.noteket.logic.name
 import at.linuxio.noteket.logic.near
+import at.linuxio.noteket.logic.needsForm
 import at.linuxio.noteket.logic.overdue
 import at.linuxio.noteket.logic.parts
 import at.linuxio.noteket.logic.rhythm
-import at.linuxio.noteket.logic.needsForm
 
 fun kindIcon(kind: Kind): ImageVector = when (kind) {
     Kind.WEIGHT -> Icons.Weight
@@ -120,7 +120,7 @@ fun PlanRow(plan: Plan, modifier: Modifier = Modifier, withPet: Boolean = true, 
     val pet = library.pet(plan.petId)
     val late = plan.overdue(now)
     val form = needsForm(plan.kind)
-    Pushable(plan.open && !plain, RoundedCornerShape(Sizes.card), modifier, { shell.finish(library, plan) }) { Row(
+    Leaving(plan, plan.open && !form, plan.open && !plain, RoundedCornerShape(if (plain) 8.dp else Sizes.card), modifier, { shell.finish(library, plan) }) { done -> Row(
         Modifier.fillMaxWidth().heightIn(min = if (plain) 60.dp else 76.dp)
             .tap(RoundedCornerShape(if (plain) 8.dp else Sizes.card), if (plain) null else look.surface) { shell.go(Page.OnePlan(plan.id)) }
             .padding(horizontal = if (plain) 0.dp else 10.dp, vertical = if (plain) 8.dp else 10.dp),
@@ -137,7 +137,7 @@ fun PlanRow(plan: Plan, modifier: Modifier = Modifier, withPet: Boolean = true, 
             val more = parts(if (plan.title.isNotBlank()) planLabel(plan.kind) else null, if (plan.every > 0) plan.rhythm() else null)
             if (!plain && more.isNotEmpty()) Text(more, color = look.muted, style = Type.small)
         }
-        if (plan.open) CheckButton("Done with ${plan.name}", !form) { shell.finish(library, plan) }
+        if (plan.open) CheckButton("Done with ${plan.name}", done)
     } }
 }
 

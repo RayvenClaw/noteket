@@ -1,7 +1,7 @@
 package at.linuxio.noteket.ui
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -169,7 +169,7 @@ fun EntryList(entries: List<Entry>, modifier: Modifier = Modifier, head: String?
         for ((month, all) in groups) {
             stickyHeader(month, "month") { Section(month, Modifier.background(look.bg)) }
             items(all, { it.id }, { "entry" }) { entry ->
-                EntryRow(entry, Modifier.animateItem().padding(horizontal = 16.dp, vertical = 5.dp), withPet) { shell.go(Page.OneEntry(entry.id)) }
+                EntryRow(entry, Modifier.padding(horizontal = 16.dp, vertical = 5.dp), withPet) { shell.go(Page.OneEntry(entry.id)) }
             }
         }
     }
@@ -189,7 +189,7 @@ private fun Handle(list: LazyListState, months: Map<String, List<Entry>>, modifi
     var shown by remember { mutableStateOf(false) }
     val moves = list.isScrollInProgress || held != null
     LaunchedEffect(moves) { if (moves) shown = true else { delay(2000); shown = false } }
-    val seen by animateFloatAsState(if (shown) 1f else 0f, tween(Motion.STATE), label = "seen")
+    val seen by animateFloatAsState(if (shown) 1f else 0f, Motion.even(Motion.STATE), label = "seen")
     if (seen == 0f && !shown) return@BoxWithConstraints
     val room = constraints.maxHeight - with(LocalDensity.current) { 48.dp.toPx() }
     val month by remember(starts) {
@@ -218,7 +218,10 @@ private fun Handle(list: LazyListState, months: Map<String, List<Entry>>, modifi
                 }
             },
         Alignment.CenterEnd,
-    ) { Box(Modifier.padding(end = 6.dp).size(if (held != null) 10.dp else 6.dp, 40.dp).background(if (held != null) look.accent else look.borderControl, CircleShape)) }
+    ) {
+        val wide by animateDpAsState(if (held != null) 12.dp else 6.dp, Motion.even(Motion.TOUCH), label = "wide")
+        Box(Modifier.padding(end = 6.dp).size(wide, 40.dp).background(eased(if (held != null) look.accent else look.borderControl), CircleShape))
+    }
     if (held != null) Text(
         month, Modifier.offset { IntOffset(-140.dp.roundToPx(), y().toInt() + 4.dp.roundToPx()) }.wrapContentWidth(Alignment.End, unbounded = true).widthIn(min = 120.dp)
             .background(look.accent, CircleShape).padding(horizontal = 16.dp, vertical = 9.dp),

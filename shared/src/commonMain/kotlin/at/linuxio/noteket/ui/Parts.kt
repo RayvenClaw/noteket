@@ -2,12 +2,14 @@ package at.linuxio.noteket.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -18,6 +20,7 @@ import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -52,6 +55,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,14 +67,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.node.DelegatableNode
@@ -104,10 +111,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Darkens the ground while a finger is on it. It only draws: nothing is composed or measured anew for a touch. */
-private data class Darken(private val color: Color) : IndicationNodeFactory {
-    override fun create(interactionSource: InteractionSource): DelegatableNode = Node(interactionSource, color)
+private data class Darken(private val color: Color, /** Moves by itself when it is tapped: only the keyboard has to see where it is. */ private val quiet: Boolean) : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = Node(interactionSource, color, quiet)
 
-    private class Node(private val source: InteractionSource, private val color: Color) : Modifier.Node(), DrawModifierNode {
+    private class Node(private val source: InteractionSource, private val color: Color, private val quiet: Boolean) : Modifier.Node(), DrawModifierNode {
         private val strength = Animatable(0f)
 
         override fun onAttach() {
@@ -121,9 +128,9 @@ private data class Darken(private val color: Color) : IndicationNodeFactory {
                         is FocusInteraction.Focus -> focused = true
                         is FocusInteraction.Unfocus -> focused = false
                     }
-                    val on = fingers > 0 || focused
+                    val on = fingers > 0 && !quiet || focused
                     // the next one takes over wherever this one is
-                    launch { strength.animateTo(if (on) 1f else 0f, tween(Motion.TOUCH)) }
+                    launch { strength.animateTo(if (on) 1f else 0f, Motion.even(Motion.TOUCH)) }
                 }
             }
         }
@@ -145,11 +152,20 @@ fun Modifier.tap(
     label: String? = null,
     role: Role? = Role.Button,
     onHold: (() -> Unit)? = null,
+    quiet: Boolean = false,
     onTap: () -> Unit,
 ): Modifier {
     val color = down ?: look.pressed
     return clip(shape).then(if (ground != null) Modifier.background(ground) else Modifier)
-        .combinedClickable(null, remember(color) { Darken(color) }, enabled = enabled, onClickLabel = label, role = role, onLongClick = onHold, onClick = onTap)
+        .combinedClickable(null, remember(color, quiet) { Darken(color, quiet) }, enabled = enabled, onClickLabel = label, role = role, onLongClick = onHold, onClick = onTap)
+}
+
+/** Whether a finger or the keyboard is on it, for what answers in its own way. */
+@Composable
+fun MutableInteractionSource.touched(): Boolean {
+    val pressed by collectIsPressedAsState()
+    val focused by collectIsFocusedAsState()
+    return pressed || focused
 }
 
 private val Rounded8 = RoundedCornerShape(8.dp)
@@ -189,8 +205,9 @@ fun Button(
 ) {
     val ink = if (primary) look.onAccent else if (danger) look.danger else look.accentText
     val ground = if (primary) look.accent else if (danger) look.dangerBg else look.accentSoft
+    val seen by animateFloatAsState(if (enabled) 1f else 0.45f, Motion.even(Motion.STATE), label = "seen")
     Row(
-        modifier.heightIn(min = Sizes.control).widthIn(min = 72.dp).alpha(if (enabled) 1f else 0.45f)
+        modifier.heightIn(min = Sizes.control).widthIn(min = 72.dp).alpha(seen)
             .tap(CircleShape, ground, if (primary) look.accent.copy(red = look.accent.red / 1.2f, green = look.accent.green / 1.2f, blue = look.accent.blue / 1.2f) else null, enabled, onTap = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
@@ -218,7 +235,7 @@ fun Field(
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val focus = LocalFocusManager.current
-    val line by animateColorAsState(if (error != null) look.danger else if (focused) look.accent else look.borderControl, tween(Motion.TOUCH), label = "line")
+    val line by animateColorAsState(if (error != null) look.danger else if (focused) look.accent else look.borderControl, Motion.even(Motion.TOUCH), label = "line")
     val single = lines == 1
     val here = remember { FocusRequester() }
     // the keyboard comes by itself, once
@@ -294,7 +311,7 @@ fun PickField(
 
 @Composable
 fun Chip(text: String, active: Boolean = false, icon: ImageVector? = null, more: Boolean = false, leading: (@Composable () -> Unit)? = null, onClick: () -> Unit) = Row(
-    Modifier.heightIn(min = 36.dp).widthIn(max = 240.dp).tap(CircleShape, if (active) look.accentSoft else look.surface2, role = Role.Checkbox, onTap = onClick)
+    Modifier.heightIn(min = 36.dp).widthIn(max = 240.dp).tap(CircleShape, eased(if (active) look.accentSoft else look.surface2), role = Role.Checkbox, onTap = onClick)
         .semantics { toggleableState = if (active) ToggleableState.On else ToggleableState.Off }
         .padding(start = if (leading != null) 5.dp else 14.dp, end = 14.dp),
     Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
@@ -319,7 +336,7 @@ fun ChipLine(modifier: Modifier = Modifier, content: @Composable RowScope.() -> 
 @Composable
 fun Toggle(text: String, checked: Boolean, modifier: Modifier = Modifier, hint: String? = null, onChange: (Boolean) -> Unit) = Row(
     modifier.fillMaxWidth().heightIn(min = Sizes.control)
-        .tap(role = Role.Switch) { onChange(!checked) }
+        .tap(role = Role.Switch, quiet = true) { onChange(!checked) }
         .semantics(mergeDescendants = true) { toggleableState = if (checked) ToggleableState.On else ToggleableState.Off }
         .padding(vertical = 6.dp),
     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
@@ -328,8 +345,8 @@ fun Toggle(text: String, checked: Boolean, modifier: Modifier = Modifier, hint: 
         Label(text)
         if (hint != null) Muted(hint)
     }
-    val ground by animateColorAsState(if (checked) look.accent else look.surface2, tween(Motion.STATE), label = "ground")
-    val knob by animateColorAsState(if (checked) look.onAccent else look.borderControl, tween(Motion.STATE), label = "knob")
+    val ground by animateColorAsState(if (checked) look.accent else look.surface2, Motion.even(Motion.STATE), label = "ground")
+    val knob by animateColorAsState(if (checked) look.onAccent else look.borderControl, Motion.even(Motion.STATE), label = "knob")
     val x by animateDpAsState(if (checked) 24.dp else 7.dp, tween(Motion.STATE, easing = Motion.rest), label = "x")
     val size by animateDpAsState(if (checked) 20.dp else 14.dp, tween(Motion.STATE, easing = Motion.rest), label = "size")
     Box(
@@ -349,11 +366,12 @@ fun Segments(options: List<String>, current: Int, modifier: Modifier = Modifier,
     Row(Modifier.fillMaxHeight()) {
         options.forEachIndexed { i, text ->
             Box(
-                Modifier.weight(1f).fillMaxHeight().tap(CircleShape, down = look.pressed.copy(alpha = 0.4f), role = Role.Tab) { onSelect(i) }.semantics { selected = i == current },
+                Modifier.weight(1f).fillMaxHeight().tap(CircleShape, down = look.pressed.copy(alpha = 0.4f), role = Role.Tab, quiet = true) { onSelect(i) }.semantics { selected = i == current },
                 Alignment.Center,
             ) {
+                val ink by animateColorAsState(if (i == current) look.accentText else look.muted, Motion.even(Motion.STATE), label = "ink")
                 Text(
-                    text, color = if (i == current) look.accentText else look.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    text, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = Type.tab.copy(fontWeight = if (i == current) FontWeight.SemiBold else FontWeight.Normal),
                 )
             }
@@ -371,7 +389,7 @@ fun Tabs(options: List<String>, current: Int, onSelect: (Int) -> Unit) = Column(
             options.forEachIndexed { i, text ->
                 val shown = remember { BringIntoViewRequester() }
                 LaunchedEffect(current) { if (i == current) shown.bringIntoView() }
-                val ink by animateColorAsState(if (i == current) look.accentText else look.muted, tween(Motion.STATE), label = "ink")
+                val ink by animateColorAsState(if (i == current) look.accentText else look.muted, Motion.even(Motion.STATE), label = "ink")
                 Box(
                     (if (scrolls) Modifier.bringIntoViewRequester(shown) else Modifier.weight(1f)).height(45.dp).tap(RoundedCornerShape(0.dp), role = Role.Tab) { onSelect(i) }
                         .onPlaced { places[i] = it.positionInParent().x to it.size.width.toFloat() }.semantics { selected = i == current }.padding(horizontal = if (scrolls) 16.dp else 0.dp),
@@ -509,68 +527,86 @@ fun Tag(text: String, ground: Color = look.surface2, ink: Color = look.muted) =
 fun Badge(icon: ImageVector, size: Dp = 40.dp, ground: Color = look.accentSoft, ink: Color = look.accentText) =
     Box(Modifier.size(size).background(ground, CircleShape), Alignment.Center) { Pic(icon, ink, size * 0.55f) }
 
-/**
- * The round button that ticks something off. With [done] it fills first, so that one sees what one has done, and the phone
- * answers to the finger; without, it only leads to a form.
- */
+/** The round button that ticks something off. */
 @Composable
-fun CheckButton(label: String, done: Boolean = true, onClick: () -> Unit) {
-    var filled by remember { mutableStateOf(false) }
-    val haptic = LocalHapticFeedback.current
-    val ground by animateColorAsState(if (filled) look.accent else look.accentSoft, tween(Motion.TOUCH), label = "ground")
-    val ink by animateColorAsState(if (filled) look.onAccent else look.accentText, tween(Motion.TOUCH), label = "ink")
-    // whoever leaves the page in this moment has ticked it off all the same
-    val open = remember { booleanArrayOf(false) }
-    val finish by rememberUpdatedState(onClick)
-    DisposableEffect(Unit) { onDispose { if (open[0]) finish() } }
-    if (filled) LaunchedEffect(Unit) {
-        delay(Motion.STATE.toLong())
-        open[0] = false
-        finish()
-        // it may be due again at once, e.g. in the evening
-        delay(600)
-        filled = false
-    }
+fun CheckButton(label: String, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val ground = eased(if (source.touched()) look.pressed else look.accentSoft)
     Box(
-        Modifier.size(Sizes.control).tap(CircleShape, enabled = !filled) {
-            if (done) {
-                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                open[0] = true
-                filled = true
-            } else onClick()
-        }.semantics { contentDescription = label },
-        Alignment.Center,
-    ) { Badge(Icons.Check, ground = ground, ink = ink) }
+        Modifier.size(Sizes.control).clickable(source, null, role = Role.Button, onClick = onClick).semantics { contentDescription = label }, Alignment.Center,
+    ) { Badge(Icons.Check, ground = ground) }
 }
 
-/** Pushing a row to the right does the same as its check mark. */
+/**
+ * A row for something to be done with. When it is, it goes on to the side, the others close the gap, and [onDone] is called; so it is
+ * too if somebody leaves the page meanwhile. With [push] a finger can push it there. [content] gets what its check mark does.
+ * Without [leaves] all of that only calls [onDone], e.g. to open a form. It comes back when [what] is something else, as it
+ * is if it is due again.
+ */
 @Composable
-fun Pushable(enabled: Boolean, shape: Shape, modifier: Modifier = Modifier, onDone: () -> Unit, content: @Composable () -> Unit) {
-    if (!enabled) return Box(modifier) { content() }
+fun Leaving(what: Any, leaves: Boolean, push: Boolean, shape: Shape, modifier: Modifier = Modifier, onDone: () -> Unit, content: @Composable (done: () -> Unit) -> Unit) {
     val haptic = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
     val pushed = remember { Animatable(0f) }
-    BoxWithConstraints(modifier) {
+    var leaving by remember { mutableStateOf(false) }
+    var gone by remember { mutableFloatStateOf(0f) }
+    val open = remember { booleanArrayOf(false) }
+    val finish by rememberUpdatedState(onDone)
+    DisposableEffect(Unit) { onDispose { if (open[0]) finish() } }
+    LaunchedEffect(what) {
+        // it is another one now, whoever did that
+        open[0] = false
+        leaving = false
+        gone = 0f
+        pushed.snapTo(0f)
+    }
+    if (leaving) LaunchedEffect(Unit) {
+        animate(0f, 1f, animationSpec = tween(Motion.COME, easing = Motion.rest)) { at, _ -> gone = at }
+        gone = 1f
+        if (open[0]) { open[0] = false; finish() }
+        // still there: it could not be done
+        delay(3000)
+        leaving = false
+        gone = 0f
+        pushed.snapTo(0f)
+    }
+    fun leave() {
+        if (leaving) return
+        if (!leaves) return finish()
+        open[0] = true
+        leaving = true
+    }
+    // the second half of the way closes the gap
+    val shut = { (gone * 2 - 1).coerceIn(0f, 1f) }
+    BoxWithConstraints(
+        Modifier.then(if (leaving) Modifier.clipToBounds() else Modifier).layout { measurable, limits ->
+            val placeable = measurable.measure(limits)
+            layout(placeable.width, (placeable.height * (1 - shut())).toInt()) { placeable.place(0, 0) }
+        }.then(modifier),
+    ) {
+        val wide = constraints.maxWidth + with(LocalDensity.current) { 32.dp.toPx() }
         val far = with(LocalDensity.current) { minOf(140.dp.toPx(), constraints.maxWidth * 0.35f) }
         val enough = pushed.value > far
         LaunchedEffect(enough) { if (enough) haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) }
-        if (pushed.value > 0f) Box(
-            Modifier.matchParentSize().clip(shape).background(if (enough) look.accent else look.accentSoft).padding(start = 22.dp), Alignment.CenterStart,
-        ) { Pic(Icons.Check, if (enough) look.onAccent else look.accentText) }
+        val ground = eased(if (enough || leaving) look.accent else look.accentSoft)
+        if (pushed.value > 0f || leaving) Box(
+            Modifier.matchParentSize().graphicsLayer { alpha = 1 - shut() }.clip(shape).background(ground).padding(start = 22.dp), Alignment.CenterStart,
+        ) { Pic(Icons.Check, if (enough || leaving) look.onAccent else look.accentText) }
+        val scope = rememberCoroutineScope()
         Box(
-            Modifier.offset { IntOffset(pushed.value.toInt(), 0) }.draggable(
-                rememberDraggableState { by -> scope.launch { pushed.snapTo((pushed.value + by).coerceAtLeast(0f)) } }, Orientation.Horizontal,
+            Modifier.offset { IntOffset((pushed.value + (wide - pushed.value) * (gone * 1.6f).coerceAtMost(1f)).toInt(), 0) }.draggable(
+                rememberDraggableState { by -> scope.launch { pushed.snapTo((pushed.value + by).coerceAtLeast(0f)) } }, Orientation.Horizontal, enabled = push && !leaving,
                 onDragStopped = { speed ->
-                    if (pushed.value > far || speed > 2500 && pushed.value > far / 3) {
-                        onDone()
-                        pushed.animateTo(constraints.maxWidth.toFloat(), tween(Motion.GO))
-                        // still there if it is due again, or if a form was opened
-                        delay(500)
-                        pushed.snapTo(0f)
-                    } else pushed.animateTo(0f, tween(Motion.GO, easing = Motion.rest))
+                    val thrown = pushed.value > far || speed > 2500 && pushed.value > far / 3
+                    if (thrown) leave()
+                    if (!thrown || !leaves) pushed.animateTo(0f, tween(Motion.GO, easing = Motion.settle))
                 },
             ),
-        ) { content() }
+        ) {
+            content {
+                if (leaves && !leaving) haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                leave()
+            }
+        }
     }
 }
 
@@ -582,7 +618,8 @@ fun Section(text: String, modifier: Modifier = Modifier, color: Color = look.mut
 /** How far something is, or only that it goes on. */
 @Composable
 fun Bar(share: Float?) = Box(Modifier.fillMaxWidth().height(4.dp).background(look.surface2, CircleShape).semantics { stateDescription = "Working" }) {
-    Box(Modifier.fillMaxWidth((share ?: 0f).coerceIn(0.02f, 1f)).height(4.dp).background(look.accent, CircleShape))
+    val wide by animateFloatAsState((share ?: 0f).coerceIn(0.02f, 1f), Motion.even(Motion.STATE), label = "wide")
+    Box(Modifier.fillMaxWidth(wide).height(4.dp).background(look.accent, CircleShape))
 }
 
 /** One line that starts with bold words. */

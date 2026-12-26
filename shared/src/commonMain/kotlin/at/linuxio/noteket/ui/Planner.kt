@@ -76,7 +76,9 @@ fun PlannerPage() = Column(Modifier.fillMaxSize()) {
     }
     Tabs(listOf("List", "Calendar"), view) { view = it }
     if (here.size > 1) Box(Modifier.padding(top = 10.dp)) { PetChips(pet, here) { petAsked = it } }
-    if (view == 0) PlanList(plans, Modifier.weight(1f)) else Calendar(library, plans, pet, chosen, { chosen = it }, Modifier.weight(1f))
+    Column(Modifier.weight(1f).turns(rememberTurn(view, view))) {
+        if (view == 0) PlanList(plans, Modifier.weight(1f)) else Calendar(library, plans, pet, chosen, { chosen = it }, Modifier.weight(1f))
+    }
 }
 
 @Composable
@@ -98,7 +100,7 @@ private fun PlanList(plans: List<Plan>, modifier: Modifier) {
     LazyColumn(modifier.fillMaxSize(), list, PaddingValues(bottom = 16.dp)) {
         for ((name, some) in groups) if (some.isNotEmpty()) {
             item(name) { Section(name, color = if (name == "Overdue") look.warn else look.muted) }
-            items(some, { it.id }) { PlanRow(it, Modifier.animateItem().padding(horizontal = 16.dp, vertical = 5.dp)) }
+            items(some, { it.id }) { PlanRow(it, Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) }
         }
         if (open.isEmpty()) item { Box(Modifier.padding(16.dp)) { Muted("Nothing is open.") } }
         if (done.isNotEmpty()) {

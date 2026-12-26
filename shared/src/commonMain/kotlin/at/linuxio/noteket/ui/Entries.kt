@@ -153,7 +153,7 @@ fun EntryForm(page: Page.EntryForm) {
                 Ask("Body condition") {
                     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) {
                         for (i in 1..9) Box(
-                            Modifier.weight(1f).height(44.dp).tap(RoundedCornerShape(12.dp), if (entry.score == i) look.accentSoft else look.surface2, role = Role.Checkbox) { entry = entry.copy(score = if (entry.score == i) null else i) }
+                            Modifier.weight(1f).height(44.dp).tap(RoundedCornerShape(12.dp), eased(if (entry.score == i) look.accentSoft else look.surface2), role = Role.Checkbox) { entry = entry.copy(score = if (entry.score == i) null else i) }
                                 .semantics { selected = entry.score == i; contentDescription = "$i of 9, ${conditions[i - 1]}" },
                             Alignment.Center,
                         ) { Text("$i", color = if (entry.score == i) look.accentText else look.text, style = Type.tab) }

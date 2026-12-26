@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -24,13 +23,13 @@ import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import at.linuxio.noteket.data.Attachment
 import at.linuxio.noteket.phone.Picture
 import at.linuxio.noteket.phone.diskThreads
@@ -65,14 +64,13 @@ data class Cut(val x: Float, val y: Float, val size: Float) {
 
 /** Moves and enlarges a picture under a circle, for a pet's page. */
 @Composable
-fun CropDialog(name: String, onClose: () -> Unit, onDone: (Attachment) -> Unit) = Dialog(onClose, wholeScreen) {
+fun CropDialog(name: String?, onClose: () -> Unit, onDone: (Attachment) -> Unit) = Layer(name, onClose) { shown, way ->
     val shell = shell
-    val picture by produceState<Picture?>(null, name) { value = shell.app.files.load(name, 1600) }
-    var cut by remember(name) { mutableStateOf<Cut?>(null) }
+    val picture by produceState<Picture?>(null, shown) { value = shell.app.files.load(shown, 1600) }
+    var cut by remember(shown) { mutableStateOf<Cut?>(null) }
     var busy by remember { mutableStateOf(false) }
     val look = look
-    DialogBars(look.dark)
-    Column(Modifier.fillMaxSize().background(look.bg).safeDrawingPadding()) {
+    Column(Modifier.fillMaxSize().graphicsLayer { translationY = size.height * (1 - way.at) }.background(look.bg).safeDrawingPadding()) {
         TopBar("Move and enlarge", onClose)
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(look.surface)) {
             val wide = constraints.maxWidth.toFloat()

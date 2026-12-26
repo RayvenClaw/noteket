@@ -11,7 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.backhandler.PredictiveBackHandler
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.window.DialogProperties
 import at.linuxio.noteket.backup.Chosen
@@ -34,7 +34,6 @@ import at.linuxio.noteket.phone.write
 import kotlin.coroutines.resume
 import kotlin.uuid.Uuid
 import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
@@ -242,18 +241,7 @@ actual fun rememberOpener(): (title: String, done: () -> Unit) -> Unit = remembe
 @Composable
 actual fun BackHandler(enabled: Boolean, onBack: () -> Unit) = androidx.compose.ui.backhandler.BackHandler(enabled, onBack)
 
-@Composable
-actual fun BackGesture(enabled: Boolean, onMove: suspend (Float) -> Unit, onBack: () -> Unit, onStay: () -> Unit) = PredictiveBackHandler(enabled) { gesture ->
-    try {
-        gesture.collect { onMove(it.progress) }
-        onBack()
-    } catch (e: CancellationException) {
-        onStay()
-        throw e
-    }
-}
-
-actual val wholeScreen = DialogProperties(usePlatformDefaultWidth = false, usePlatformInsets = false)
+actual val wholeScreen = DialogProperties(usePlatformDefaultWidth = false, usePlatformInsets = false, scrimColor = Color.Transparent)
 
 /** The window of the app knows it already, see [at.linuxio.noteket.IosApp.dress]. */
 @Composable

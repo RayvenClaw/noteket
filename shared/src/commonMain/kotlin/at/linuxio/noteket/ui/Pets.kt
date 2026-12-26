@@ -147,7 +147,12 @@ fun PetPage(id: Long, start: Int) {
     val pet = library.pet(id) ?: return
     val pager = rememberPagerState(start) { petTabs.size }
     val scope = rememberCoroutineScope()
-    fun turn(to: Int) { scope.launch { pager.animateScrollToPage(to) } }
+    val turner = remember { Turner() }
+    // a finger takes the next page along; a tap turns to the one it names, without those in between
+    fun turn(to: Int) {
+        val from = pager.currentPage
+        if (to != from) scope.launch { pager.scrollToPage(to); turner.from(if (to > from) 1 else -1) }
+    }
     Hued(pet.hue) {
         Column(Modifier.fillMaxSize()) {
             TopBar(pet.name, { shell.back() }) {
@@ -156,7 +161,7 @@ fun PetPage(id: Long, start: Int) {
                 if (pet.present) IconButton(Icons.Plus, "Add for ${pet.name}") { shell.adding = id }
             }
             Tabs(petTabs, pager.targetPage, ::turn)
-            HorizontalPager(pager, Modifier.weight(1f), verticalAlignment = Alignment.Top) { page ->
+            HorizontalPager(pager, Modifier.weight(1f).turns(turner), verticalAlignment = Alignment.Top) { page ->
                 when (page) {
                     0 -> Overview(pet) { turn(2) }
                     1 -> {

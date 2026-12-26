@@ -1,6 +1,9 @@
 package at.linuxio.noteket.ui
 
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -73,14 +76,15 @@ object Motion {
     /** The most time one picture of a movement counts for, in nanoseconds. */
     const val PICTURE = 33_333_333L
     val rest = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    /** For what is on the screen already when it begins to move, e.g. let go by a finger. */
+    val settle = CubicBezierEasing(0.1f, 0.5f, 0.2f, 1f)
+    /** Slowly, quickly and gently to rest: for what comes over a page. */
+    val way = Easing { val left = 1 - it; 1 - left * left * left * left * left * left * (1 + 6 * it) }
+    /** Off at once: for a page that takes the place of another one. */
+    val off = Easing { val left = 1 - it; 1 - left * left * left }
 
-    /** When a movement with [rest] has come so far: for what a finger moves, which must be where the finger is. */
-    fun moment(way: Float): Float {
-        var from = 0f
-        var to = 1f
-        repeat(12) { val middle = (from + to) / 2; if (rest.transform(middle) < way) from = middle else to = middle }
-        return (from + to) / 2
-    }
+    /** Colours change evenly. */
+    fun <T> even(millis: Int) = tween<T>(millis, easing = LinearEasing)
 }
 
 object Sizes {

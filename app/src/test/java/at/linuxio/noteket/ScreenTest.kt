@@ -19,6 +19,7 @@ import at.linuxio.noteket.data.*
 import at.linuxio.noteket.ui.Frame
 import at.linuxio.noteket.ui.Nav
 import at.linuxio.noteket.ui.Page
+import at.linuxio.noteket.ui.Question
 import at.linuxio.noteket.ui.Shell
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -449,21 +450,16 @@ class ScreenTest {
         rule.onRoot().performTouchInput { up() }
     }
 
-    @Test fun `the page goes along with the finger that leads back`() {
+    @Test fun `the page stays until the finger that leads back is lifted`() {
         open(example = true)
         go(Page.OnePet(library.pets.first { it.name == "Rex" }.id))
         val back = rule.activity.onBackPressedDispatcher
         fun drag(to: Float) = rule.runOnUiThread { back.dispatchOnBackProgressed(BackEventCompat(to * 400, 800f, to, BackEventCompat.EDGE_LEFT)) }
         rule.runOnUiThread { back.dispatchOnBackStarted(BackEventCompat(0f, 800f, 0f, BackEventCompat.EDGE_LEFT)) }
         for (i in 1..8) { drag(i / 10f); rule.waitForIdle() }
-        // both are there: the page, and what it uncovers
-        see("Arthritis")
-        see("To do today")
-        shot("27-back-half-way")
+        rule.onNodeWithText("Arthritis in the left hip").assertIsDisplayed()
         rule.runOnUiThread { back.dispatchOnBackCancelled() }
         rule.waitForIdle()
-        rule.onNodeWithText("Arthritis in the left hip").assertIsDisplayed()
-        rule.onNodeWithText("To do today").assertDoesNotExist()
         assertEquals(2, shell.nav.depth)
         rule.runOnUiThread { back.dispatchOnBackStarted(BackEventCompat(0f, 800f, 0f, BackEventCompat.EDGE_LEFT)) }
         drag(0.5f)
@@ -471,6 +467,62 @@ class ScreenTest {
         rule.waitForIdle()
         see("To do today")
         rule.onNodeWithText("Arthritis in the left hip").assertDoesNotExist()
+    }
+
+    /** Pictures of what moves, some frames after [what]. */
+    private fun film(name: String, what: () -> Unit) {
+        rule.mainClock.autoAdvance = false
+        what()
+        rule.waitForIdle()
+        for (step in listOf(3, 3, 3, 4)) {
+            repeat(step) { rule.mainClock.advanceTimeByFrame() }
+            if (pictures.isNotEmpty()) captureScreenRoboImage(File(pictures, "film-$name-${rule.mainClock.currentTime}.png").path)
+        }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+    }
+
+    @Test fun `the old page is gone at once, and the new one comes from its side`() {
+        open(example = true)
+        fun x(text: String) = rule.onAllNodesWithText(text).fetchSemanticsNodes().first().positionInRoot.x
+        fun begin(what: () -> Unit): Unit = rule.runOnUiThread(what).also { rule.waitForIdle(); repeat(3) { rule.mainClock.advanceTimeByFrame() } }
+        rule.mainClock.autoAdvance = false
+        begin { shell.go(Page.Setup) }
+        rule.onNodeWithText("To do today").assertDoesNotExist()
+        val coming = x("Settings")
+        rule.mainClock.advanceTimeBy(1000)
+        val there = x("Settings")
+        assertTrue("from the right, and not far: $coming, $there", coming > there && coming - there <= 48 * rule.density.density)
+        begin { shell.back() }
+        rule.onNodeWithText("Settings").assertDoesNotExist()
+        val uncovered = x("To do today")
+        rule.mainClock.advanceTimeBy(1000)
+        assertTrue("from the left", uncovered < x("To do today"))
+        rule.mainClock.autoAdvance = true
+        film("1-page") { rule.runOnUiThread { shell.go(Page.Setup) } }
+        film("2-tab") { rule.runOnUiThread { shell.go(Page.Diary) } }
+        film("3-sheet") { rule.runOnUiThread { shell.adding = 0 } }
+        film("4-sheet-out") { rule.runOnUiThread { shell.adding = null } }
+        film("5-question") { rule.runOnUiThread { shell.question = Question("Really?", "Think about it.", "Yes") { } } }
+        film("6-question-out") { rule.runOnUiThread { shell.question = null } }
+        go(Page.Planner)
+        film("7-done") { rule.onNodeWithContentDescription("Done with Nails").performClick() }
+        waitFor("the entry") { library.entries.any { it.title == "Nails" } }
+    }
+
+    @Test fun `a sheet goes when it is pulled down, and not for a little`() {
+        open(example = true)
+        rule.runOnUiThread { shell.adding = 0 }
+        rule.waitForIdle()
+        val density = rule.density.density
+        rule.onNodeWithText("Add").performTouchInput { swipeDown(startY = 10f, endY = 10f + 60 * density, durationMillis = 1500) }
+        rule.waitForIdle()
+        assertEquals(0L, shell.adding)
+        rule.onNodeWithText("Add").assertIsDisplayed()
+        rule.onNodeWithText("Add").performTouchInput { swipeDown(startY = 10f, endY = 10f + 220 * density, durationMillis = 1500) }
+        rule.waitForIdle()
+        assertEquals(null, shell.adding)
+        rule.onNodeWithText("Add").assertDoesNotExist()
     }
 
     @Test fun `the settings lead everywhere, and what is chosen counts at once`() {

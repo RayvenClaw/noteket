@@ -37,14 +37,10 @@ expect fun rememberOpener(): (title: String, done: () -> Unit) -> Unit
 @Composable
 expect fun BackHandler(enabled: Boolean = true, onBack: () -> Unit)
 
-/** The page goes along with the finger: [onMove] is told how far it is, from 0 to 1, and [onStay] that the finger went back. */
-@Composable
-expect fun BackGesture(enabled: Boolean, onMove: suspend (Float) -> Unit, onBack: () -> Unit, onStay: () -> Unit)
-
 /** For a dialog as large as the screen. */
 expect val wholeScreen: DialogProperties
 
-/** Such a dialog has a window of its own, which knows only whether the phone is dark. */
+/** Such a dialog has a window of its own, which knows only whether the phone is dark, and would move and dim in its own way. */
 @Composable
 expect fun DialogBars(dark: Boolean)
 

@@ -1,7 +1,5 @@
 package at.linuxio.noteket.ui
 
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -12,18 +10,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -35,6 +28,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import at.linuxio.noteket.data.Attachment
 import at.linuxio.noteket.data.Kind
 import at.linuxio.noteket.data.Pet
 import at.linuxio.noteket.logic.age
@@ -86,7 +80,7 @@ fun HomePage() = Column(Modifier.fillMaxSize()) {
             return@TabColumn
         }
         PetCards(here)
-        Card(side.animateContentSize(tween(Motion.STATE, easing = Motion.rest)), 2.dp) {
+        Card(side, 2.dp) {
             CardHead("To do today")
             if (due.isEmpty()) Muted(if (open.isEmpty()) "Nothing planned. Reminders for medicine, care and appointments show up here." else "All done.", Modifier.padding(vertical = 6.dp))
             for (plan in due) PlanRow(plan, plain = true)
@@ -212,43 +206,40 @@ private fun LocalDate.near2(today: LocalDate) = when (daysBetween(this, today)) 
 
 // ---- the sheet behind the plus sign ----
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** What the sheet was opened with; it still says so while it goes. */
+private data class Adding(val petId: Long, val day: String, val shared: List<Attachment>)
+
 @Composable
 fun AddSheet() {
     val shell = shell
-    val petId = shell.adding ?: return
     val library = library
-    val day = shell.addingDay
+    val today = today
     fun go(page: Page) {
         shell.adding = null
         shell.addingDay = ""
         shell.go(page)
     }
-    ModalBottomSheet(
-        { shell.adding = null; shell.addingDay = ""; shell.shared = emptyList() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = look.bg, scrimColor = look.overlay,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = { Box(Modifier.padding(top = 10.dp, bottom = 12.dp).size(36.dp, 4.dp).background(look.borderControl, CircleShape)) },
-    ) {
-        Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 12.dp)) {
-            val pet = library.pet(petId)
-            Text(
-                if (shell.shared.isNotEmpty()) "What ${if (shell.shared.size == 1) "is this" else "are these"} about?" else listOfNotNull("Add", pet?.let { "for ${it.name}" }, day.ifEmpty { null }?.let { LocalDate.parse(it) }?.takeIf { it != today }?.let { "on ${it.near(today)}" }).joinToString(" "),
-                Modifier.padding(start = 20.dp, bottom = 12.dp), look.text, style = Type.bar.strong(),
-            )
-            // large letters need more room for a word
-            val columns = if (LocalDensity.current.fontScale > 1.25f) 3 else 4
-            for (line in Kind.entries.chunked(columns)) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                for (kind in line) Column(
-                    Modifier.weight(1f).heightIn(min = 92.dp).tap(RoundedCornerShape(12.dp)) { go(Page.EntryForm(kind, petId = petId, day = day)) }.padding(vertical = 8.dp),
-                    Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally,
-                ) { KindTile(kind) }
-            }
-            if (shell.shared.isEmpty() && day.isEmpty()) {
-                Box(Modifier.padding(vertical = 8.dp).fillMaxWidth().height(1.dp).background(look.border))
-                SheetRow(Icons.Calendar, "Appointment or reminder", "Vet, medicine, care, once or again and again") { go(Page.PlanForm(Kind.VET, petId = petId)) }
-                SheetRow(Icons.Box, "Food", "What it gets, how much, and when it runs out") { go(Page.FoodForm(petId = petId)) }
-                if (petId == 0L) SheetRow(Icons.Paw, "Pet", "Somebody new") { go(Page.PetForm()) }
-            }
+    BottomSheet(
+        shell.adding?.let { Adding(it, shell.addingDay, shell.shared) },
+        { (petId, day, shared) ->
+            if (shared.isNotEmpty()) "What ${if (shared.size == 1) "is this" else "are these"} about?"
+            else listOfNotNull("Add", library.pet(petId)?.let { "for ${it.name}" }, day.ifEmpty { null }?.let { LocalDate.parse(it) }?.takeIf { it != today }?.let { "on ${it.near(today)}" }).joinToString(" ")
+        },
+        { shell.adding = null; shell.addingDay = ""; shell.shared = emptyList() },
+    ) { (petId, day, shared) ->
+        // large letters need more room for a word
+        val columns = if (LocalDensity.current.fontScale > 1.25f) 3 else 4
+        for (line in Kind.entries.chunked(columns)) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+            for (kind in line) Column(
+                Modifier.weight(1f).heightIn(min = 92.dp).tap(RoundedCornerShape(12.dp)) { go(Page.EntryForm(kind, petId = petId, day = day)) }.padding(vertical = 8.dp),
+                Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally,
+            ) { KindTile(kind) }
+        }
+        if (shared.isEmpty() && day.isEmpty()) {
+            Box(Modifier.padding(vertical = 8.dp).fillMaxWidth().height(1.dp).background(look.border))
+            SheetRow(Icons.Calendar, "Appointment or reminder", "Vet, medicine, care, once or again and again") { go(Page.PlanForm(Kind.VET, petId = petId)) }
+            SheetRow(Icons.Box, "Food", "What it gets, how much, and when it runs out") { go(Page.FoodForm(petId = petId)) }
+            if (petId == 0L) SheetRow(Icons.Paw, "Pet", "Somebody new") { go(Page.PetForm()) }
         }
     }
 }

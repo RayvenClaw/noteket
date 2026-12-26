@@ -23,7 +23,6 @@ import at.linuxio.noteket.data.Kind
 import at.linuxio.noteket.data.Plan
 import at.linuxio.noteket.logic.DAY
 import at.linuxio.noteket.logic.advance
-import at.linuxio.noteket.logic.atTime
 import at.linuxio.noteket.logic.count
 import at.linuxio.noteket.logic.daysLeft
 import at.linuxio.noteket.logic.headline
@@ -201,7 +200,7 @@ private fun TimesChips(times: List<LocalTime>, onChange: (List<LocalTime>) -> Un
         for (time in times) Chip(time.text(), true, Icons.Close) { onChange(times - time) }
         Chip(if (times.isEmpty()) "A time" else "Another time", icon = Icons.Plus) { adding = true }
     }
-    if (adding) TimeDialog(LocalTime.of(if (times.isEmpty()) 9 else 18, 0), { adding = false }) { adding = false; onChange(times + it) }
+    TimeDialog(adding, LocalTime.of(if (times.isEmpty()) 9 else 18, 0), { adding = false }) { adding = false; onChange(times + it) }
 }
 
 /** One plan, and when it was done before. */
@@ -243,7 +242,7 @@ fun PlanPage(id: Long) {
                             Chip("Another day", icon = Icons.Calendar) { choosing = true }
                             if (plan.every > 0) Chip("Not at all this time") { later = false; shell.act("Left out this time") { shell.repo.skip(id, shell.clock()) } }
                         }
-                        if (choosing) DayDialog(maxOf(plan.due, today), today, null, { choosing = false }) { choosing = false; move(it) }
+                        DayDialog(choosing, maxOf(plan.due, today), today, null, { choosing = false }) { choosing = false; move(it) }
                     }
                 }
                 Card(spacing = 2.dp) {
