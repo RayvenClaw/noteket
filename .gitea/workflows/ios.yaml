@@ -1,13 +1,7 @@
-# Checks the app for iOS, builds its IPA, and attaches it to the release of the tag.
+# Compiles everything of the app that is for iOS, and its tests. That finds wrong types, not wrong behaviour: Apple's linker
+# and simulator exist on a Mac only. The tests there and the IPA are the business of .github/workflows/ios.yaml, on GitHub.
 #
-# Runs when a v* tag is pushed, like apk.yaml, or by hand (Actions, ios, Run workflow), which builds without releasing.
-#
-# Two jobs, because Apple's linker and simulator exist on a Mac only:
-#   compile   on the usual runner: everything of the app that is for iOS, and its tests, can be compiled
-#   ipa       on a Mac: the tests in the simulator, and the IPA. Only if the repository variable IOS_RUNNER names the
-#             label of a runner on a Mac with Xcode and a JDK 21 (README.md, "Releasing"). Without it the job is skipped.
-#
-# The IPA is not signed: that needs a paid membership of Apple. Nothing here is secret but the token for the release.
+# Runs when a v* tag is pushed, like apk.yaml, or by hand (Actions, ios, Run workflow).
 name: ios
 
 on:
@@ -16,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ios-${{ gitea.ref }}
@@ -31,7 +25,6 @@ jobs:
       # apart from those of apk.yaml, which runs at the same time: two Gradles in two containers cannot share one cache
       CACHE: -v noteket-ci-ios-gradle:/gradle -v noteket-ci-ios-konan:/root/.konan
       SANDBOX: --rm -i --init --cap-drop ALL --security-opt no-new-privileges
-      IOS_RUNNER: ${{ vars.IOS_RUNNER }}
     steps:
       - name: Check out
         env:
@@ -49,58 +42,6 @@ jobs:
         run: |
           git archive HEAD | docker run $SANDBOX $CACHE "$IMAGE" sh -euc 'tar -x --no-same-owner
             ./gradlew --no-daemon --console=plain :shared:compileKotlinIosArm64 :shared:compileTestKotlinIosSimulatorArm64'
-      - name: Say whether there will be an IPA
-        run: |
-          [ -n "$IOS_RUNNER" ] || echo "::warning::No IPA is built: the repository variable IOS_RUNNER names no runner on a Mac, see README.md"
       - name: Remove the image
         if: always()
         run: docker image rm -f "$IMAGE" || true
-
-  ipa:
-    needs: compile
-    if: ${{ vars.IOS_RUNNER != '' }}
-    # never waits for a runner that does not exist: skipped, it needs none
-    runs-on: ${{ vars.IOS_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 120
-    env:
-      # Through the environment, never spliced into a script's text: the name of a tag may hold `$(...)`.
-      TAG: ${{ gitea.ref_name }}
-      KIND: ${{ gitea.ref_type }}
-    steps:
-      - name: Check the tag and the tools
-        run: |
-          set -eu
-          if [ "$KIND" = tag ]; then
-            printf '%s' "$TAG" | grep -Eq '^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}(-[0-9A-Za-z.-]{1,60})?$' \
-              || { echo "::error::The app needs a tag like v1.2.3"; exit 1; }
-          fi
-          xcodebuild -version
-          java -version
-      - name: Check out
-        env:
-          GITEA_TOKEN: ${{ gitea.token }}
-        run: |
-          set -eu
-          git init -q .
-          auth=$(printf 'x-access-token:%s' "$GITEA_TOKEN" | base64 | tr -d '\n')
-          git -c http.extraHeader="Authorization: Basic $auth" fetch -q --depth 1 \
-            "${{ gitea.server_url }}/${{ gitea.repository }}.git" "${{ gitea.sha }}"
-          # a runner on a Mac may work in the same directory again
-          git checkout -q -f FETCH_HEAD
-          git clean -q -ffdx
-      - name: Tests in the simulator
-        run: sh scripts/check-ios.sh
-      - name: Build the IPA and look at what came out
-        run: |
-          set -eu
-          version=0.0.0
-          [ "$KIND" != tag ] || version=${TAG#v}
-          name=noteket-v$version-unsigned.ipa
-          sh scripts/build-ipa.sh "$version" "$name"
-          shasum -a 256 "$name" | tee "$name.sha256"
-      - name: Attach the IPA to the release
-        if: ${{ gitea.ref_type == 'tag' }}
-        env:
-          TOKEN: ${{ secrets.RELEASE_TOKEN || gitea.token }}
-          API: ${{ gitea.server_url }}/api/v1/repos/${{ gitea.repository }}
-        run: sh scripts/attach-release.sh "noteket-$TAG-unsigned.ipa" "noteket-$TAG-unsigned.ipa.sha256"

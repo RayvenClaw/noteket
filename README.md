@@ -114,8 +114,8 @@ the tag. The version comes from the tag. It needs these secrets of the repositor
 | `ANDROID_KEYSTORE_PASSWORD` | `cat ~/noteket-key/password` |
 | `RELEASE_TOKEN` | only if the last step may not write the release: an access token with `write:repository` |
 
-[`ios.yaml`](.gitea/workflows/ios.yaml) does the same for iOS, and can also be started by hand. On the usual runner it compiles everything that is for iOS. The IPA needs **a runner on a Mac** with Xcode and a JDK 21: register
-[act_runner](https://docs.gitea.com/usage/actions/act-runner) there with a label of the form `macos:host`, and set the variable `IOS_RUNNER` of the repository (*Settings, Actions, Variables*) to `macos`. Without it that job is skipped, with a warning.
+On the same tag, [`ios.yaml`](.gitea/workflows/ios.yaml) compiles everything that is for iOS. The IPA needs a Mac, and GitHub has some: push the repository to one there, and [its own `ios.yaml`](.github/workflows/ios.yaml) runs the
+tests in the simulator, builds the IPA and attaches it to the release of the tag on GitHub. No secret and no runner has to be set up. *Actions, ios, Run workflow* does it without a release, once the file is on the default branch there.
 
 The runner of the APK needs the label `ubuntu-latest` and docker inside its jobs. With another key than that of the earlier releases it stops before it builds; `CERTIFICATE` in the workflow says which one it is.
 
