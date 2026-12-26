@@ -135,3 +135,20 @@ The code is in `shared/`: `commonMain` is the app, `androidMain` and `iosMain` a
 A new field needs a default value, because older backups do not have it, and a Room migration.
 
 Known limits: the app speaks English only (numbers, weeks and currency follow the phone). Some manufacturers stop background work of all apps; backups are then made when you leave the app.
+
+## Licence
+
+Copyright (C) 2026 the noteket authors
+
+noteket is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, **version 3 only**
+(`GPL-3.0-only`), see [`LICENSE`](LICENSE). It comes without any warranty.
+
+What it is made with keeps its own licence. All of them may be used in a program under the GPL 3:
+
+| What | Licence |
+|---|---|
+| In the app: Kotlin and its libraries, AndroidX, Jetpack Compose, Compose Multiplatform, Room, Guava's ListenableFuture, JSpecify, Skiko (iOS) | Apache-2.0 |
+| In the app for iOS, inside Skiko: Skia | BSD-3-Clause |
+| In the app: the icons of animals and health, from [Lucide](https://lucide.dev) | ISC, some MIT: [`licences/lucide.txt`](licences/lucide.txt) |
+| In this repository: the Gradle wrapper | Apache-2.0 |
+| For the tests only, in no app: Robolectric, Roborazzi, JUnit, Hamcrest and what they need | MIT, Apache-2.0, EPL-1.0, BSD-3-Clause and others |
