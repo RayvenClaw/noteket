@@ -1,7 +1,7 @@
 # Tests the app for iOS on one of GitHub's Macs, builds its IPA, and attaches it to the release of the tag.
 #
-# For a copy of this repository on GitHub. Gitea does not look in here, because there is .gitea/workflows; the APK is built
-# there, and iOS is only compiled.
+# For a copy of this repository on GitHub. Gitea does not look in here, because there is .gitea/workflows; only the APK is
+# built there.
 #
 # Runs when a v* tag is pushed, or by hand (Actions, ios, Run workflow), which builds the IPA without releasing it: it lies
 # with the run for two weeks. Not at each push, because a private repository pays ten times as much for a Mac.
