@@ -10,7 +10,7 @@ plugins {
 }
 
 // 1.2.3 -> 1002003; Android installs only versions with a higher code
-val version = providers.gradleProperty("appVersion").getOrElse("1.0.0")
+val version = providers.gradleProperty("appVersion").getOrElse("1.0.1")
 val versionNumber = version.substringBefore('-').split('.').map(String::toInt).let { (a, b, c) -> a * 1_000_000 + b * 1_000 + c }
 
 android {
