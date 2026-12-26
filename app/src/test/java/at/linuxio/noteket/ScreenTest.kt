@@ -4,6 +4,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.click
 import at.linuxio.noteket.data.Start
 import android.app.KeyguardManager
+import android.content.Intent
 import android.os.SystemClock
 import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
@@ -16,6 +17,7 @@ import androidx.core.view.WindowCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import at.linuxio.noteket.data.*
+import at.linuxio.noteket.phone.words
 import at.linuxio.noteket.ui.Frame
 import at.linuxio.noteket.ui.Nav
 import at.linuxio.noteket.ui.Page
@@ -657,6 +659,15 @@ class ScreenTest {
         val food = library.foods.first { it.name == "Crunchies" }
         assertEquals(listOf(1500.0, 1500.0, LocalDate.of(2026, 12, 25)), listOf(food.pack, food.stock, food.stockDay))
         assertEquals(50.0, library.diets.first { it.foodId == food.id }.perDay)
+    }
+
+    @Test fun `the licences and the way to the source code`() {
+        open(example = false, Page.About)
+        for (title in listOf("noteket", "Apache License 2.0", "ThreeTenBp", "Lucide")) assertTrue(title, words.licences.any { title in it.title && it.text.length > 500 })
+        tap("Source code")
+        val order = shadowOf(app).nextStartedActivity
+        assertEquals(Intent.ACTION_VIEW to "https://github.com/RayvenClaw/noteket", order.action to order.dataString)
+        go(Page.OneLicence(words.licences.indexOfFirst { "ThreeTenBp" in it.title })); see("Stephen Colebourne")
     }
 
     @Test fun `every page, light`() = pages("")

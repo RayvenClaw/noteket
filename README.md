@@ -60,7 +60,7 @@ After a new installation choose *Restore a backup instead*, *Choose a file*, and
 * **App lock**, if you want: noteket opens with your finger, face or PIN, half a minute after you have left it, or as soon as you choose. The phone itself asks, and the app learns only whether it was right.
   While it is on, the list of recent apps shows nothing, and the widget only says how much is due. Screenshots can be forbidden as well.
 * A backup from elsewhere is looked at before anything of it is used: it cannot name files outside of the app, and what is impossible is refused.
-* Calling, maps, mail, the calendar and sharing open another app, and only when you tap on them.
+* Calling, maps, mail, the calendar, sharing and the link to the source code open another app, and only when you tap on them.
 
 ## On an iPhone
 
@@ -144,7 +144,7 @@ deletes what you have entered, was reviewed by hand, to the best of my ability. 
 
 ## Licence
 
-Copyright (C) 2026 the noteket authors
+Copyright (C) 2026 RayvenClaw
 
 noteket is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, **version 3 only**
 (`GPL-3.0-only`), see [`LICENSE`](LICENSE). It comes without any warranty.
@@ -154,7 +154,9 @@ What it is made with keeps its own licence. The app shows them under *Settings, 
 | What | Licence |
 |---|---|
 | In the app: Kotlin and its libraries, AndroidX, Jetpack Compose, Compose Multiplatform, Room, Guava's ListenableFuture, JSpecify, Skiko (iOS) | Apache-2.0 |
-| In the app for iOS, inside Skiko: Skia, ICU, HarfBuzz, libpng, libjpeg-turbo, libwebp, Expat, zlib | each its own: [`licences/ios/`](licences/ios) |
+| In the app, inside Kotlin's dates and times: ThreeTenBp | BSD-3-Clause: [`licences/threetenbp.txt`](licences/threetenbp.txt) |
+| In the app, inside Kotlin: parts of GWT and Guava, on iOS of Apache Harmony | Apache-2.0: [`licences/kotlin.txt`](licences/kotlin.txt) |
+| In the app for iOS, inside Skiko: Skia, ICU, HarfBuzz, libpng, libjpeg-turbo, libwebp, Expat, zlib, Wuffs, the font Spider Symbol | each its own: [`licences/ios/`](licences/ios) |
 | In the app: the other icons | our own, like the app |
 | In the app: the icons of animals and health, from [Lucide](https://lucide.dev) | ISC, some MIT: [`licences/lucide.txt`](licences/lucide.txt) |
 | In this repository: the Gradle wrapper | Apache-2.0 |

@@ -55,6 +55,8 @@ interface Phone {
     fun call(number: String): Boolean
     fun map(address: String): Boolean
     fun mail(address: String): Boolean
+    /** In the browser, which is another app: this one stays without the internet. */
+    fun web(address: String): Boolean
     /** Opens the calendar with everything filled in; the user saves it there, or not. */
     fun calendar(title: String, plan: Plan, place: String): Boolean
     fun share(files: List<File>, name: String?): Boolean

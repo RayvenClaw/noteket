@@ -119,6 +119,7 @@ class IosPhone : Phone {
     override fun call(number: String) = open("tel:${number.filter { it.isDigit() || it in "+*," }}")
     override fun map(address: String) = open("maps://?q=${code(address)}")
     override fun mail(address: String) = open("mailto:${code(address)}")
+    override fun web(address: String) = open(address)
 
     override fun calendar(title: String, plan: Plan, place: String): Boolean {
         val top = front() ?: return false

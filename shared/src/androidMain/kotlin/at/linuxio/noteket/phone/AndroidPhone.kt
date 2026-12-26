@@ -56,6 +56,7 @@ class AndroidPhone(private val context: Context) : Phone {
     override fun call(number: String) = open(Intent(Intent.ACTION_DIAL, "tel:${code(number)}".toUri()))
     override fun map(address: String) = open(Intent(Intent.ACTION_VIEW, "geo:0,0?q=${code(address)}".toUri()))
     override fun mail(address: String) = open(Intent(Intent.ACTION_SENDTO, "mailto:${code(address)}".toUri()))
+    override fun web(address: String) = open(Intent(Intent.ACTION_VIEW, address.toUri()))
 
     override fun calendar(title: String, plan: Plan, place: String): Boolean {
         val time = plan.dueTime
