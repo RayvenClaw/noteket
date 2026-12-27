@@ -15,13 +15,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,13 +31,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -52,9 +52,9 @@ import at.linuxio.noteket.logic.month
 import at.linuxio.noteket.logic.near
 import at.linuxio.noteket.logic.of
 import at.linuxio.noteket.logic.plusMonths
+import at.linuxio.noteket.logic.plusYears
 import at.linuxio.noteket.logic.short
 import at.linuxio.noteket.logic.text
-import at.linuxio.noteket.phone.firstDayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.number
@@ -63,44 +63,50 @@ import kotlinx.datetime.number
 
 @Composable
 fun DayField(
-    label: String, value: LocalDate?, modifier: Modifier = Modifier, placeholder: String = label, clearable: Boolean = false,
-    from: LocalDate? = null, to: LocalDate? = null, ground: Color = look.bg, onChange: (LocalDate?) -> Unit,
+    label: String, value: LocalDate?, modifier: Modifier = Modifier, placeholder: String = "Not set", clearable: Boolean = false,
+    from: LocalDate? = null, to: LocalDate? = null, onChange: (LocalDate?) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    PickField(label, value?.let { day -> day.near(today).let { if (it.length > 9) day.text() else it } }, Icons.Calendar, modifier, placeholder, ground, if (clearable) ({ onChange(null) }) else null) { open = true }
+    PickField(label, value?.let { day -> day.near(today).let { if (it.length > 9) day.text() else it } }, Icons.Calendar, modifier, placeholder, if (clearable) ({ onChange(null) }) else null) { open = true }
     DayDialog(open, value ?: today, from, to, { open = false }) { open = false; onChange(it) }
 }
 
 @Composable
-fun TimeField(label: String, value: LocalTime?, modifier: Modifier = Modifier, placeholder: String = label, clearable: Boolean = true, ground: Color = look.bg, onChange: (LocalTime?) -> Unit) {
+fun TimeField(label: String, value: LocalTime?, modifier: Modifier = Modifier, placeholder: String = "Not set", clearable: Boolean = true, onChange: (LocalTime?) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    PickField(label, value?.text(), Icons.Clock, modifier, placeholder, ground, if (clearable) ({ onChange(null) }) else null) { open = true }
+    PickField(label, value?.text(), Icons.Clock, modifier, placeholder, if (clearable) ({ onChange(null) }) else null) { open = true }
     TimeDialog(open, value ?: LocalTime.of(now.hour, 0), { open = false }) { open = false; onChange(it) }
 }
 
 /** The box both have: what does not fit can be scrolled, and the two buttons are always there. */
 @Composable
 private fun Chooser(onClose: () -> Unit, onDone: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Column(
-    Modifier.padding(horizontal = 4.dp).widthIn(max = 352.dp).fillMaxWidth().background(look.bg, RoundedCornerShape(24.dp)).padding(8.dp),
+    // as much room as the days need on the smallest phone
+    Modifier.widthIn(max = 400.dp).fillMaxWidth().clip(Shapes.dialog).background(look.surface).padding(vertical = 12.dp),
 ) {
-    Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()), content = content)
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp, Alignment.End)) {
-        TextButton("Cancel", onClick = onClose)
-        TextButton("OK", onClick = onDone)
+    Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(horizontal = 1.dp).widthIn(max = 400.dp), content = content)
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp), Arrangement.spacedBy(10.dp)) {
+        Button("Cancel", Modifier.weight(1f), onClick = onClose)
+        Button("Choose", Modifier.weight(1f), primary = true, onClick = onDone)
     }
 }
 
-/** Something to choose from among others: round, and in the accent colour if it is chosen. [ring] marks what is now. */
+/** Something to choose from among others: on a tile in the accent colour if it is chosen. [ring] marks what is now. */
 @Composable
-private fun Pickable(text: String, name: String, chosen: Boolean, modifier: Modifier = Modifier, ring: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) = Box(
-    modifier.height(Sizes.control).alpha(if (enabled) 1f else 0.4f).tap(CircleShape, enabled = enabled, onTap = onClick).semantics { contentDescription = name; selected = chosen }.padding(4.dp)
-        .then(if (chosen) Modifier.background(look.accent, CircleShape) else if (ring) Modifier.border(1.5.dp, look.accent, CircleShape) else Modifier),
+private fun Pickable(text: String, name: String, chosen: Boolean, modifier: Modifier = Modifier, ring: Boolean = false, enabled: Boolean = true, wide: Boolean = false, onClick: () -> Unit) = Box(
+    modifier.height(Sizes.control).alpha(if (enabled) 1f else 0.4f).tap(Shapes.day, enabled = enabled, onTap = onClick).semantics { contentDescription = name; selected = chosen },
     Alignment.Center,
 ) {
-    Text(
-        text, Modifier.clearAndSetSemantics { }, if (chosen) look.onAccent else look.text,
-        style = Type.tab.copy(fontWeight = if (chosen || ring) FontWeight.SemiBold else FontWeight.Normal), maxLines = 1,
-    )
+    Box(
+        (if (wide) Modifier.padding(horizontal = 3.dp).fillMaxWidth().height(42.dp) else Modifier.size(42.dp))
+            .then(if (chosen) Modifier.background(look.accent, Shapes.day) else if (ring) Modifier.border(1.5.dp, look.accent, Shapes.day) else Modifier),
+        Alignment.Center,
+    ) {
+        Text(
+            text, Modifier.clearAndSetSemantics { }, if (chosen) look.onAccent else look.text,
+            style = Type.tab.atMost(18.dp).copy(fontWeight = if (chosen || ring) FontWeight.Bold else FontWeight.Normal), maxLines = 1,
+        )
+    }
 }
 
 // ---- days ----
@@ -119,19 +125,19 @@ fun DayDialog(open: Boolean, value: LocalDate, from: LocalDate?, to: LocalDate?,
     var chosen by remember { mutableStateOf(choice.nearest(value)) }
     var shown by remember { mutableStateOf(chosen) }
     var zoom by remember { mutableStateOf(Zoom.DAYS) }
-    val month = remember(shown) { Month(shown, firstDayOfWeek()) }
+    val month = remember(shown) { Month(shown) }
     val before = month.first.minusMonths(1)
     val after = month.first.plusMonths(1)
     Chooser(onClose, { onPick(chosen) }) {
-        Text("${chosen.dayOfWeek.short} ${chosen.text()}", Modifier.padding(start = 12.dp, top = 12.dp, bottom = 8.dp), look.accentText, style = Type.main)
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("${chosen.dayOfWeek.short} ${chosen.text()}", Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp).semantics { heading() }, look.text, style = Type.title)
+        Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.height(Sizes.control).tap(CircleShape) { zoom = if (zoom == Zoom.DAYS) Zoom.YEARS else Zoom.DAYS }
+                Modifier.height(Sizes.control).tap(Shapes.radius) { zoom = if (zoom == Zoom.DAYS) Zoom.YEARS else Zoom.DAYS }
                     .semantics(mergeDescendants = true) { contentDescription = if (zoom == Zoom.DAYS) "${month.first.month()}, choose a year" else "Back to the days" }.padding(horizontal = 12.dp),
                 Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
             ) {
                 val title = when (zoom) { Zoom.DAYS -> month.first.month(); Zoom.MONTHS -> "${shown.year}"; Zoom.YEARS -> "Choose a year" }
-                Text(title, Modifier.clearAndSetSemantics { }, look.text, style = Type.heading, maxLines = 1)
+                Text(title, Modifier.clearAndSetSemantics { }, look.accentText, style = Type.heading.atMost(22.dp), maxLines = 1)
                 Pic(Icons.Down, look.muted, 18.dp, Modifier.rotate(if (zoom == Zoom.DAYS) 0f else 180f))
             }
             Spacer(Modifier.weight(1f))
@@ -163,7 +169,7 @@ fun DayDialog(open: Boolean, value: LocalDate, from: LocalDate?, to: LocalDate?,
                     for (row in 0 until 4) Row {
                         for (n in row * 3 + 1..row * 3 + 3) {
                             val first = LocalDate.of(shown.year, n, 1)
-                            Pickable(first.month.short, first.month(), shown.month == first.month, Modifier.weight(1f), first == today.let { LocalDate.of(it.year, it.month.number, 1) }, choice.month(first)) {
+                            Pickable(first.month.short, first.month(), shown.month == first.month, Modifier.weight(1f), first == today.let { LocalDate.of(it.year, it.month.number, 1) }, choice.month(first), wide = true) {
                                 shown = first
                                 zoom = Zoom.DAYS
                             }
@@ -178,13 +184,21 @@ fun DayDialog(open: Boolean, value: LocalDate, from: LocalDate?, to: LocalDate?,
                     ) {
                         items(years.count(), { years.first + it }) { i ->
                             val year = years.first + i
-                            Pickable("$year", "$year", year == shown.year, ring = year == today.year) {
+                            Pickable("$year", "$year", year == shown.year, ring = year == today.year, wide = true) {
                                 shown = LocalDate.of(year, shown.month.number, 1)
                                 zoom = Zoom.MONTHS
                             }
                         }
                     }
                 }
+            }
+        }
+        // what lies out of reach is not offered, and leaves its place empty
+        Row(Modifier.fillMaxWidth().heightIn(min = Sizes.control).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            if (zoom == Zoom.DAYS) {
+                fun by(years: Long) = choice.nearest(shown.plusYears(years))
+                for ((name, years) in listOf("− Year" to -1L, "+ Year" to 1L)) if (choice.month(shown.plusYears(years))) Chip(name) { shown = by(years) }
+                if (today in choice && chosen != today) Chip("Today") { chosen = today; shown = today }
             }
         }
     }
@@ -201,10 +215,10 @@ fun TimeDialog(open: Boolean, value: LocalTime, onClose: () -> Unit, onPick: (Lo
     Chooser(onClose, { onPick(LocalTime.of(hour, minute)) }) {
         Row(Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Part("Hour", hour, !minutes) { minutes = false }
-            Text(":", Modifier.clearAndSetSemantics { }, look.text, style = Type.time)
+            Text(":", Modifier.clearAndSetSemantics { }, look.text, style = Type.figure)
             Part("Minute", minute, minutes) { minutes = true }
         }
-        Column(Modifier.fillMaxWidth().heightIn(min = 192.dp).turns(rememberTurn(minutes, if (minutes) 1 else 0))) {
+        Column(Modifier.padding(horizontal = 8.dp).fillMaxWidth().heightIn(min = 192.dp).turns(rememberTurn(minutes, if (minutes) 1 else 0))) {
             if (!minutes) for (row in 0 until 4) Row {
                 for (n in row * 6 until row * 6 + 6) Pickable(two(n), "$n o'clock", n == hour, Modifier.weight(1f)) { hour = n; minutes = true }
             } else {
@@ -225,7 +239,7 @@ private fun two(n: Int) = "$n".padStart(2, '0')
 /** The hour or the minute that is chosen; a tap leads to all of them. */
 @Composable
 private fun Part(name: String, value: Int, chosen: Boolean, onClick: () -> Unit) = Box(
-    Modifier.widthIn(min = 88.dp).heightIn(min = 64.dp).tap(RoundedCornerShape(12.dp), eased(if (chosen) look.accentSoft else look.surface2), role = Role.Tab, onTap = onClick)
+    Modifier.widthIn(min = 88.dp).heightIn(min = 64.dp).tap(Shapes.radius, eased(if (chosen) look.accentSoft else look.surface2), role = Role.Tab, onTap = onClick)
         .semantics { contentDescription = "$name ${two(value)}"; selected = chosen }.padding(horizontal = 12.dp),
     Alignment.Center,
-) { Text(two(value), Modifier.clearAndSetSemantics { }, if (chosen) look.accentText else look.text, style = Type.time) }
+) { Text(two(value), Modifier.clearAndSetSemantics { }, if (chosen) look.accentText else look.text, style = Type.figure) }

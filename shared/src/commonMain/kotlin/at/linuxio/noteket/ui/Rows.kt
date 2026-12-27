@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -62,47 +63,52 @@ fun speciesIcon(species: Species): ImageVector = when (species) {
     else -> Icons.Paw
 }
 
-/** One entry: its picture or what it is about, then its name and what matters, as calm text. */
+/**
+ * One entry: its picture or what it is about, then its name and what matters, as calm text. Several of them lie on one card
+ * together, of which this may be the [first] or the [last] row.
+ */
 @Composable
-fun EntryRow(entry: Entry, modifier: Modifier = Modifier, withPet: Boolean = true, onClick: () -> Unit) {
+fun EntryRow(entry: Entry, modifier: Modifier = Modifier, first: Boolean = true, last: Boolean = true, withPet: Boolean = true, onClick: () -> Unit) {
     val library = library
     val files = library.files(Owner.ENTRY, entry.id)
     val pet = library.pet(entry.petId)
+    val who = pet?.name?.takeIf { withPet && library.pets.size > 1 }
+    val heading = entry.heading(settings.imperial)
     if (settings.compact) return Row(
-        modifier.fillMaxWidth().heightIn(min = 56.dp).tap(RoundedCornerShape(Sizes.card), look.surface, onTap = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier.fillMaxWidth().heightIn(min = 56.dp).tap(Shapes.row(first, last), look.surface, onTap = onClick).divided(!last, 16.dp).padding(horizontal = Sizes.pad, vertical = 8.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
-        Hued(pet?.hue ?: 0) { Badge(kindIcon(entry.kind), 32.dp) }
-        Column(Modifier.weight(1f)) {
-            Text(entry.heading(settings.imperial), color = look.text, style = Type.row, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                parts(entry.date.near(today), pet?.name?.takeIf { withPet && library.pets.size > 1 }, if (files.isEmpty()) null else pictures(files.size)),
-                color = look.muted, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+            Text(heading, color = look.text, style = Type.row, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(parts(entry.date.near(today), who, if (files.isEmpty()) null else pictures(files.size)), color = look.muted, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (entry.cost != null) Text(money(entry.cost, settings.currency), color = look.muted, style = Type.small)
+        Cost(entry)
     }
+    // where the words begin does not depend on what is before them
     Row(
-        modifier.fillMaxWidth().heightIn(min = 76.dp).tap(RoundedCornerShape(Sizes.card), look.surface, onTap = onClick).padding(10.dp),
-        Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+        modifier.fillMaxWidth().heightIn(min = if (files.isEmpty()) 68.dp else 112.dp).tap(Shapes.row(first, last), look.surface, onTap = onClick).divided(!last, 92.dp).padding(start = 14.dp, end = Sizes.pad, top = 10.dp, bottom = 10.dp),
+        Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(56.dp), Alignment.Center) {
-            if (files.isEmpty()) Hued(pet?.hue ?: 0) { Badge(kindIcon(entry.kind), 44.dp) }
+        Box(Modifier.width(62.dp), Alignment.Center) {
+            if (files.isEmpty()) Hued(pet?.hue ?: 0) { IconTile(kindIcon(entry.kind)) }
             else {
-                Box(Modifier.size(56.dp).clip(RoundedCornerShape(10.dp))) { Photo(files.first().file, 320, Modifier.size(56.dp)) }
+                Photo(files.first().file, 320, Modifier.size(62.dp, 84.dp).clip(RoundedCornerShape(6.dp)))
                 if (files.size > 1) Box(Modifier.align(Alignment.BottomEnd).padding(3.dp)) { Tag("${files.size}", look.surface, look.text) }
             }
         }
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-            val heading = entry.heading(settings.imperial)
-            Text(heading, color = look.text, style = Type.item, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(heading, color = look.text, style = Type.row, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val fact = parts(entry.fact(library), entry.note.lineSequence().firstOrNull())
             if (fact.isNotEmpty()) Text(fact, color = look.text, style = Type.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val kind = if (heading == entry.kind.label) null else entry.kind.label
-            Text(parts(entry.date.near(today), pet?.name?.takeIf { withPet && library.pets.size > 1 }, kind), color = look.muted, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(parts(entry.date.near(today), who, if (heading == entry.kind.label) null else entry.kind.label), color = look.muted, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (entry.cost != null) Text(money(entry.cost, settings.currency), Modifier.padding(end = 6.dp), look.muted, style = Type.small)
+        Cost(entry)
     }
+}
+
+@Composable
+private fun Cost(entry: Entry) {
+    if (entry.cost != null) Text(money(entry.cost, settings.currency), color = look.muted, style = Type.small)
 }
 
 @Composable
@@ -111,23 +117,23 @@ fun planWhen(plan: Plan): String {
     return plan.dueTime?.let { plan.due.atTime(it).near(today) } ?: day
 }
 
-/** One thing to do, with a button that ticks it off. */
+/** One thing to do, with a button that ticks it off. On a card it is [plain]; in a list it is a row of one, like [EntryRow]. */
 @Composable
-fun PlanRow(plan: Plan, modifier: Modifier = Modifier, withPet: Boolean = true, plain: Boolean = false) {
+fun PlanRow(plan: Plan, modifier: Modifier = Modifier, withPet: Boolean = true, plain: Boolean = false, first: Boolean = true, last: Boolean = true) {
     val shell = shell
     val library = library
     val pet = library.pet(plan.petId)
     val late = plan.overdue(now)
     val form = needsForm(plan.kind)
-    Leaving(plan, plan.open && !form, plan.open && !plain, RoundedCornerShape(if (plain) 8.dp else Sizes.card), modifier, { shell.finish(library, plan) }) { done -> Row(
-        Modifier.fillMaxWidth().heightIn(min = if (plain) 60.dp else 76.dp)
-            .tap(RoundedCornerShape(if (plain) 8.dp else Sizes.card), if (plain) null else look.surface) { shell.go(Page.OnePlan(plan.id)) }
-            .padding(horizontal = if (plain) 0.dp else 10.dp, vertical = if (plain) 8.dp else 10.dp),
+    val shape = if (plain) Shapes.radius else Shapes.row(first, last)
+    Leaving(plan, plan.open && !form, plan.open && !plain, shape, modifier, { shell.finish(library, plan) }) { done -> Row(
+        Modifier.fillMaxWidth().heightIn(min = if (plain) 60.dp else 76.dp).tap(shape, if (plain) null else look.surface) { shell.go(Page.OnePlan(plan.id)) }
+            .divided(!plain && !last, 68.dp).padding(start = if (plain) 0.dp else 14.dp, end = if (plain) 0.dp else 6.dp, top = 8.dp, bottom = 8.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
-        if (withPet && library.pets.size > 1) Avatar(pet, 40.dp) else Hued(pet?.hue ?: 0) { Badge(kindIcon(plan.kind)) }
+        if (withPet && library.pets.size > 1) Avatar(pet, 40.dp) else Hued(pet?.hue ?: 0) { IconTile(kindIcon(plan.kind)) }
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-            Text(plan.name, color = look.text, style = if (plain) Type.row else Type.item, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(plan.name, color = look.text, style = Type.row, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 parts(planWhen(plan), pet?.name?.takeIf { withPet && library.pets.size > 1 }, plan.dose, library.vet(plan.vetId)?.name),
                 color = if (late) look.warn else look.muted, style = Type.small,

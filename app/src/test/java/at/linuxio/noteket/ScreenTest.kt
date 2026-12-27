@@ -1,24 +1,32 @@
 package at.linuxio.noteket
 
-import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.click
-import at.linuxio.noteket.data.Start
 import android.app.KeyguardManager
 import android.content.Intent
 import android.os.SystemClock
 import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.swipe
 import androidx.core.view.WindowCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import at.linuxio.noteket.data.*
+import at.linuxio.noteket.data.HomePart
+import at.linuxio.noteket.data.Start
+import at.linuxio.noteket.data.homeParts
+import at.linuxio.noteket.logic.minusDays
+import at.linuxio.noteket.logic.of
 import at.linuxio.noteket.phone.words
 import at.linuxio.noteket.ui.Frame
+import at.linuxio.noteket.ui.Look
 import at.linuxio.noteket.ui.Nav
 import at.linuxio.noteket.ui.Page
 import at.linuxio.noteket.ui.Question
@@ -26,12 +34,10 @@ import at.linuxio.noteket.ui.Shell
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import java.io.File
-import at.linuxio.noteket.logic.of
-import at.linuxio.noteket.logic.minusDays
-import kotlinx.datetime.LocalDate
-import kotlinx.datetime.LocalTime
 import java.util.Locale
 import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -198,7 +204,7 @@ class ScreenTest {
         go(Page.OnePlan(plan.id))
         shot("60c-plan-earlier")
         tap("Done on an earlier day")
-        tap("OK")
+        tap("Choose")
         waitFor("the entry") { library.entries.any { it.planId == plan.id } }
         assertEquals(LocalDate.of(2026, 12, 24) to null, library.entries.first { it.planId == plan.id }.let { it.date to it.time })
         assertEquals(LocalDate.of(2027, 2, 4), library.plan(plan.id)!!.due)
@@ -296,10 +302,10 @@ class ScreenTest {
         rule.onNodeWithContentDescription("Day").performScrollTo().performClick()
         shot("17-day")
         press("Thursday, 31 Dec 2026")
-        tap("OK")
+        tap("Choose")
         rule.onNodeWithContentDescription("Time").performScrollTo().performClick()
         shot("18-time")
-        tap("OK")
+        tap("Choose")
         tap("Save")
         waitFor("the plan") { library.plans.any { it.title == "Nails" && it.due == LocalDate.of(2026, 12, 31) } }
         assertEquals(LocalTime.of(14, 0), library.plans.first { it.due == LocalDate.of(2026, 12, 31) }.dueTime)
@@ -324,9 +330,9 @@ class ScreenTest {
         press("February 2017")
         rule.onNodeWithContentDescription("Wednesday, 29 Feb 2017").assertDoesNotExist()
         press("Tuesday, 28 Feb 2017")
-        tap("OK")
+        tap("Choose")
         see("28 Feb 2017")
-        // what was chosen is there again, and nothing happens without OK
+        // what was chosen is there again, and nothing happens without "Choose"
         birthday()
         rule.onNodeWithContentDescription("Tuesday, 28 Feb 2017").assertIsSelected()
         press("Wednesday, 1 Feb 2017")
@@ -347,13 +353,13 @@ class ScreenTest {
         press("35 minutes")
         press("One minute more")
         press("One minute more")
-        tap("OK")
+        tap("Choose")
         see("00:37")
         rule.onNodeWithContentDescription("Time").performScrollTo().performClick()
         press("Minute 37")
         press("Hour 00")
         press("23 o'clock")
-        tap("OK")
+        tap("Choose")
         see("23:37")
     }
 
@@ -423,7 +429,7 @@ class ScreenTest {
         open(example = true)
         val old = library.entries.first { it.title == "Scratching post" }
         go(Page.OneEntry(old.id))
-        tap("Enter it again for today")
+        press("Enter it again for today")
         tap("Save")
         waitFor("the second one") { library.entries.count { it.title == "Scratching post" } == 2 }
         val new = library.entries.first { it.title == "Scratching post" }
@@ -869,7 +875,7 @@ class ScreenTest {
         shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true)
         app.store.memory { it.copy(lock = true) }
         rule.runOnUiThread { app.lock.leave(); SystemClock.sleep(30_000); app.lock.come() }
-        see("noteket is locked")
+        see("Locked")
         shot("74-locked-dark")
     }
 
@@ -882,16 +888,96 @@ class ScreenTest {
         shot("17-day-large")
         press("Next month")
         press("Sunday, 31 Jan 2027")
-        tap("OK")
+        tap("Choose")
         rule.onNodeWithContentDescription("Time").performScrollTo().performClick()
         shot("18-time-large")
         press("14 o'clock")
         shot("18b-minutes-large")
-        tap("OK")
+        tap("Choose")
         see("31 Jan")
     }
 
     @Test @Config(sdk = [29]) fun `every page on Android 10`() = pages("-android10")
+
+    @Test fun `every page on a phone on its side`() {
+        RuntimeEnvironment.setQualifiers("w760dp-h340dp-land-xhdpi")
+        pages("-side")
+        go(Page.PlanForm(Kind.CARE))
+        rule.onNodeWithContentDescription("Day").performScrollTo().performClick()
+        shot("17-day-side")
+        tap("Choose")
+    }
+
+    @Test fun `every page on the smallest phone`() {
+        RuntimeEnvironment.setQualifiers("w320dp-h568dp-xhdpi")
+        RuntimeEnvironment.setFontScale(1.5f)
+        pages("-small")
+    }
+
+    @Test fun `each colour, light and dark`() {
+        open(example = true)
+        settle()
+        for (theme in listOf(Theme.LIGHT, Theme.DARK)) for ((hue, name) in Look.HUES.withIndex()) {
+            app.store.settings { it.copy(theme = theme, hue = hue) }
+            shot("80-${theme.name.lowercase()}-$hue-${name.lowercase()}")
+        }
+    }
+
+    @Test fun `the plus sign adds for whom and when one looks at`() {
+        open(example = true, Page.Planner)
+        rule.onNode(hasText("Rex") and isToggleable()).performClick()
+        tap("Calendar")
+        press("28 Dec 2026, something to do")
+        press("Add")
+        see("Add for Rex on Mon 28 Dec")
+        // nothing can have happened on a day that is still to come
+        rule.onAllNodes(hasText("Symptom")).assertCountEquals(0)
+        shot("24c-add-ahead")
+        tap("Appointment or reminder")
+        see("28 Dec 2026")
+        press("Back")
+        go(Page.Home)
+        press("Add")
+        rule.onNodeWithText("Add").assertIsDisplayed()
+    }
+
+    @Test fun `an opened entry is pushed aside for the next one`() {
+        open(example = true, Page.Diary)
+        settle()
+        fun title() = (shell.nav.top.page as Page.OneEntry).id
+        val ids = library.entries.map { it.id }
+        go(Page.OneEntry(ids[1]))
+        fun push(from: Float, to: Float, millis: Long = 800) {
+            rule.onRoot().performTouchInput { swipe(Offset(width * from, height * 0.4f), Offset(width * to, height * 0.4f), millis) }
+            settle()
+        }
+        push(0.5f, 0.4f)
+        assertEquals("a little is not enough", ids[1], title())
+        push(0.8f, 0.2f)
+        assertEquals(ids[2], title())
+        push(0.5f, 0.68f, millis = 120)
+        assertEquals("thrown", ids[1], title())
+        press("Previous one")
+        settle()
+        assertEquals(ids[0], title())
+        rule.onNodeWithContentDescription("Previous one").assertIsNotEnabled()
+        press("Next one")
+        settle()
+        assertEquals(ids[1], title())
+        assertEquals("they take the place of each other", 3, shell.nav.depth)
+    }
+
+    @Test fun `the start page in the order one likes`() {
+        open(example = true, Page.Lists)
+        tap("Change the order")
+        press("Move To do today up")
+        shot("77b-order")
+        assertEquals(listOf("TODAY", "PETS", "LOW", "WEIGHT", "COMING"), app.store.settings.value.homeOrder)
+        // what a newer version has besides stands at the end, and what it does not know is left out
+        assertEquals(listOf(HomePart.COMING, HomePart.PETS, HomePart.TODAY, HomePart.LOW, HomePart.WEIGHT), Settings(homeOrder = listOf("COMING", "SOMETHING")).homeParts())
+        tap("Done")
+        see("Running low")
+    }
 
     /** Nothing may crash, and each page says what it should. */
     private fun pages(suffix: String) {
@@ -914,7 +1000,7 @@ class ScreenTest {
         go(Page.OnePet(rex)); shot("36-pet-rex$suffix")
         go(Page.PetForm(mimi)); shot("37-pet-form$suffix")
         go(Page.OneEntry(library.entries.first { it.title == "First snow" }.id)); shot("40-entry$suffix")
-        go(Page.OneEntry(library.entries.first { it.title == "Limping" }.id)); see("It is gone"); shot("41-symptom$suffix")
+        go(Page.OneEntry(library.entries.first { it.title == "Limping" }.id)); rule.onNodeWithContentDescription("It is gone").assertIsDisplayed(); shot("41-symptom$suffix")
         for (kind in Kind.entries) { go(Page.EntryForm(kind, petId = mimi)); shot("5${('a' + kind.ordinal)}-form-${kind.name.lowercase()}$suffix") }
         go(Page.OnePlan(library.plans.first { it.title == "Meloxicam" }.id)); see("every hour until"); shot("60-plan$suffix")
         go(Page.PlanForm(Kind.VET)); shot("61-plan-form$suffix")

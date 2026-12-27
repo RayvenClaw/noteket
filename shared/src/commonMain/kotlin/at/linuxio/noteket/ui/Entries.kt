@@ -9,12 +9,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -57,6 +57,8 @@ import at.linuxio.noteket.logic.text
 import at.linuxio.noteket.logic.toLocalTime
 import at.linuxio.noteket.logic.weight
 import at.linuxio.noteket.logic.weightChange
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.plus
@@ -157,10 +159,10 @@ fun EntryForm(page: Page.EntryForm) {
                 Ask("Body condition") {
                     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) {
                         for (i in 1..9) Box(
-                            Modifier.weight(1f).height(44.dp).tap(RoundedCornerShape(12.dp), eased(if (entry.score == i) look.accentSoft else look.surface2), role = Role.Checkbox) { entry = entry.copy(score = if (entry.score == i) null else i) }
+                            Modifier.weight(1f).height(48.dp).tap(Shapes.small, eased(if (entry.score == i) look.accentSoft else look.surface), role = Role.Checkbox) { entry = entry.copy(score = if (entry.score == i) null else i) }
                                 .semantics { selected = entry.score == i; contentDescription = "$i of 9, ${conditions[i - 1]}" },
                             Alignment.Center,
-                        ) { Text("$i", color = if (entry.score == i) look.accentText else look.text, style = Type.tab) }
+                        ) { Text("$i", color = if (entry.score == i) look.accentText else look.text, style = Type.tab.strong()) }
                     }
                     Muted(entry.score?.let { conditions[it - 1] } ?: "1 is emaciated, 4 to 5 is ideal, 9 is obese. Can you feel the ribs without pressing?")
                 }
@@ -262,31 +264,27 @@ fun EntryPage(id: Long) {
     val files = library.files(Owner.ENTRY, id)
     Hued(pet?.hue ?: 0) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(entry.kind.label, { shell.back() }) {
-                IconButton(Icons.Edit, "Edit") { shell.go(Page.EntryForm(entry.kind, id)) }
-                IconButton(Icons.Trash, "Delete") {
-                    shell.back()
-                    shell.act("Deleted") { shell.repo.removeEntry(id) }
-                }
-            }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(Sizes.pad), Arrangement.spacedBy(14.dp)) {
+            val (newer, older) = neighbours(entry)
+            fun other(id: Long?) = id?.let { { shell.nav.swap(Page.OneEntry(it)) } }
+            TopBar(entry.kind.label, { shell.back() }) { Neighbours(other(newer), other(older)) }
+            Column(Modifier.weight(1f).leafs(other(newer), other(older)).verticalScroll(rememberScrollState()).padding(horizontal = Sizes.pad, vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Badge(kindIcon(entry.kind), 52.dp)
+                    IconTile(kindIcon(entry.kind), 52.dp)
                     Column(Modifier.weight(1f)) {
-                        Text(entry.heading(settings.imperial), color = look.text, style = Type.main.strong())
+                        Text(entry.heading(settings.imperial), color = look.text, style = Type.title)
                         Muted(parts(entry.date.text(), entry.time?.text(), entry.date.away(today).takeIf { entry.date != today }))
                     }
                 }
                 if (files.isNotEmpty()) {
                     val names = files.map { it.file }
                     // one picture large, several side by side
-                    if (files.size == 1) Box(Modifier.fillMaxWidth().height(260.dp).tap(RoundedCornerShape(Sizes.card), look.surface2) { shell.go(Page.Viewer(names)) }) { Photo(files[0].file, 1280, Modifier.fillMaxSize(), "Picture") }
+                    if (files.size == 1) Box(Modifier.fillMaxWidth().height(260.dp).tap(Shapes.round, look.surface2) { shell.go(Page.Viewer(names)) }) { Photo(files[0].file, 1280, Modifier.fillMaxSize(), "Picture") }
                     else for (line in files.withIndex().chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for ((i, file) in line) Box(Modifier.weight(1f).height(170.dp).tap(RoundedCornerShape(12.dp), look.surface2) { shell.go(Page.Viewer(names, i)) }) { ThumbContent(file) }
+                        for ((i, file) in line) Box(Modifier.weight(1f).height(170.dp).tap(Shapes.radius, look.surface2) { shell.go(Page.Viewer(names, i)) }) { ThumbContent(file) }
                     }
                 }
                 Card(spacing = 2.dp) {
-                    if (pet != null) NavRow(pet.name, leading = { Avatar(pet, 32.dp) }) { shell.go(Page.OnePet(pet.id)) }
+                    if (pet != null) NavRow(pet.name, leading = { Avatar(pet, 40.dp) }) { shell.go(Page.OnePet(pet.id)) }
                     if (entry.note.isNotBlank()) Fact("Notes", entry.note)
                     if (entry.kind == Kind.WEIGHT) entry.score?.let { Fact("Body condition", "$it of 9: ${conditions[it - 1]}") }
                     if (entry.kind == Kind.WEIGHT && pet != null) library.weights(pet.id).takeWhile { it.id != id }.lastOrNull()?.let { Fact("Since ${it.date.text()}", weightChange(entry.value!! - it.value!!, settings.imperial)) }
@@ -306,17 +304,54 @@ fun EntryPage(id: Long) {
                     library.plan(entry.planId)?.takeIf { it.open }?.let { plan -> NavRow("Next time", planWhen(plan), Icons.Calendar) { shell.go(Page.OnePlan(plan.id)) } }
                 }
                 if (entry.kind == Kind.SYMPTOM && pet != null) HowOften(entry, pet.died ?: today)
-                val day = today
+            }
+            val day = today
+            ToolBar(buildList {
+                add(Tool(Icons.Edit, "Edit") { shell.go(Page.EntryForm(entry.kind, id)) })
                 // the same once more: the usual food, the same tablet
                 if (entry.kind in setOf(Kind.PURCHASE, Kind.MEDICINE, Kind.CARE, Kind.PARASITE, Kind.FOOD, Kind.SYMPTOM) && pet?.present == true) {
-                    Button("Enter it again for today", Modifier.fillMaxWidth(), Icons.Repeat) { shell.go(Page.EntryForm(entry.kind, petId = entry.petId, like = entry.id)) }
+                    add(Tool(Icons.Repeat, "Again", "Enter it again for today") { shell.go(Page.EntryForm(entry.kind, petId = entry.petId, like = entry.id)) })
                 }
-                if (entry.kind == Kind.SYMPTOM && entry.until == null && pet?.present == true) Button("It is gone", Modifier.fillMaxWidth(), Icons.Check) {
+                if (entry.kind == Kind.SYMPTOM && entry.until == null && pet?.present == true) add(Tool(Icons.Check, "It is gone") {
                     shell.run { shell.repo.save(entry.copy(until = maxOf(day, entry.date)), listOf(entry.petId), files) }
-                }
-            }
+                })
+                add(Tool(Icons.Trash, "Delete") {
+                    shell.back()
+                    shell.act("Deleted") { shell.repo.removeEntry(id) }
+                })
+            })
         }
     }
+}
+
+/** The entries before and after this one in the list it was opened from. */
+@Composable
+private fun neighbours(entry: Entry): Pair<Long?, Long?> {
+    val shell = shell
+    val library = library
+    val below = shell.nav.below?.page
+    val found by produceState<Pair<Long?, Long?>>(null to null, library, entry.id) {
+        val list = when (below) {
+            is Page.OnePet -> library.entriesOf(below.id)
+            Page.Diary -> shell.listed?.hits?.entries ?: library.entries
+            else -> library.entries
+        }
+        value = withContext(Dispatchers.Default) {
+            val at = list.indexOfFirst { it.id == entry.id }
+            // a list that was found earlier may name what is gone by now
+            fun there(i: Int) = list.getOrNull(i)?.id?.takeIf { at >= 0 && library.entry(it) != null }
+            there(at - 1) to there(at + 1)
+        }
+    }
+    return found
+}
+
+/** What a finger does that pushes an opened item aside, as two buttons. */
+@Composable
+fun Neighbours(previous: (() -> Unit)?, next: (() -> Unit)?) {
+    if (previous == null && next == null) return
+    IconButton(Icons.Up, "Previous one", enabled = previous != null) { previous?.invoke() }
+    IconButton(Icons.Down, "Next one", enabled = next != null) { next?.invoke() }
 }
 
 /** How often the same was noticed in the year up to [end]: more often or less is what a vet asks first. */
@@ -327,8 +362,7 @@ private fun HowOften(entry: Entry, end: LocalDate) {
     val sum = months.sumOf { it.second }
     if (sum < 2) return
     var picked by rememberSaveable { mutableStateOf<Int?>(null) }
-    Card {
-        Heading("How often")
+    Card(title = "How often") {
         Muted(picked?.let { months[it] }?.let { (month, n) -> "${count(n, "time")} in ${month.month.full} ${month.year}" } ?: "$sum times in twelve months, tap a month to see it alone")
         // there is no half of it, so the axis does not name one
         BarChart(months.map { (month, n) -> month.month.short to n.toDouble() }, { if (it % 1.0 == 0.0) "${it.toInt()}" else "" }, height = 140.dp, picked = picked) { picked = it }

@@ -95,14 +95,7 @@ fun ViewerPage(names: List<String>, start: Int) {
             onDragStopped = { speed -> if (pushed.value > far || speed > 3000 && pushed.value > far / 4) shell.back() else pushed.animateTo(0f, tween(Motion.GO, easing = Motion.settle)) },
         ),
     ) {
-        TopBar(if (names.size > 1) "${pager.currentPage + 1} of ${names.size}" else library.attachments.firstOrNull { it.file == name }?.name.orEmpty(), { shell.back() }) {
-            if (pet != null && file?.isImage == true) IconButton(Icons.Paw, "Make it ${pet.name}'s picture") { cutting = name }
-            IconButton(Icons.Share, "Share") { shell.share(listOf(shell.app.files.file(name))) }
-            if (paper != null) IconButton(Icons.Trash, "Delete") {
-                shell.back()
-                shell.act("Deleted") { shell.repo.removeAttachment(paper.id) }
-            }
-        }
+        TopBar(if (names.size > 1) "${pager.currentPage + 1} of ${names.size}" else library.attachments.firstOrNull { it.file == name }?.name.orEmpty(), { shell.back() })
         HorizontalPager(pager, Modifier.weight(1f).offset { IntOffset(0, pushed.value.toInt()) }.graphicsLayer { alpha = 1 - (pushed.value / far / 3).coerceIn(0f, 0.6f) }.background(if (look.dark) look.surface2 else look.bg), userScrollEnabled = !zoomed, pageSpacing = 16.dp) { i ->
             if (names[i].endsWith(".pdf")) PdfPages(names[i]) else ZoomPicture(names[i], i == pager.currentPage) { if (i == pager.currentPage) zoomed = it }
         }
@@ -110,6 +103,14 @@ fun ViewerPage(names: List<String>, start: Int) {
         if (entry != null && (shell.nav.below?.page as? Page.OneEntry)?.id != entry.id && shell.nav.below?.page !is Page.EntryForm) Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
             NavRow(entry.heading(settings.imperial), parts(pet?.name, entry.date.near(today)), kindIcon(entry.kind)) { shell.go(Page.OneEntry(entry.id)) }
         }
+        ToolBar(listOfNotNull(
+            if (pet != null && file?.isImage == true) Tool(Icons.Paw, "Pet's picture", "Make it ${pet.name}'s picture") { cutting = name } else null,
+            Tool(Icons.Share, "Share") { shell.share(listOf(shell.app.files.file(name))) },
+            if (paper != null) Tool(Icons.Trash, "Delete") {
+                shell.back()
+                shell.act("Deleted") { shell.repo.removeAttachment(paper.id) }
+            } else null,
+        ))
     }
 }
 
@@ -126,7 +127,7 @@ private fun ZoomPicture(name: String, current: Boolean, onZoom: (Boolean) -> Uni
         glide?.cancel()
         glide = scope.launch {
             pace(Motion.COME) {
-                val way = Motion.way.transform(it)
+                val way = Motion.rest.transform(it)
                 scale = fromScale + (large - fromScale) * way
                 offset = lerp(fromOffset, place, way)
             }

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -55,12 +54,12 @@ fun Photo(name: String, longest: Int, modifier: Modifier = Modifier, description
     }
 }
 
-/** The pet's picture in a circle, or its species in its own colour. */
+/** The pet's picture, or its species in its own colour: both have the shape of all icons. */
 @Composable
 fun Avatar(pet: Pet?, size: Dp) {
-    if (pet == null) return Badge(Icons.Paw, size)
+    if (pet == null) return IconTile(Icons.Paw, size)
     Hued(pet.hue) {
-        if (pet.photo != null) Photo(pet.photo, 320, Modifier.size(size).clip(CircleShape)) else Badge(speciesIcon(pet.species), size)
+        if (pet.photo != null) Photo(pet.photo, 320, Modifier.size(size).clip(Shapes.tile)) else IconTile(speciesIcon(pet.species), size)
     }
 }
 
@@ -76,11 +75,11 @@ fun AttachmentsField(files: List<Attachment>, onChange: (List<Attachment>) -> Un
             for (file in files) Box {
                 Thumb(file, 92.dp) { shell.go(Page.Viewer(files.map { it.file }, files.indexOf(file))) }
                 Box(
-                    Modifier.align(Alignment.TopEnd).padding(4.dp).size(28.dp).tap(CircleShape, look.bg) { onChange(files - file) }.semantics { contentDescription = "Remove picture" },
+                    Modifier.align(Alignment.TopEnd).padding(4.dp).size(28.dp).tap(CircleShape, look.surface) { onChange(files - file) }.semantics { contentDescription = "Remove picture" },
                     Alignment.Center,
-                ) { Pic(Icons.Close, look.text, 16.dp) }
+                ) { Pic(Icons.Close, look.text, 18.dp) }
             }
-            if (taking.busy) Box(Modifier.size(92.dp).background(look.surface2, RoundedCornerShape(12.dp)), Alignment.Center) { Muted("…") }
+            if (taking.busy) Box(Modifier.size(92.dp).background(look.surface2, Shapes.radius), Alignment.Center) { Muted("…") }
             TakeTile(Icons.Camera, "Camera", taking.camera)
             TakeTile(Icons.Image, "Pictures", taking.pictures)
             TakeTile(Icons.Doc, "PDF", taking.document)
@@ -90,7 +89,7 @@ fun AttachmentsField(files: List<Attachment>, onChange: (List<Attachment>) -> Un
 
 @Composable
 private fun TakeTile(icon: ImageVector, text: String, onClick: () -> Unit) = Column(
-    Modifier.size(92.dp).tap(RoundedCornerShape(12.dp), onTap = onClick).border(1.dp, look.borderControl, RoundedCornerShape(12.dp)),
+    Modifier.size(92.dp).tap(Shapes.radius, look.surface, onTap = onClick).border(1.dp, look.border, Shapes.radius),
     Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
 ) {
     Pic(icon, look.accent)
@@ -100,7 +99,7 @@ private fun TakeTile(icon: ImageVector, text: String, onClick: () -> Unit) = Col
 /** A small square picture; a PDF says so. */
 @Composable
 fun Thumb(file: Attachment, size: Dp, modifier: Modifier = Modifier, onClick: () -> Unit) =
-    Box(modifier.size(size).tap(RoundedCornerShape(12.dp), look.surface2, onTap = onClick).semantics { contentDescription = if (file.isImage) "Picture" else "PDF ${file.name}" }) { ThumbContent(file) }
+    Box(modifier.size(size).tap(Shapes.radius, look.surface2, onTap = onClick).semantics { contentDescription = if (file.isImage) "Picture" else "PDF ${file.name}" }) { ThumbContent(file) }
 
 @Composable
 fun ThumbContent(file: Attachment) = Box(Modifier.fillMaxSize()) {

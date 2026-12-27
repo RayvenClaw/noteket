@@ -7,8 +7,6 @@ expect class Locale
 expect fun phoneLocale(): Locale
 /** Two capital letters, or nothing. */
 expect val Locale.region: String
-/** 1 for Monday to 7 for Sunday. */
-expect fun firstDayOfWeek(): Int
 
 /** The three letters of the money that is used there. */
 expect fun currencyOf(locale: Locale): String?

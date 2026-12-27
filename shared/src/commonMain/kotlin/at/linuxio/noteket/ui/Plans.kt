@@ -157,7 +157,7 @@ fun PlanForm(page: Page.PlanForm) {
             }
             if (plan.every > 0 && custom) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Field(everyText, { everyText = it.filter(Char::isDigit).take(3) }, "Every", Modifier.weight(0.5f), typed = Typed.NUMBER, error = if (everyWrong) "1 to 999" else null)
-                Segments(Every.entries.map { it.many.replaceFirstChar(Char::uppercase) }, plan.unit.ordinal, Modifier.weight(1.5f).padding(top = 8.dp)) { plan = plan.copy(unit = Every.entries[it]) }
+                Segments(Every.entries.map { it.many.replaceFirstChar(Char::uppercase) }, plan.unit.ordinal, Modifier.weight(1.5f)) { plan = plan.copy(unit = Every.entries[it]) }
             }
         }
         if (plan.every > 0) {
@@ -218,18 +218,15 @@ fun PlanPage(id: Long) {
     var earlier by remember { mutableStateOf(false) }
     Hued(pet?.hue ?: 0) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(planLabel(plan.kind), { shell.back() }) {
-                IconButton(Icons.Edit, "Edit") { shell.go(Page.PlanForm(plan.kind, id)) }
-                IconButton(Icons.Trash, "Delete") {
-                    shell.back()
-                    shell.act("Deleted") { shell.repo.removePlan(id) }
-                }
-            }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(Sizes.pad), Arrangement.spacedBy(14.dp)) {
+            // in the order of the planner
+            val (sooner, next) = remember(library.plans, id) { library.plans.filter { it.open }.let { all -> all.indexOfFirst { it.id == id }.let { at -> if (at < 0) null to null else all.getOrNull(at - 1)?.id to all.getOrNull(at + 1)?.id } } }
+            fun other(id: Long?) = id?.let { { shell.nav.swap(Page.OnePlan(it)) } }
+            TopBar(planLabel(plan.kind), { shell.back() }) { Neighbours(other(sooner), other(next)) }
+            Column(Modifier.weight(1f).leafs(other(sooner), other(next)).verticalScroll(rememberScrollState()).padding(horizontal = Sizes.pad, vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Badge(kindIcon(plan.kind), 52.dp)
+                    IconTile(kindIcon(plan.kind), 52.dp)
                     Column(Modifier.weight(1f)) {
-                        Text(plan.name, color = look.text, style = Type.main.strong())
+                        Text(plan.name, color = look.text, style = Type.title)
                         Text(if (plan.done) "Finished" else if (plan.paused) "Paused" else planWhen(plan), color = if (plan.overdue(now)) look.warn else look.muted, style = Type.label)
                     }
                 }
@@ -258,7 +255,7 @@ fun PlanPage(id: Long) {
                     }
                 }
                 Card(spacing = 2.dp) {
-                    if (pet != null) NavRow(pet.name, leading = { Avatar(pet, 32.dp) }) { shell.go(Page.OnePet(pet.id)) }
+                    if (pet != null) NavRow(pet.name, leading = { Avatar(pet, 40.dp) }) { shell.go(Page.OnePet(pet.id)) }
                     Fact("How often", plan.rhythm() + if (plan.fromDone && plan.every > 0) ", counted from the day it was done" else "")
                     plan.last?.let { Fact("Last day", it.text()) }
                     if (plan.dose.isNotBlank()) Fact("How much", plan.dose)
@@ -274,19 +271,23 @@ fun PlanPage(id: Long) {
                     if (plan.note.isNotBlank()) Fact("Notes", plan.note)
                 }
                 library.vet(plan.vetId)?.let { Card(spacing = 2.dp) { VetLines(it) } }
-                if (!plan.done) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(if (plan.paused) "Go on" else "Pause", Modifier.weight(1f), if (plan.paused) Icons.Play else Icons.Pause) {
-                        shell.run { shell.repo.save(plan.copy(paused = !plan.paused), listOf(plan.petId)) }
-                    }
-                    if (plan.kind == Kind.VET || plan.kind == Kind.VACCINE) Button("To calendar", Modifier.weight(1f), Icons.Calendar) { shell.open("There is no calendar app on this phone.") { calendar(library.headline(plan), plan, library.vet(plan.vetId)?.address.orEmpty()) } }
-                }
                 val before = remember(library.entries, id) { library.entries.filter { it.planId == id } }
-                if (before.isNotEmpty()) Card(spacing = 2.dp) {
-                    Heading("Done before")
+                if (before.isNotEmpty()) Card(spacing = 2.dp, title = "Done before") {
                     for (entry in before.take(12)) NavRow(parts(entry.date.text(), entry.time?.text()), entry.note.ifBlank { null }) { shell.go(Page.OneEntry(entry.id)) }
                     if (before.size > 12) Muted("and ${before.size - 12} times more")
                 }
             }
+            ToolBar(buildList {
+                add(Tool(Icons.Edit, "Edit") { shell.go(Page.PlanForm(plan.kind, id)) })
+                if (!plan.done) add(Tool(if (plan.paused) Icons.Play else Icons.Pause, if (plan.paused) "Go on" else "Pause") { shell.run { shell.repo.save(plan.copy(paused = !plan.paused), listOf(plan.petId)) } })
+                if (!plan.done && (plan.kind == Kind.VET || plan.kind == Kind.VACCINE)) add(Tool(Icons.Calendar, "To calendar") {
+                    shell.open("There is no calendar app on this phone.") { calendar(library.headline(plan), plan, library.vet(plan.vetId)?.address.orEmpty()) }
+                })
+                add(Tool(Icons.Trash, "Delete") {
+                    shell.back()
+                    shell.act("Deleted") { shell.repo.removePlan(id) }
+                })
+            })
         }
     }
 }

@@ -5,14 +5,12 @@ import java.math.RoundingMode
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.text.Normalizer
-import java.time.temporal.WeekFields
 import java.util.Currency
 
 actual typealias Locale = java.util.Locale
 
 actual fun phoneLocale(): Locale = Locale.getDefault()
 actual val Locale.region: String get() = country
-actual fun firstDayOfWeek() = WeekFields.of(Locale.getDefault()).firstDayOfWeek.value
 
 actual fun currencyOf(locale: Locale): String? = runCatching { Currency.getInstance(locale).currencyCode }.getOrNull()
 actual fun currencyDigits(code: String): Int? = runCatching { Currency.getInstance(code).defaultFractionDigits.coerceAtLeast(0) }.getOrNull()

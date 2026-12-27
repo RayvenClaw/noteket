@@ -100,24 +100,28 @@ class AccessTest {
                 val is_ = contrast(ink, ground)
                 if (is_ < least) faults += "${if (dark) "dark" else "light"} $name: $what has ${"%.2f".format(is_)}, not $least"
             }
-            for ((where, ground) in listOf("page" to bg, "card" to surface, "chip" to surface2, "tabs" to bar)) {
+            for ((where, ground) in listOf("page" to bg, "card" to surface, "track" to surface2)) {
                 text("text on $where", this.text, ground)
                 text("muted text on $where", muted, ground)
                 text("accent text on $where", accentText, ground)
             }
             text("chosen", accentText, accentSoft)
+            text("card that stands out", Color.White, header)
             text("main button", onAccent, accent)
             text("danger", danger, dangerBg)
             text("danger on page", danger, bg)
             text("warning", warn, warnBg)
             text("warning on card", warn, surface)
-            text("example in a field", hint, bg)
-            text("example in a field on a card", hint, surface)
+            text("example in a field", hint, surface)
+            text("example in a field on a card", hint, surface2)
+            text("name of a field on a card", accentText, surface2)
             text("message", bg, this.text)
             text("message action", toastAction, this.text)
-            text("sign", accent, surface, 3f)
-            text("line of a field", borderControl, bg, 3f)
-            text("field on card", borderControl, surface, 3f)
+            for ((where, ground) in listOf("page" to bg, "card" to surface)) {
+                text("sign on $where", accent, ground, 3f)
+                text("switch on $where", borderControl, ground, 3f)
+                for ((what, ink) in listOf("accent" to accent, "warning" to warn, "danger" to danger)) text("$what icon on its tile on $where", ink, tile(ink).compositeOver(ground), 3f)
+            }
         }
         faults.forEach { println("A11Y $it") }
         assertEquals(emptyList<String>(), faults)

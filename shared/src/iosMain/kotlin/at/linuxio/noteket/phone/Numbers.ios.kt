@@ -1,6 +1,5 @@
 package at.linuxio.noteket.phone
 
-import platform.Foundation.NSCalendar
 import platform.Foundation.NSDecimalNumber
 import platform.Foundation.NSLocale
 import platform.Foundation.NSNumberFormatter
@@ -25,8 +24,6 @@ actual class Locale(val apple: NSLocale) {
 
 actual fun phoneLocale() = Locale(NSLocale.currentLocale)
 actual val Locale.region: String get() = apple.countryCode.orEmpty()
-/** Apple counts from Sunday, which is 1. */
-actual fun firstDayOfWeek(): Int = (NSCalendar.currentCalendar.firstWeekday.toInt() + 5) % 7 + 1
 
 actual fun currencyOf(locale: Locale): String? = locale.apple.currencyCode
 

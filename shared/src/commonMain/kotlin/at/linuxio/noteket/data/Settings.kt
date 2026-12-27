@@ -30,6 +30,9 @@ enum class BackupEvery(val label: String, val hours: Long) { NEVER("Never", 0), 
 /** The page the app opens with. */
 enum class Start(val label: String) { HOME("Home"), DIARY("Diary"), PLANNER("Planner"), PETS("Pets") }
 
+/** What the start page is made of, between what is always on top of it and the latest entries. */
+enum class HomePart(val label: String) { PETS("Pets"), TODAY("To do today"), LOW("Running low"), WEIGHT("Weight"), COMING("Coming up") }
+
 /** What can be chosen. It is part of a backup, except for what belongs to this phone only ([backupFolder]). */
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
@@ -54,7 +57,12 @@ data class Settings(
     val homeWeight: Boolean = true,
     val homeComing: Boolean = true,
     val homeLately: Boolean = true,
+    /** The names of [HomePart] in the order they were put into; empty as long as nobody has. */
+    val homeOrder: List<String> = emptyList(),
 )
+
+/** All parts of the start page in their order. One that came with a newer version stands at the end. */
+fun Settings.homeParts(): List<HomePart> = homeOrder.mapNotNull { name -> HomePart.entries.firstOrNull { it.name == name } }.distinct().let { it + (HomePart.entries - it.toSet()) }
 
 /** What the app has to remember about itself on this phone. Never part of a backup. */
 @Serializable

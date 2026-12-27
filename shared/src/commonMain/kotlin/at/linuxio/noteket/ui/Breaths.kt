@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,7 +59,7 @@ fun BreathCounter(onCount: (Double) -> Unit) {
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(
-            Modifier.fillMaxWidth().heightIn(min = 132.dp).tap(RoundedCornerShape(Sizes.card), look.accentSoft) {
+            Modifier.fillMaxWidth().heightIn(min = 132.dp).tap(Shapes.round, look.accentSoft) {
                 if (running && over) return@tap
                 if (!running) {
                     over = false

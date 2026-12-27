@@ -92,8 +92,7 @@ fun BackupPage() = SubPage("Backup") {
     }
 
     @Composable
-    fun RestoreCard() = Card(spacing = 2.dp) {
-        Heading("Restore")
+    fun RestoreCard() = Card(spacing = 2.dp, title = "Restore") {
         Muted(if (library.empty) "Choose the newest file from ${words.backups}, or from wherever your backups go. You see what is in it before anything happens." else "A backup takes the place of everything in the app. Before that you see what is in it.")
         for (one in found.orEmpty().take(8)) NavRow(Names.at(one.name)?.near(today) ?: one.name, parts(size(one.size), if (one.name.endsWith(".zip")) null else "encrypted"), Icons.History) { if (!busy) restore(one.uri) }
         Button("Choose a file", Modifier.fillMaxWidth(), Icons.Folder, primary = library.empty, enabled = !busy) { choose() }
@@ -106,39 +105,34 @@ fun BackupPage() = SubPage("Backup") {
     Card {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             val state = backupState()
-            Badge(if (state.good) Icons.Shield else Icons.Alert, 48.dp, if (state.good) look.accentSoft else look.dangerBg, if (state.good) look.accentText else look.danger)
+            IconTile(if (state.good) Icons.Shield else Icons.Alert, 52.dp, if (state.good) look.accent else look.danger)
             Column(Modifier.weight(1f)) {
                 Text(state.text, color = look.text, style = Type.heading)
                 Muted(state.more)
             }
         }
-        progress?.let { Bar(it) }
-        BackupNow(primary = true)
+        BackupNow(primary = !library.empty)
     }
-    Card {
-        Heading("By itself")
+    Card(title = "By itself") {
         Segments(BackupEvery.entries.map { it.label }, settings.backupEvery.ordinal) { i -> store.settings { it.copy(backupEvery = BackupEvery.entries[i]) } }
         Muted(if (settings.backupEvery == BackupEvery.NEVER) "Nothing is backed up unless you do it yourself." else "Whenever something has changed. Each backup is one file with everything, pictures too, and is read again after it was written.")
         Ask("Keep the newest") { Chips { for (n in listOf(3, 5, 10, 30)) Chip("$n", settings.backupKeep == n) { store.settings { it.copy(backupKeep = n) } } } }
         Muted("The last one of each of the past three months stays as well.")
     }
-    Card(spacing = 6.dp) {
-        Heading("Where")
+    Card(spacing = 6.dp, title = "Where") {
         NavRow(remember(settings.backupFolder) { backup.place().label }, if (settings.backupFolder == null) words.backupsStay else "The folder you chose", Icons.Folder) { folder() }
         Muted(words.elsewhere)
         if (settings.backupFolder != null) TextButton("Use ${words.backups} again") { store.settings { it.copy(backupFolder = null) } }
     }
-    Card(spacing = 6.dp) {
+    Card(spacing = 6.dp, title = "Passphrase") {
         val sealed = memory.sealedKey.isNotEmpty()
-        Heading("Passphrase")
         Muted(if (sealed) "New backups are encrypted. Without the passphrase nobody can read them, you neither." else "Backups can be opened by anybody who gets the file. With a passphrase they are encrypted.")
         Button(if (busy) "Working…" else if (sealed) "Change the passphrase" else "Set a passphrase", Modifier.fillMaxWidth(), Icons.Lock, enabled = !busy) { shell.askPassphrase() }
         if (sealed) Button("Do not encrypt any more", Modifier.fillMaxWidth(), enabled = !busy) { shell.run { backup.setPassphrase(null); shell.say("New backups are not encrypted") } }
     }
     if (!library.empty) RestoreCard()
     val table = rememberSaver("text/csv") { out -> withContext(diskThreads) { out.write(library.csv(settings.currency).encodeToByteArray()) } }
-    Card(spacing = 2.dp) {
-        Heading("For other programs")
+    Card(spacing = 2.dp, title = "For other programs") {
         NavRow("Save all entries as a table", "A CSV file for LibreOffice or Excel", Icons.Doc) { table("noteket-${LocalDate.now()}.csv") }
         Muted("The backup itself is an ordinary ZIP file, if it has no passphrase: noteket.json with all texts, and your pictures.")
     }

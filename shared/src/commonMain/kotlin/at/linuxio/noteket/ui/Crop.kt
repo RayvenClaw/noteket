@@ -17,8 +17,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -40,14 +43,14 @@ import at.linuxio.noteket.phone.wide
 import kotlinx.coroutines.withContext
 
 /**
- * Which part of a picture lies in the circle. All of it is measured in the picture's own dots: [size] is how wide the circle is
- * there. The circle never leaves the picture.
+ * Which part of a picture lies in the frame. All of it is measured in the picture's own dots: [size] is how wide the frame is
+ * there. The frame never leaves the picture.
  */
 data class Cut(val x: Float, val y: Float, val size: Float) {
     fun moved(dx: Float, dy: Float, zoom: Float, width: Int, height: Int): Cut {
         val most = minOf(width, height).toFloat()
         val new = (size / zoom).coerceIn((most / 8).coerceAtLeast(1f), most)
-        // what lies in the middle of the circle stays there while it gets smaller or larger
+        // what lies in the middle of the frame stays there while it gets smaller or larger
         val x = (x + (size - new) / 2 - dx).coerceIn(0f, width - new)
         val y = (y + (size - new) / 2 - dy).coerceIn(0f, height - new)
         return Cut(x, y, new)
@@ -62,7 +65,7 @@ data class Cut(val x: Float, val y: Float, val size: Float) {
     }
 }
 
-/** Moves and enlarges a picture under a circle, for a pet's page. */
+/** Moves and enlarges a picture under a frame, for a pet's page. */
 @Composable
 fun CropDialog(name: String?, onClose: () -> Unit, onDone: (Attachment) -> Unit) = Layer(name, onClose) { shown, way ->
     val shell = shell
@@ -77,23 +80,23 @@ fun CropDialog(name: String?, onClose: () -> Unit, onDone: (Attachment) -> Unit)
             val high = constraints.maxHeight.toFloat()
             val shown = picture ?: return@BoxWithConstraints
             val now = cut ?: Cut.of(shown.wide, shown.high)
-            val circle = minOf(wide, high) * 0.86f
+            val frame = minOf(wide, high) * 0.86f
             var per by remember { mutableFloatStateOf(1f) }
-            per = now.size / circle
+            per = now.size / frame
             val image = remember(shown) { shown.image() }
             Canvas(
                 Modifier.fillMaxSize().semantics { contentDescription = "Picture; move it with one finger, enlarge it with two" }.pointerInput(shown) {
                     detectTransformGestures { _, pan, zoom, _ -> cut = (cut ?: Cut.of(shown.wide, shown.high)).moved(pan.x * per, pan.y * per, zoom, shown.wide, shown.high) }
                 },
             ) {
-                val left = (wide - circle) / 2
-                val top = (high - circle) / 2
-                val scale = circle / now.size
+                val left = (wide - frame) / 2
+                val top = (high - frame) / 2
+                val scale = frame / now.size
                 drawImage(
                     image, dstOffset = IntOffset((left - now.x * scale).toInt(), (top - now.y * scale).toInt()),
                     dstSize = IntSize((shown.wide * scale).toInt(), (shown.high * scale).toInt()),
                 )
-                val hole = Path().apply { addOval(Rect(Offset(left, top), androidx.compose.ui.geometry.Size(circle, circle))) }
+                val hole = Path().apply { addRoundRect(RoundRect(Rect(Offset(left, top), Size(frame, frame)), CornerRadius(frame * 0.3f))) }
                 clipPath(hole, ClipOp.Difference) { drawRect(look.bg.copy(alpha = 0.72f)) }
                 drawPath(hole, look.accent, style = Stroke(2.dp.toPx()))
             }
@@ -110,7 +113,7 @@ fun CropDialog(name: String?, onClose: () -> Unit, onDone: (Attachment) -> Unit)
     }
 }
 
-/** What lies in the circle, as a square picture. */
+/** What lies in the frame, as a square picture. */
 fun Picture.cut(part: Cut): Picture {
     val size = part.size.toInt().coerceIn(1, minOf(wide, high))
     return part(part.x.toInt().coerceIn(0, wide - size), part.y.toInt().coerceIn(0, high - size), size, size)

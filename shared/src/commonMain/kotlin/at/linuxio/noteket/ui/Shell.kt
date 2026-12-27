@@ -6,6 +6,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
@@ -144,6 +145,9 @@ class Shell(val app: Core, val nav: Nav, private val scope: CoroutineScope, val 
     var adding by mutableStateOf<Long?>(null)
     /** And for which day, if one was chosen in the calendar. */
     var addingDay by mutableStateOf("")
+    /** For which pet and which day the plus sign adds, as long as a page shows only those. */
+    var addFor by mutableStateOf(0L)
+    var addOn by mutableStateOf("")
     /** Pictures that came from another app and wait for an entry. */
     var shared by mutableStateOf<List<Attachment>>(emptyList())
     var searching by mutableStateOf(false)
@@ -176,8 +180,19 @@ class Shell(val app: Core, val nav: Nav, private val scope: CoroutineScope, val 
     internal var listed: Listed? = null
     fun say(text: String) { toast = Toast(text) }
 
+    /** How much is being done just now. */
+    private var works by mutableIntStateOf(0)
+    val busy get() = works > 0
+
+    /** Opens the sheet with everything that can be added. */
+    fun add(petId: Long = 0, day: String = "") {
+        addingDay = day
+        adding = petId
+    }
+
     /** Does something, and says why if it does not work. */
     fun run(work: suspend () -> Unit) = scope.launch {
+        works++
         try {
             work()
         } catch (e: CancellationException) {
@@ -187,6 +202,8 @@ class Shell(val app: Core, val nav: Nav, private val scope: CoroutineScope, val 
         } catch (e: Exception) {
             // anything else is a fault of the app, and is not hidden
             say("That could not be saved: ${databaseTrouble(e) ?: throw e}")
+        } finally {
+            works--
         }
     }
 
