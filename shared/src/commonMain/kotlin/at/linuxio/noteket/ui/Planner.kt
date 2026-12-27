@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,13 +29,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import at.linuxio.noteket.data.Kind
 import at.linuxio.noteket.data.Library
 import at.linuxio.noteket.data.Plan
+import at.linuxio.noteket.logic.Month
 import at.linuxio.noteket.logic.count
 import at.linuxio.noteket.logic.days
-import at.linuxio.noteket.logic.minusDays
 import at.linuxio.noteket.logic.minusMonths
 import at.linuxio.noteket.logic.month
 import at.linuxio.noteket.logic.near
@@ -46,9 +47,7 @@ import at.linuxio.noteket.logic.short
 import at.linuxio.noteket.logic.text
 import at.linuxio.noteket.logic.withDayOfMonth
 import at.linuxio.noteket.phone.firstDayOfWeek
-import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.isoDayNumber
 
 /** What is to be done, as a list or in a calendar. */
 @Composable
@@ -119,12 +118,11 @@ private fun Calendar(library: Library, plans: List<Plan>, pet: Long, day: String
     val shell = shell
     val today = today
     var month by rememberDraft { LocalDate.parse(day).withDayOfMonth(1).toString() }
-    val first = LocalDate.parse(month)
+    val shown = LocalDate.parse(month).let { remember(it) { Month(it, firstDayOfWeek()) } }
+    val first = shown.first
+    val start = shown.start
+    val end = shown.end
     val chosen = LocalDate.parse(day)
-    val monday = remember { firstDayOfWeek() }
-    val start = first.minusDays(((first.dayOfWeek.isoDayNumber - monday + 7) % 7).toLong())
-    val weeks = if (start.plusDays(35) >= first.plusMonths(1)) 5 else 6
-    val end = start.plusDays(weeks * 7L - 1)
     val due = remember(plans, start) { plans.flatMap { plan -> plan.days(start, end).map { it to plan } }.groupBy({ it.first }, { it.second }) }
     val entries = remember(library.entries, pet, start) { library.entries.filter { it.date in start..end && (pet == 0L || it.petId == pet) }.groupBy { it.date } }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -136,17 +134,8 @@ private fun Calendar(library: Library, plans: List<Plan>, pet: Long, day: String
                     IconButton(Icons.Back, "Previous month", tint = look.muted) { month = first.minusMonths(1).toString() }
                     IconButton(Icons.Next, "Next month", tint = look.muted) { month = first.plusMonths(1).toString() }
                 }
-                Row {
-                    for (i in 0..6) Text(
-                        DayOfWeek.entries[(monday - 1 + i) % 7].short, Modifier.weight(1f), look.muted, style = Type.tag,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    )
-                }
-                for (week in 0 until weeks) Row {
-                    for (i in 0 until 7) {
-                        val at = start.plusDays(week * 7L + i)
-                        DayCell(at, at == chosen, at == today, at.month == first.month, due[at].orEmpty().isNotEmpty(), entries[at].orEmpty().isNotEmpty(), Modifier.weight(1f)) { onDay(at.toString()) }
-                    }
+                Weeks(shown) { at ->
+                    DayCell(at, at == chosen, at == today, at in shown, due[at].orEmpty().isNotEmpty(), entries[at].orEmpty().isNotEmpty(), Modifier.weight(1f)) { onDay(at.toString()) }
                 }
             }
         }
@@ -168,6 +157,13 @@ private fun Calendar(library: Library, plans: List<Plan>, pet: Long, day: String
             }
         }
     }
+}
+
+/** The names of the days of a week, and below them each day of [month]. */
+@Composable
+fun Weeks(month: Month, weeks: Int = month.weeks, day: @Composable RowScope.(LocalDate) -> Unit) = Column {
+    Row { for (i in 0L..6L) Text(month.start.plusDays(i).dayOfWeek.short, Modifier.weight(1f), look.muted, style = Type.tag, textAlign = TextAlign.Center) }
+    for (week in 0 until weeks) Row { for (i in 0 until 7) day(month.start.plusDays(week * 7 + i)) }
 }
 
 @Composable

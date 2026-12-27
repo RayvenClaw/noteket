@@ -452,6 +452,44 @@ class LogicTest {
         }
     }
 
+    // ---- choosing days ----
+
+    @Test fun `a month begins with the week it begins in`() {
+        val monday = Month(day("2026-12-25"), 1)
+        assertEquals(listOf(day("2026-12-01"), day("2026-11-30"), day("2027-01-03")), listOf(monday.first, monday.start, monday.end))
+        val sunday = Month(day("2026-12-25"), 7)
+        assertEquals(listOf(day("2026-11-29"), day("2027-01-02")), listOf(sunday.start, sunday.end))
+        // the 31st is a Monday
+        assertEquals(6, Month(day("2026-08-01"), 1).weeks)
+        // four weeks would do
+        assertEquals(5, Month(day("2027-02-01"), 1).weeks)
+        for (n in 0L..500L) for (first in 1..7) Month(day("2000-01-01").plusMonths(n), first).run {
+            assertEquals(first, start.dayOfWeek.ordinal + 1)
+            assertTrue("$start $end", start <= this.first && end >= this.first.plusMonths(1).minusDays(1))
+        }
+        assertTrue(day("2026-12-31") in monday && day("2027-01-01") !in monday && day("2025-12-31") !in monday)
+    }
+
+    @Test fun `only days that make sense can be chosen`() {
+        val today = day("2026-12-25")
+        val any = Choice(null, null, today)
+        assertEquals(1970..2056, any.years)
+        assertTrue(day("1970-01-01") in any && day("2056-12-31") in any && day("2057-01-01") !in any)
+        assertFalse(any.month(day("1969-12-01")))
+        val some = Choice(day("2026-11-30"), day("2027-01-01"), today)
+        assertEquals(2026..2027, some.years)
+        assertTrue(some.month(day("2026-11-01")) && some.month(day("2027-01-31")))
+        assertFalse(some.month(day("2026-10-31")) || some.month(day("2027-02-01")))
+        assertEquals(day("2026-11-30"), some.nearest(day("2020-01-01")))
+        assertEquals(day("2027-01-01"), some.nearest(day("2030-01-01")))
+        assertEquals(today, some.nearest(today))
+        // somebody has set the clock back: nothing to choose, but nothing breaks either
+        val none = Choice(day("2027-05-01"), today, today)
+        assertEquals(2027..2027, none.years)
+        assertFalse(today in none)
+        none.nearest(today)
+    }
+
     // ---- names of backups ----
 
     @Test fun `old backups go, but not all of them`() {

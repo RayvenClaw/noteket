@@ -12,6 +12,10 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import at.linuxio.noteket.data.Kind
@@ -53,8 +57,7 @@ class AccessTest {
         )
         val faults = mutableListOf<String>()
         var seen = 0
-        for (page in pages) {
-            rule.runOnUiThread { shell.go(page) }
+        fun look(where: String) {
             rule.waitForIdle()
             val density = rule.density.density
             for (node in rule.onAllNodes(hasClickAction()).fetchSemanticsNodes()) {
@@ -62,10 +65,23 @@ class AccessTest {
                 // cut off by the edge of the page
                 if (area.isEmpty || node.boundsInRoot.height < node.size.height || node.boundsInRoot.width < node.size.width) continue
                 seen++
-                if (area.width < 47.5f * density || area.height < 47.5f * density) faults += "$page: \"${node.words()}\" is ${(area.width / density).toInt()} x ${(area.height / density).toInt()} dp"
-                if (node.words().isEmpty() && node.config.getOrNull(SemanticsActions.SetText) == null) faults += "$page: something without a name at ${node.boundsInRoot}"
+                if (area.width < 47.5f * density || area.height < 47.5f * density) faults += "$where: \"${node.words()}\" is ${(area.width / density).toInt()} x ${(area.height / density).toInt()} dp"
+                if (node.words().isEmpty() && node.config.getOrNull(SemanticsActions.SetText) == null) faults += "$where: something without a name at ${node.boundsInRoot}"
             }
         }
+        for (page in pages) {
+            rule.runOnUiThread { shell.go(page) }
+            look("$page")
+        }
+        // what opens to choose a day and a time
+        fun press(name: String) = rule.onNodeWithContentDescription(name).performClick()
+        rule.runOnUiThread { shell.go(Page.PlanForm(Kind.CARE)) }
+        rule.onNodeWithContentDescription("Day").performScrollTo().performClick(); look("days")
+        press("December 2026, choose a year"); look("years")
+        press("2027"); look("months")
+        rule.onNodeWithText("Cancel").performClick()
+        rule.onNodeWithContentDescription("Time").performScrollTo().performClick(); look("hours")
+        press("Minute 00"); look("minutes")
         check(seen > 300) { "only $seen things were looked at" }
         faults.distinct().forEach { println("A11Y $it") }
         assertEquals(emptyList<String>(), faults.distinct())

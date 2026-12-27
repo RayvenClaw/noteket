@@ -4,9 +4,8 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -104,6 +103,7 @@ object Type {
     val bar = TextStyle(fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium)
     val main = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium)
     val figure = TextStyle(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
+    val time = TextStyle(fontSize = 40.sp, lineHeight = 48.sp, fontWeight = FontWeight.Medium)
     val button = TextStyle(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
     val tab = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
     val tag = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
@@ -115,21 +115,12 @@ val look: Look
     @Composable @ReadOnlyComposable
     get() = LocalLook.current
 
-/** Material's own parts (pickers, sheets) take their colours from the same palette. */
+/** The colours of the app for all that is in it, also for what marks chosen text. */
 @Composable
 fun Themed(dark: Boolean, hue: Int, content: @Composable () -> Unit) {
     val look = remember(dark, hue) { Look(dark, hue) }
-    val base = if (dark) darkColorScheme() else lightColorScheme()
-    val scheme = base.copy(
-        primary = look.accent, onPrimary = look.onAccent, primaryContainer = look.accentSoft, onPrimaryContainer = look.accentText,
-        secondary = look.accent, onSecondary = look.onAccent, secondaryContainer = look.accentSoft, onSecondaryContainer = look.accentText,
-        tertiary = look.accent, onTertiary = look.onAccent, tertiaryContainer = look.accentSoft, onTertiaryContainer = look.accentText,
-        background = look.bg, onBackground = look.text, surface = look.bg, onSurface = look.text, surfaceVariant = look.surface2, onSurfaceVariant = look.muted,
-        surfaceContainerLowest = look.bg, surfaceContainerLow = look.bg, surfaceContainer = look.surface, surfaceContainerHigh = look.surface,
-        surfaceContainerHighest = look.surface2, surfaceTint = look.accent, outline = look.borderControl, outlineVariant = look.border,
-        error = look.danger, errorContainer = look.dangerBg, onErrorContainer = look.danger, scrim = look.overlay,
-    )
-    MaterialTheme(colorScheme = scheme) { CompositionLocalProvider(LocalLook provides look, content = content) }
+    val marked = remember(look) { TextSelectionColors(look.accent, look.accent.copy(alpha = 0.4f)) }
+    CompositionLocalProvider(LocalLook provides look, LocalTextSelectionColors provides marked, content = content)
 }
 
 /** Shows [content] in the accent colour of a pet. */
