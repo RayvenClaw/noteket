@@ -1,0 +1,45 @@
+| | | |
+|---|---|---|
+| <img src="https://raw.githubusercontent.com/wiki/RayvenClaw/noteket/images/weight.png" width="240" alt="The weight chart with a warning"> | <img src="https://raw.githubusercontent.com/wiki/RayvenClaw/noteket/images/health.png" width="240" alt="Vaccinations, medicine and symptoms"> | <img src="https://raw.githubusercontent.com/wiki/RayvenClaw/noteket/images/breaths.png" width="240" alt="Counting breaths"> |
+
+> **Note:** Everything here is a rule of thumb. If you are worried, call your vet.
+
+## Weight
+
+Pets hide it well when they are ill, and a falling weight is often the first sign. The chart shows 3 months, a year or everything. If the pet has a target weight, it is a coloured band.
+
+**Weighed on my arm**: weigh yourself with the pet, then alone. The app takes one from the other.
+
+**Body condition** goes from 1 (emaciated) through 5 (ideal) to 9 (obese).
+
+### When the app says something
+
+* The pet has lost 5 % or more within 40 days.
+* It has lost 10 % or more within 100 days.
+* It weighs less than its target, or more.
+
+A pet that was above its target is meant to lose weight, so the first two are not said about it.
+
+## Vaccinations
+
+Give the day until which it protects, or tap 1, 2 or 3 years. With *Remind me before* the phone says so two weeks before that day and on the day itself. A pet's *Health* page shows the latest of each vaccination, and in another colour if it runs out within 30 days or has.
+
+## Parasite control
+
+*Again in* 4 or 8 weeks, 3 or 6 months plans the next time by itself.
+
+## Symptoms
+
+Say how bad it is: mild, moderate or severe. When it is over, tap *It is gone*. If the same symptom was written down at least twice in twelve months, its page shows a chart by month. That is often the first thing a vet asks.
+
+## Measurements
+
+Temperature, breaths at rest, heart rate, blood sugar, water drunk, height, length, chest, or something of your own. Each kind gets its own chart on the *Health* page.
+
+### Counting breaths
+
+Choose *Breaths at rest* while the pet sleeps, and tap with every breath for 30 seconds. In and out is one breath. The first tap starts the time, so you can keep your eyes on the pet. For dogs and cats the app says so if there are more than 30 a minute.
+
+## Heat
+
+After at least two heats of a dog, the *Health* page says when the next one is likely, going by the time between the last ones.

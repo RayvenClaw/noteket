@@ -1,0 +1,53 @@
+# Publishes the folder wiki/ as the wiki of this repository: https://github.com/RayvenClaw/noteket/wiki
+#
+# Runs when something in it has changed on main, or by hand (Actions, wiki, Run workflow). The wiki becomes what the folder is:
+# what somebody has changed on the website is overwritten, and stays only in the wiki's own history.
+#
+# Needs no secret. The wiki must have a first page, made on the website: before that there is nothing to push to.
+name: wiki
+
+on:
+  push:
+    branches: [main]
+    paths: ["wiki/**", ".github/workflows/wiki.yaml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wiki
+
+defaults:
+  run:
+    shell: bash # with -e and pipefail
+
+jobs:
+  wiki:
+    # by hand it could be started on any branch
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # the wiki has no permission of its own
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Publish the pages
+        run: |
+          gh auth setup-git
+          git clone --depth 1 "https://github.com/$GH_REPO.wiki.git" "$RUNNER_TEMP/wiki"
+          find "$RUNNER_TEMP/wiki" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -R wiki/. "$RUNNER_TEMP/wiki/"
+          cd "$RUNNER_TEMP/wiki"
+          git add -A
+          if git diff --cached --quiet; then echo "Nothing has changed."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "From $GH_REPO@${GITHUB_SHA::7}"
+          git push
