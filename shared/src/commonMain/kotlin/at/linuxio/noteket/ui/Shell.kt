@@ -197,6 +197,7 @@ class Shell(val app: Core, val nav: Nav, private val scope: CoroutineScope, val 
     }
 
     fun tick(planId: Long, text: String) = act(text) { repo.tick(planId, clock()) }
+    fun tick(planId: Long, text: String, day: LocalDate) = act(text) { repo.tick(planId, clock(), day) }
 }
 
 val LocalShell = staticCompositionLocalOf<Shell> { error("no shell") }

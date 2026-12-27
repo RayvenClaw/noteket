@@ -34,6 +34,7 @@ import at.linuxio.noteket.data.Pet
 import at.linuxio.noteket.logic.age
 import at.linuxio.noteket.logic.away
 import at.linuxio.noteket.logic.daysBetween
+import at.linuxio.noteket.logic.headline
 import at.linuxio.noteket.logic.near
 import at.linuxio.noteket.logic.nextAnniversary
 import at.linuxio.noteket.logic.ofMillis
@@ -87,8 +88,10 @@ fun HomePage() = Column(Modifier.fillMaxSize()) {
             if (open.isEmpty()) Button("Plan something", Modifier.fillMaxWidth().padding(top = 8.dp), Icons.Calendar) { shell.go(Page.PlanForm(Kind.VET)) }
         }
         val low = if (!settings.homeFood) emptyList() else library.foods.mapNotNull { food -> library.stockLine(food, today)?.takeIf { it.second }?.let { food to it.first } }
-        if (low.isNotEmpty()) Card(side, 2.dp) {
+        val used = if (!settings.homeFood) emptyList() else open.mapNotNull { plan -> plan.stockLine(today)?.let { plan to it } }
+        if (low.isNotEmpty() || used.isNotEmpty()) Card(side, 2.dp) {
             Heading("Running low")
+            for ((plan, line) in used) NavRow(library.headline(plan), line, Icons.Pill, look.warn) { shell.go(Page.OnePlan(plan.id)) }
             for ((food, line) in low) NavRow(food.name, line, Icons.Bowl, look.warn) { shell.go(Page.FoodForm(food.id)) }
         }
         val concerns = if (settings.homeWeight) here.mapNotNull { pet -> rememberTrend(pet)?.concern?.let { pet to it } } else emptyList()

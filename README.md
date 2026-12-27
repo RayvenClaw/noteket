@@ -18,7 +18,8 @@ It has the same colours and the same controls everywhere, light and dark.
   Each with **pictures and PDFs**, one entry for several pets if you like, searchable, with costs.
 * **Weight**: a chart with the target as a band, body condition from 1 to 9, and weighing on your own arm. It tells you when a pet loses 5 % within a month or so, or 10 % within a quarter.
 * **Planner**: appointments, tablets twice a day, nails every six weeks. As a list or a calendar, with reminders before, at the minute, and every hour until it is done if it must not be
-  forgotten. A tap ticks it off, in the notification too. Vaccinations and parasite control plan their next time by themselves.
+  forgotten. A tap ticks it off, in the notification too, and what was done some days ago can be ticked off for that day. Vaccinations and parasite control plan their next time by themselves.
+* **Breaths at rest** are counted by tapping along, without a clock. A **symptom** shows how often it came in the last twelve months, and a dog's **heat** when the next one is likely.
 * **Medicine** counts what is left in the package, **food** what is left in the cupboard, also if several pets eat from it, and the phone says so before it runs out.
 * **Report**: a PDF for the vet or for a sitter, with what you choose.
 * **Contacts** for a call, the way or a mail, those for emergencies on top. **Expenses** by month, purpose and pet.

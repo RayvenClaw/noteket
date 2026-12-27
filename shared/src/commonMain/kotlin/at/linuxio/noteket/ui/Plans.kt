@@ -26,8 +26,11 @@ import at.linuxio.noteket.logic.advance
 import at.linuxio.noteket.logic.count
 import at.linuxio.noteket.logic.daysLeft
 import at.linuxio.noteket.logic.headline
+import at.linuxio.noteket.logic.lasts
+import at.linuxio.noteket.logic.minusDays
 import at.linuxio.noteket.logic.name
 import at.linuxio.noteket.logic.near
+import at.linuxio.noteket.logic.needsForm
 import at.linuxio.noteket.logic.number
 import at.linuxio.noteket.logic.of
 import at.linuxio.noteket.logic.overdue
@@ -186,7 +189,7 @@ fun PlanForm(page: Page.PlanForm) {
                 Field(perDose, { perDose = it }, "Taken each time", Modifier.weight(1f), typed = Typed.NUMBER)
             }
             val left = plan.copy(stock = readNumber(stock), perDose = readNumber(perDose)).daysLeft()
-            Muted(if (left != null) "Enough for ${count(left, "day")}. The phone tells you before it runs out." else "In tablets, millilitres or drops. Then the phone can tell you before it runs out.")
+            Muted(if (left != null && plan.copy(stock = readNumber(stock), perDose = readNumber(perDose)).lasts()) "Enough until the last day." else if (left != null) "Enough for ${count(left, "day")}. The phone tells you before it runs out." else "In tablets, millilitres or drops. Then the phone can tell you before it runs out.")
         }
         if (plan.kind == Kind.VET || plan.kind == Kind.VACCINE) VetPicker("Where", plan.vetId) { plan = plan.copy(vetId = it) }
         Field(plan.note, { plan = plan.copy(note = it) }, "Notes", lines = 3, placeholder = if (plan.kind == Kind.VET) "Empty stomach, bring a stool sample" else "")
@@ -213,6 +216,7 @@ fun PlanPage(id: Long) {
     val today = today
     var later by rememberSaveable { mutableStateOf(false) }
     var choosing by remember { mutableStateOf(false) }
+    var earlier by remember { mutableStateOf(false) }
     Hued(pet?.hue ?: 0) {
         Column(Modifier.fillMaxSize()) {
             TopBar(planLabel(plan.kind), { shell.back() }) {
@@ -234,6 +238,15 @@ fun PlanPage(id: Long) {
                     Button("Done", Modifier.weight(1f), Icons.Check, primary = true) { shell.finish(library, plan) }
                     Button("Later", Modifier.weight(0.7f), Icons.Clock) { later = !later }
                 }
+                // what is written down in a form has its day there; and of a tablet for every day only one that is still open can have been taken
+                if (plan.open && !needsForm(plan.kind) && (plan.due < today || plan.every == 0 || plan.fromDone)) {
+                    TextButton("Done on an earlier day") { earlier = true }
+                    val yesterday = today.minusDays(1)
+                    DayDialog(earlier, yesterday, if (plan.every == 0 || plan.fromDone) null else plan.due, yesterday, { earlier = false }) { day ->
+                        earlier = false
+                        shell.tick(id, "Done ${day.near(today).let { if (it == "Yesterday") "yesterday" else "on $it" }}", day)
+                    }
+                }
                 AnimatedVisibility(plan.open && later) {
                     Ask("When, then?") {
                         fun move(to: LocalDate) { later = false; shell.act("Moved to ${to.near(today).replaceFirstChar(Char::lowercase)}") { shell.repo.postpone(id, to) } }
@@ -251,7 +264,14 @@ fun PlanPage(id: Long) {
                     plan.last?.let { Fact("Last day", it.text()) }
                     if (plan.dose.isNotBlank()) Fact("How much", plan.dose)
                     Fact("Reminder", if (plan.before.isEmpty()) "None" else plan.before.sorted().joinToString { beforeText(it).replaceFirstChar(Char::lowercase) }.replaceFirstChar(Char::uppercase) + if (plan.nag) ", and every hour until it is done" else "")
-                    if (plan.stock != null) Fact("Left in the package", parts(number(plan.stock, 2), plan.daysLeft()?.let { "enough for ${count(it, "day")}" }))
+                    if (plan.stock != null) Fact("Left in the package", parts(number(plan.stock, 2), if (plan.lasts()) "enough until the last day" else plan.daysLeft()?.let { "enough for ${count(it, "day")}" })) {
+                        if (!plan.done) TextButton("New package") {
+                            shell.question = Question("New package", "How much is in it? What is left of the old one is added.", "Add", field = "Tablets, millilitres or drops", typed = Typed.NUMBER) { text ->
+                                val amount = readNumber(text)?.takeIf { it > 0 }
+                                if (amount == null) shell.say("That is not an amount.") else shell.act("Package added") { shell.repo.refill(id, amount) }
+                            }
+                        }
+                    }
                     if (plan.note.isNotBlank()) Fact("Notes", plan.note)
                 }
                 library.vet(plan.vetId)?.let { Card(spacing = 2.dp) { VetLines(it) } }
