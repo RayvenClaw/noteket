@@ -444,7 +444,7 @@ class LogicTest {
     }
 
     @Test fun `every movement begins at its beginning and never goes back`() {
-        for (way in listOf(Motion.rest, Motion.settle, Motion.way, Motion.off)) {
+        for (way in listOf(Motion.rest, Motion.settle)) {
             val steps = (0..20).map { way.transform(it / 20f) }
             assertEquals(0f, steps.first(), 0.001f)
             assertEquals(1f, steps.last(), 0.001f)
@@ -455,17 +455,15 @@ class LogicTest {
     // ---- choosing days ----
 
     @Test fun `a month begins with the week it begins in`() {
-        val monday = Month(day("2026-12-25"), 1)
+        val monday = Month(day("2026-12-25"))
         assertEquals(listOf(day("2026-12-01"), day("2026-11-30"), day("2027-01-03")), listOf(monday.first, monday.start, monday.end))
-        val sunday = Month(day("2026-12-25"), 7)
-        assertEquals(listOf(day("2026-11-29"), day("2027-01-02")), listOf(sunday.start, sunday.end))
         // the 31st is a Monday
-        assertEquals(6, Month(day("2026-08-01"), 1).weeks)
+        assertEquals(6, Month(day("2026-08-01")).weeks)
         // four weeks would do
-        assertEquals(5, Month(day("2027-02-01"), 1).weeks)
-        for (n in 0L..500L) for (first in 1..7) Month(day("2000-01-01").plusMonths(n), first).run {
-            assertEquals(first, start.dayOfWeek.ordinal + 1)
-            assertTrue("$start $end", start <= this.first && end >= this.first.plusMonths(1).minusDays(1))
+        assertEquals(5, Month(day("2027-02-01")).weeks)
+        for (n in 0L..500L) Month(day("2000-01-01").plusMonths(n)).run {
+            assertEquals("a Monday", 0, start.dayOfWeek.ordinal)
+            assertTrue("$start $end", start <= first && end >= first.plusMonths(1).minusDays(1))
         }
         assertTrue(day("2026-12-31") in monday && day("2027-01-01") !in monday && day("2025-12-31") !in monday)
     }

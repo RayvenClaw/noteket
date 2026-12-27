@@ -28,9 +28,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -104,7 +104,7 @@ class Way(there: Boolean) {
     suspend fun go(there: Boolean, millis: Int) {
         val from = at
         val to = if (there) 1f else 0f
-        if (from != to) pace(millis) { at = if (it == 1f) to else from + (to - from) * Motion.way.transform(it) }
+        if (from != to) pace(millis) { at = if (it == 1f) to else from + (to - from) * Motion.rest.transform(it) }
     }
 }
 
@@ -155,7 +155,7 @@ fun rememberTurn(key: Any, level: Int): Turner {
 
 @Composable
 fun Modifier.turns(turner: Turner): Modifier {
-    LaunchedEffect(turner.count) { if (turner.count > 0) pace(Motion.COME) { turner.at = Motion.off.transform(it) } }
+    LaunchedEffect(turner.count) { if (turner.count > 0) pace(Motion.COME) { turner.at = Motion.rest.transform(it) } }
     return clipToBounds().graphicsLayer {
         val off = (1 - turner.at) * (if (turner.side == 0) 14.dp else 48.dp).toPx()
         if (turner.side == 0) translationY = off else translationX = off * turner.side
@@ -199,15 +199,15 @@ private fun Dimmed(share: () -> Float, onClose: () -> Unit) {
     Spacer(Modifier.fillMaxSize().drawBehind { drawRect(color, alpha = share().coerceIn(0f, 1f)) }.pointerInput(Unit) { detectTapGestures { close() } })
 }
 
-/** A box in the middle of everything. */
+/** A box near the thumb, over everything. */
 @Composable
 fun <T : Any> Over(shown: T?, title: String, onClose: () -> Unit, content: @Composable (T) -> Unit) = Layer(shown, onClose, Motion.STATE) { what, way ->
     Dimmed({ way.at }, onClose)
-    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), Alignment.Center) {
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(Sizes.edge), Alignment.BottomCenter) {
         Box(
-            Modifier.graphicsLayer { translationY = (1 - way.at) * 24.dp.toPx(); alpha = way.at }.padding(vertical = 12.dp)
+            Modifier.graphicsLayer { translationY = (1 - way.at) * 24.dp.toPx(); alpha = way.at }
                 .semantics { paneTitle = title }.pointerInput(Unit) { },
-        ) { content(what) }
+        ) { CompositionLocalProvider(LocalOnCard provides true) { content(what) } }
     }
 }
 
@@ -217,7 +217,11 @@ private class Pull(private val scope: CoroutineScope, private val density: Densi
     var pulled by mutableFloatStateOf(0f)
         private set
     var height by mutableFloatStateOf(1f)
+    /** How long the finger has been there. */
+    var millis = 0L
     private var back: Job? = null
+    /** Letting go would close it. */
+    val enough by derivedStateOf { with(density) { pulled > minOf(140.dp.toPx(), height * 0.3f) } }
 
     /** Moves the sheet, and says how much of [by] it took. */
     fun move(by: Float): Float {
@@ -233,9 +237,7 @@ private class Pull(private val scope: CoroutineScope, private val density: Densi
     }
 
     /** Far enough, or thrown: it closes. */
-    fun let(speed: Float) = with(density) {
-        if (pulled > minOf(140.dp.toPx(), height * 0.3f) || pulled > 30.dp.toPx() && speed > 600.dp.toPx()) onClose() else settle()
-    }
+    fun let() = with(density) { if (enough || millis < FLICK && pulled > 30.dp.toPx()) onClose() else settle() }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource) =
         if (pulled > 0f && available.y < 0f && source == NestedScrollSource.UserInput) Offset(0f, move(available.y)) else Offset.Zero
@@ -246,7 +248,7 @@ private class Pull(private val scope: CoroutineScope, private val density: Densi
 
     override suspend fun onPreFling(available: Velocity): Velocity {
         if (pulled == 0f) return Velocity.Zero
-        let(available.y)
+        let()
         return available
     }
 }
@@ -261,20 +263,21 @@ fun <T : Any> BottomSheet(shown: T?, title: (T) -> String, onClose: () -> Unit, 
     // opened again before it was gone
     val open = shown != null
     LaunchedEffect(open) { if (open && pull.pulled > 0f) pull.settle() }
+    Tick(open && pull.enough)
     Dimmed({ way.at * (1 - 0.7f * (pull.pulled / pull.height).coerceAtMost(1f)) }, onClose)
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)), Alignment.BottomCenter) {
         Column(
             // before it was measured once it is not seen
             Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = maxHeight - 64.dp).onSizeChanged { pull.height = it.height.toFloat().coerceAtLeast(1f) }
                 .graphicsLayer { translationY = size.height - (size.height - pull.pulled) * way.at }
-                .background(look.bg, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                .semantics { paneTitle = title(what); dismiss { close(); true } }.pointerInput(Unit) { }
+                .background(look.bg, Shapes.sheet)
+                .semantics { paneTitle = title(what); dismiss { close(); true } }.timed { pull.millis = it }
                 // it goes on to the edge of the glass
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)).nestedScroll(pull),
         ) {
-            Column(Modifier.fillMaxWidth().draggable(rememberDraggableState { pull.move(it) }, Orientation.Vertical, onDragStopped = { pull.let(it) })) {
+            Column(Modifier.fillMaxWidth().draggable(rememberDraggableState { pull.move(it) }, Orientation.Vertical, onDragStopped = { pull.let() })) {
                 Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp, bottom = 12.dp).size(36.dp, 4.dp).background(look.borderControl, CircleShape))
-                Text(title(what), Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp).semantics { heading() }, look.text, style = Type.bar.strong())
+                Text(title(what), Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp).semantics { heading() }, look.text, style = Type.sheet.atMost(28.dp))
             }
             Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) { content(what) }
         }

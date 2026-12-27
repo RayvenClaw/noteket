@@ -3,10 +3,10 @@ package at.linuxio.noteket.logic
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.isoDayNumber
 
-/** A month as it hangs on the wall: whole weeks, which begin on the day they begin on here ([firstDay], Monday is 1). */
-class Month(day: LocalDate, firstDay: Int) {
+/** A month as it hangs on the wall: whole weeks, from Monday on. */
+class Month(day: LocalDate) {
     val first = day.withDayOfMonth(1)
-    val start = first.minusDays((first.dayOfWeek.isoDayNumber - firstDay + 7) % 7)
+    val start = first.minusDays(first.dayOfWeek.isoDayNumber - 1)
     /** As many as it takes, but never fewer than five, so that what is below moves little. */
     val weeks = if (start.plusDays(35) >= first.plusMonths(1)) 5 else 6
     val end = start.plusDays(weeks * 7 - 1)

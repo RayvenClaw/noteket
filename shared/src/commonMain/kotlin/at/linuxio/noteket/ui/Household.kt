@@ -47,7 +47,7 @@ fun SubPage(title: String, actions: @Composable androidx.compose.foundation.layo
     val shell = shell
     Column(Modifier.fillMaxSize()) {
         TopBar(title, { shell.back() }, actions)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(Sizes.pad), Arrangement.spacedBy(14.dp), content = content)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Sizes.pad, vertical = 8.dp), Arrangement.spacedBy(12.dp), content = content)
     }
 }
 
@@ -65,13 +65,13 @@ fun FoodsPage() = SubPage("Food cupboard", { val shell = shell; IconButton(Icons
     val (used, old) = library.foods.partition { food -> library.perDay(food, today) > 0 || library.diets.any { it.foodId == food.id && it.active(today) } }
     for ((title, foods) in listOf("" to used, "Not eaten at the moment" to old)) {
         if (foods.isEmpty()) continue
-        if (title.isNotEmpty()) Text(title, color = look.muted, style = Type.muted.strong())
+        if (title.isNotEmpty()) CardTitle(title)
         for (food in foods) Card(spacing = 6.dp, onClick = { shell.go(Page.FoodForm(food.id)) }) {
             val stock = library.stockLine(food, today)
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Badge(Icons.Bowl)
+                IconTile(Icons.Bowl)
                 Column(Modifier.weight(1f)) {
-                    Text(food.name, color = look.text, style = Type.item)
+                    Text(food.name, color = look.text, style = Type.row)
                     Text(parts(food.brand, food.type.label), color = look.muted, style = Type.small)
                 }
             }
@@ -146,8 +146,8 @@ fun FoodForm(id: Long, petId: Long) {
                 }
                 if (diet != null) {
                     fun change(new: Diet) { diets = diets.map { if (it.petId == pet.id) new else it } }
-                    Field(amounts[pet.id].orEmpty(), { amounts = amounts + (pet.id to it) }, "Grams a day", typed = Typed.NUMBER, ground = look.surface, error = if (wrong(amounts[pet.id].orEmpty())) "Not a number" else null)
-                    Field(diet.meals, { change(diet.copy(meals = it)) }, "When and how", placeholder = "Half at 7:00, half at 18:00", ground = look.surface)
+                    Field(amounts[pet.id].orEmpty(), { amounts = amounts + (pet.id to it) }, "Grams a day", typed = Typed.NUMBER, error = if (wrong(amounts[pet.id].orEmpty())) "Not a number" else null)
+                    Field(diet.meals, { change(diet.copy(meals = it)) }, "When and how", placeholder = "Half at 7:00, half at 18:00")
                     Chips { for (verdict in Verdict.entries) Chip(verdict.label, diet.verdict == verdict) { change(diet.copy(verdict = if (diet.verdict == verdict) null else verdict)) } }
                 }
             }
@@ -275,25 +275,11 @@ fun CostsPage() = SubPage("Expenses") {
         Muted(month?.let { "in ${name(it)} $year" } ?: "in $year, tap a month to see it alone")
         BarChart(all.months.map { (m, sum) -> m.month.short to sum.toDouble() }, { whole(it.toLong(), settings.currency) }, picked = month) { month = it }
     }
-    if (part.kinds.isNotEmpty()) Card(spacing = 2.dp) {
-        Heading("What for")
-        for ((kind, sum) in part.kinds) SumRow(sum, part.total, kind.label) { Pic(kindIcon(kind), look.accent) }
+    if (part.kinds.isNotEmpty()) Card(spacing = 2.dp, title = "What for") {
+        for ((kind, sum) in part.kinds) CountRow(kind.label, money(sum, settings.currency), sum.toFloat() / part.total) { IconTile(kindIcon(kind), 36.dp) }
     }
-    if (part.pets.size > 1) Card(spacing = 2.dp) {
-        Heading("For whom")
-        for ((id, sum) in part.pets) library.pet(id)?.let { one -> SumRow(sum, part.total, one.name) { Avatar(one, 28.dp) } }
-    }
-}
-
-@Composable
-private fun SumRow(sum: Long, total: Long, name: String, leading: @Composable () -> Unit) = Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-    leading()
-    Column(Modifier.weight(1f), Arrangement.spacedBy(5.dp)) {
-        Row {
-            Label(name, Modifier.weight(1f))
-            Label(money(sum, settings.currency))
-        }
-        Box(Modifier.fillMaxWidth()) { Bar(sum.toFloat() / total) }
+    if (part.pets.size > 1) Card(spacing = 2.dp, title = "For whom") {
+        for ((id, sum) in part.pets) library.pet(id)?.let { one -> CountRow(one.name, money(sum, settings.currency), sum.toFloat() / part.total) { Avatar(one, 36.dp) } }
     }
 }
 

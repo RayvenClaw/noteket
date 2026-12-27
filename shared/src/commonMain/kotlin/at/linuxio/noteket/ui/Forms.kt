@@ -54,7 +54,7 @@ fun FormPage(
     BackHandler(dirty || saving) { leave() }
     Column(Modifier.fillMaxSize()) {
         TopBar(title, { leave() }, actions)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(Sizes.pad), Arrangement.spacedBy(16.dp), content = content)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Sizes.pad, vertical = 8.dp), Arrangement.spacedBy(14.dp), content = content)
         BottomAction {
             Button(save, Modifier.weight(1f), Icons.Check, primary = true, enabled = !saving) {
                 if (missing != null) return@Button shell.say(missing)
@@ -79,8 +79,8 @@ fun WeightField(label: String, text: String, unit: WeightUnit, modifier: Modifie
     trailing = {
         Row(Modifier.padding(4.dp)) {
             for (u in WeightUnit.of(settings.imperial)) Box(
-                Modifier.size(46.dp, 40.dp).tap(CircleShape, eased(if (u == unit) look.accentSoft else look.accentSoft.copy(alpha = 0f))) { onUnit(u) }.semantics { selected = u == unit; contentDescription = u.label }, Alignment.Center,
-            ) { Text(u.label, color = if (u == unit) look.accentText else look.muted, style = Type.tab) }
+                Modifier.size(46.dp, 40.dp).tap(Shapes.small, eased(if (u == unit) look.accentSoft else look.accentSoft.copy(alpha = 0f))) { onUnit(u) }.semantics { selected = u == unit; contentDescription = u.label }, Alignment.Center,
+            ) { Text(u.label, color = if (u == unit) look.accentText else look.muted, style = Type.tab.strong()) }
         }
     },
 )
@@ -122,7 +122,7 @@ fun PetForm(id: Long) {
     var byAge by rememberSaveable { mutableStateOf(false) }
     var years by rememberSaveable { mutableStateOf("") }
     var months by rememberSaveable { mutableStateOf("") }
-    // which picture lies under the circle
+    // which picture lies under the frame
     var cutting by rememberSaveable { mutableStateOf<String?>(null) }
     val taking = rememberTaking(many = false) { taken -> cutting = taken.first().file }
     CropDialog(cutting, { cutting = null }) { cutting = null; pet = pet.copy(photo = it.file) }
@@ -143,7 +143,7 @@ fun PetForm(id: Long) {
         },
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(if (pet.photo != null) Modifier.tap(CircleShape) { cutting = pet.photo }.semantics { contentDescription = "Move the picture" } else Modifier) { Avatar(pet, 96.dp) }
+            Box(if (pet.photo != null) Modifier.tap(Shapes.tile) { cutting = pet.photo }.semantics { contentDescription = "Move the picture" } else Modifier) { Avatar(pet, 96.dp) }
             Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
                 Button(if (taking.busy) "…" else if (pet.photo == null) "Choose a picture" else "Another picture", Modifier.fillMaxWidth(), Icons.Image, enabled = !taking.busy, onClick = taking.pictures)
                 Button("Take a photo", Modifier.fillMaxWidth(), Icons.Camera, enabled = !taking.busy, onClick = taking.camera)

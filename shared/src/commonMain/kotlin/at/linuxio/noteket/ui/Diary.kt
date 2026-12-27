@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -87,10 +88,11 @@ fun DiaryPage() = Column(Modifier.fillMaxSize()) {
     if (searching) {
         SearchBar(query, { query = it }) { shell.searching = false; query = "" }
         BackHandler { shell.searching = false; query = "" }
-    } else MainBar("Diary", onAdd = { shell.adding = pet }.takeIf { pet != 0L })
+    } else MainBar("Diary")
+    AddsFor(pet)
     if (library.entries.isEmpty() && !searching) {
         Empty(Icons.Note, "Nothing written down yet", "Weight, visits, symptoms, treats, funny moments: whatever you want to find again.", if (library.pets.isEmpty()) "Add your first pet" else "Add an entry", Modifier.weight(1f)) {
-            if (library.pets.isEmpty()) shell.go(Page.PetForm()) else shell.adding = 0
+            if (library.pets.isEmpty()) shell.go(Page.PetForm()) else shell.add()
         }
         return@Column
     }
@@ -105,7 +107,7 @@ fun DiaryPage() = Column(Modifier.fillMaxSize()) {
         val entries = if (pet == 0L && kind == null) hits.entries else withContext(Dispatchers.Default) { hits.entries.filter { (pet == 0L || it.petId == pet) && (kind == null || it.kind == kind) } }
         value = Listed(if (pet == 0L && kind == null) hits.copy(entries = entries) else Hits(entries = entries), asked).also { shell.listed = it }
     }
-    Column(Modifier.padding(vertical = 6.dp), Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.padding(top = 5.dp), Arrangement.spacedBy(8.dp)) {
         PetChips(pet) { petAsked = it }
         if (kinds.size > 1) ChipLine {
             for (k in kinds) Chip(k.label, kind == k, kindIcon(k)) { kindAsked = if (kind == k) null else k }
@@ -116,20 +118,37 @@ fun DiaryPage() = Column(Modifier.fillMaxSize()) {
     else EntryList(shown.hits.entries, Modifier.weight(1f), if (shown.asked.isNotEmpty() && shown.hits.entries.isNotEmpty()) count(shown.hits.entries.size, "entry", "entries") else null, top = shown.asked) { Others(shown.hits) }
 }
 
+/** What the plus sign means while this page shows only some of all: for this pet, and on that day. */
+@Composable
+fun AddsFor(pet: Long, day: String = "") {
+    val shell = shell
+    DisposableEffect(pet, day) {
+        shell.addFor = pet
+        shell.addOn = day
+        onDispose { shell.addFor = 0; shell.addOn = "" }
+    }
+}
+
+/** Where a row of a list lies. */
+val inList = Modifier.padding(horizontal = Sizes.edge)
+
+/** Rows that lie on one card together. The row is told whether it is the first and the last of them. */
+fun <T> LazyListScope.rows(all: List<T>, key: (T) -> Any, type: Any? = null, row: @Composable (T, Boolean, Boolean) -> Unit) =
+    items(all.size, { key(all[it]) }, { type }) { row(all[it], it == 0, it == all.lastIndex) }
+
 /** What else a search has found, above the entries. */
 private fun LazyListScope.Others(hits: Hits) {
-    val row = Modifier.padding(horizontal = 16.dp, vertical = 5.dp)
-    fun some(title: String, n: Int) { if (n > 0) item("found $title") { Section(title) } }
-    some("Pets", hits.pets.size)
-    items(hits.pets.take(5), { "pet ${it.id}" }) { Box(row) { PetRow(it) } }
-    some("Planned", hits.plans.size)
-    items(hits.plans.take(5), { "plan ${it.id}" }) { PlanRow(it, row) }
-    some("Contacts", hits.vets.size)
-    items(hits.vets.take(5), { "vet ${it.id}" }) { Card(row, 2.dp) { VetLines(it) } }
-    some("Food", hits.foods.size)
-    items(hits.foods.take(5), { "food ${it.id}" }) { food ->
+    fun title(name: String, n: Int) { if (n > 0) item("found $name") { Section(name) } }
+    title("Pets", hits.pets.size)
+    rows(hits.pets.take(5), { "pet ${it.id}" }) { pet, first, last -> PetRow(pet, inList, first, last) }
+    title("Planned", hits.plans.size)
+    rows(hits.plans.take(5), { "plan ${it.id}" }) { plan, first, last -> PlanRow(plan, inList, first = first, last = last) }
+    title("Contacts", hits.vets.size)
+    items(hits.vets.take(5), { "vet ${it.id}" }) { Card(inList.padding(bottom = 10.dp), 2.dp) { VetLines(it) } }
+    title("Food", hits.foods.size)
+    if (hits.foods.isNotEmpty()) item("foods") {
         val shell = shell
-        Card(row, 2.dp) { NavRow(food.name, parts(food.brand, library.stockLine(food, today)?.first), Icons.Bowl) { shell.go(Page.FoodForm(food.id)) } }
+        Card(inList, 2.dp) { for (food in hits.foods.take(5)) NavRow(food.name, parts(food.brand, library.stockLine(food, today)?.first), Icons.Bowl) { shell.go(Page.FoodForm(food.id)) } }
     }
 }
 
@@ -162,17 +181,16 @@ fun EntryList(entries: List<Entry>, modifier: Modifier = Modifier, head: String?
     // read here and not in the list, so that it cannot become another one while the list is measured; and a list without
     // its entries would forget how far it was scrolled
     val groups = months ?: return
-    Box(modifier.fillMaxSize()) { LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = 16.dp)) {
+    val long by remember(list) { derivedStateOf { list.layoutInfo.run { totalItemsCount > 4 * visibleItemsInfo.size } } }
+    Box(modifier.fillMaxSize()) { LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = 24.dp)) {
         before()
         if (head != null) item("head") { Section(head) }
         for ((month, all) in groups) {
             stickyHeader(month, "month") { Section(month, Modifier.background(look.bg)) }
-            items(all, { it.id }, { "entry" }) { entry ->
-                EntryRow(entry, Modifier.padding(horizontal = 16.dp, vertical = 5.dp), withPet) { shell.go(Page.OneEntry(entry.id)) }
-            }
+            rows(all, { it.id }, "entry") { entry, first, last -> EntryRow(entry, inList, first, last, withPet) { shell.go(Page.OneEntry(entry.id)) } }
         }
     }
-        if (entries.size > 60 && groups.isNotEmpty()) Handle(list, groups, Modifier.align(Alignment.TopEnd))
+        if (entries.size > 30 && groups.isNotEmpty() && long) Handle(list, groups, Modifier.align(Alignment.TopEnd))
     }
 }
 
@@ -187,7 +205,7 @@ private fun Handle(list: LazyListState, months: Map<String, List<Entry>>, modifi
     var held by remember { mutableStateOf<Float?>(null) }
     var shown by remember { mutableStateOf(false) }
     val moves = list.isScrollInProgress || held != null
-    LaunchedEffect(moves) { if (moves) shown = true else { delay(2000); shown = false } }
+    LaunchedEffect(moves) { if (moves) shown = true else { delay(1400); shown = false } }
     val seen by animateFloatAsState(if (shown) 1f else 0f, Motion.even(Motion.STATE), label = "seen")
     if (seen == 0f && !shown) return@BoxWithConstraints
     val room = constraints.maxHeight - with(LocalDensity.current) { 48.dp.toPx() }
@@ -224,7 +242,7 @@ private fun Handle(list: LazyListState, months: Map<String, List<Entry>>, modifi
     if (held != null) Text(
         month, Modifier.offset { IntOffset(-140.dp.roundToPx(), y().toInt() + 4.dp.roundToPx()) }.wrapContentWidth(Alignment.End, unbounded = true).widthIn(min = 120.dp)
             .background(look.accent, CircleShape).padding(horizontal = 16.dp, vertical = 9.dp),
-        look.onAccent, style = Type.tab, maxLines = 1, textAlign = TextAlign.Center,
+        look.onAccent, style = Type.tab.strong(), maxLines = 1, textAlign = TextAlign.Center,
     )
 }
 
@@ -233,7 +251,7 @@ private fun SearchBar(query: String, onChange: (String) -> Unit, onClose: () -> 
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp).background(look.surface2, CircleShape).heightIn(min = 52.dp).padding(end = 4.dp),
+        Modifier.fillMaxWidth().padding(horizontal = Sizes.edge).padding(top = 8.dp, bottom = 5.dp).background(look.surface, Shapes.round).heightIn(min = 54.dp).padding(horizontal = 4.dp),
         Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
     ) {
         IconButton(Icons.Back, "Close search", onClick = onClose)

@@ -4,19 +4,24 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import at.linuxio.noteket.backup.Archive
+import at.linuxio.noteket.data.HomePart
 import at.linuxio.noteket.data.Start
 import at.linuxio.noteket.data.Theme
+import at.linuxio.noteket.data.homeParts
 import at.linuxio.noteket.logic.count
 import at.linuxio.noteket.logic.parts
 import at.linuxio.noteket.logic.text
@@ -33,23 +38,20 @@ fun SetupPage() = SubPage("Settings") {
     val settings = settings
     val store = shell.app.store
     val memory by store.memory.collectAsState()
-    Card {
+    Card(title = "Backup") {
         val state = backupState()
-        Heading("Backup")
-        Label(state.text, color = if (state.good) look.text else look.danger)
+        Text(state.text, color = if (state.good) look.text else look.danger, style = Type.row)
         Muted(state.more)
         BackupNow()
         NavRow("Backups and restoring", "How often, where to, passphrase", Icons.Folder) { shell.go(Page.BackupPage) }
     }
-    Card(spacing = 0.dp) {
-        Heading("Your pets")
+    Card(spacing = 0.dp, title = "Your pets") {
         NavRow("Vets and contacts", "Whom to call, also in an emergency", Icons.Call) { shell.go(Page.Vets) }
         NavRow("Food cupboard", "What there is, and how long it will do", Icons.Box) { shell.go(Page.Foods) }
         val gone by shell.repo.trash.all.collectAsState()
         NavRow("Recently deleted", if (gone.isEmpty()) "Bring back what you delete" else "${count(gone.size, "thing")} to bring back", Icons.Trash) { shell.go(Page.TrashPage) }
     }
-    Card(spacing = 0.dp) {
-        Heading("App")
+    Card(spacing = 0.dp, title = "App") {
         NavRow(
             "Reminders", if (shell.mayNotify) parts("At ${settings.remindAt.text()}", if (settings.birthdays) "birthdays" else null) else "Notifications are off", Icons.Bell,
             hintColor = if (shell.mayNotify) look.muted else look.warn,
@@ -60,7 +62,7 @@ fun SetupPage() = SubPage("Settings") {
         Segments(listOf("System", "Light", "Dark"), settings.theme.ordinal, Modifier.padding(top = 8.dp)) { i -> store.settings { it.copy(theme = Theme.entries[i]) } }
     }
     Card(spacing = 4.dp) {
-        LinkRow("About", "noteket ${shell.app.version}") { shell.go(Page.About) }
+        NavRow("About", "Version ${shell.app.version}, licences, source code", Icons.Info) { shell.go(Page.About) }
     }
 }
 
@@ -70,9 +72,8 @@ fun RemindersPage() = SubPage("Reminders") {
     val settings = settings
     val store = shell.app.store
     if (!shell.mayNotify) Notice("Notifications are off for noteket, so nothing will remind you. Tap to turn them on.", Icons.Bell) { shell.openNotificationSettings() }
-    Card {
-        Heading("What has no time of its own")
-        TimeField("Remind me at", settings.remindAt, clearable = false, ground = look.surface) { time ->
+    Card(title = "What has no time of its own") {
+        TimeField("Remind me at", settings.remindAt, clearable = false) { time ->
             if (time != null) {
                 store.settings { it.copy(remindAt = time) }
                 shell.run { shell.app.remind() }
@@ -105,34 +106,39 @@ fun SecurityPage() = SubPage("Security") {
 fun ListsPage() = SubPage("Lists and start page") {
     val store = shell.app.store
     val settings = settings
-    Card(spacing = 4.dp) {
-        Heading("Entries in lists")
+    Card(spacing = 4.dp, title = "Entries in lists") {
         Toggle("Compact", settings.compact, hint = "Without pictures and notes, more on one screen") { on -> store.settings { it.copy(compact = on) } }
     }
-    Card(spacing = 4.dp) {
-        Heading("On the start page")
+    var ordering by rememberSaveable { mutableStateOf(false) }
+    if (ordering) Column {
+        CardTitle("On the start page", Modifier.padding(bottom = 8.dp))
+        val all = settings.homeParts()
+        all.forEachIndexed { at, part ->
+            OrderRow(part.label, at > 0, at < all.lastIndex) { by ->
+                store.settings { it.copy(homeOrder = all.toMutableList().apply { this[at] = all[at + by]; this[at + by] = part }.map(HomePart::name)) }
+            }
+        }
+    } else Card(spacing = 4.dp, title = "On the start page") {
         Toggle("Running low", settings.homeFood, hint = "Food and medicine that is used up soon") { on -> store.settings { it.copy(homeFood = on) } }
         Toggle("Weight", settings.homeWeight, hint = "If a pet loses or gains too much") { on -> store.settings { it.copy(homeWeight = on) } }
         Toggle("Coming up", settings.homeComing, hint = "Plans of the next weeks, and birthdays") { on -> store.settings { it.copy(homeComing = on) } }
-        Toggle("Lately", settings.homeLately, hint = "The newest entries") { on -> store.settings { it.copy(homeLately = on) } }
+        Toggle("Lately", settings.homeLately, hint = "The newest entries, at the end") { on -> store.settings { it.copy(homeLately = on) } }
     }
+    Button(if (ordering) "Done" else "Change the order", Modifier.fillMaxWidth(), if (ordering) Icons.Check else Icons.Sort) { ordering = !ordering }
 }
 
 @Composable
 fun TastePage() = SubPage("Colour, units and habits") {
     val store = shell.app.store
     val settings = settings
-    Card {
-        Heading("Accent colour")
+    Card(title = "Accent colour") {
         HuePicker(settings.hue) { hue -> store.settings { it.copy(hue = hue) } }
     }
-    Card {
-        Heading("First page")
+    Card(title = "First page") {
         Muted("After opening the app")
         Segments(Start.entries.map { it.label }, settings.start.ordinal) { i -> store.settings { it.copy(start = Start.entries[i]) } }
     }
-    Card {
-        Heading("Units")
+    Card(title = "Units") {
         Segments(listOf("g and kg", "oz and lb"), if (settings.imperial) 1 else 0) { i -> store.settings { it.copy(imperial = i == 1) } }
         CurrencyField(settings.currency) { code -> store.settings { it.copy(currency = code) } }
     }
@@ -162,13 +168,11 @@ private const val SOURCE = "https://github.com/RayvenClaw/noteket"
 fun AboutPage() = SubPage("About noteket") {
     val shell = shell
     val library = library
-    Card {
-        Heading("Only on this phone")
+    Card(title = "Only on this phone") {
         Label(words.noNetwork)
         Muted("Pictures are stored without the place where they were taken. ${words.cloud} A map, a call, a mail or a web page opens in another app, and only when you tap on it.")
     }
-    Card(spacing = 2.dp) {
-        Heading("In the app")
+    Card(spacing = 2.dp, title = "In the app") {
         val files = library.attachments.sumOf { it.size }
         Fact("Pets", "${library.pets.size}")
         Fact("Entries", "${library.entries.size}")
@@ -176,16 +180,13 @@ fun AboutPage() = SubPage("About noteket") {
         Fact("Version", shell.app.version)
         Fact("Format of backups", "${Archive.FORMAT}")
     }
-    Card(spacing = 6.dp) {
-        Heading("Not a vet")
+    Card(spacing = 6.dp, title = "Not a vet") {
         Muted("Body condition, human years, when a heat is likely, and what is said about weights and breaths are rules of thumb. If you are worried, call your vet.")
     }
-    Card(spacing = 6.dp) {
-        Heading("Made with")
+    Card(spacing = 6.dp, title = "Made with") {
         Muted(words.madeWith)
     }
-    Card(spacing = 0.dp) {
-        Heading("Licences")
+    Card(spacing = 0.dp, title = "Licences") {
         Muted("Copyright (C) 2026 RayvenClaw", Modifier.padding(top = 6.dp))
         Muted("noteket is free software under the GNU General Public License, version 3 only: you may use it, change it and pass it on under the same terms. It comes without any warranty.", Modifier.padding(top = 6.dp))
         NavRow("Source code", SOURCE.removePrefix("https://"), Icons.Folder) { shell.open("There is no browser on this phone.") { web(SOURCE) } }

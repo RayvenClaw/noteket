@@ -8,7 +8,8 @@ the internet**, so Android itself keeps it from sending anything. iOS knows no s
 |---|---|---|---|
 | ![Home](docs/home.png) | ![Planner](docs/planner.png) | ![A pet](docs/pet.png) | ![Weight](docs/weight.png) |
 
-It has the same colours and the same controls everywhere, light and dark.
+It has the same colours and the same controls everywhere, light and dark, and the four main pages and what adds something are near the thumb. How it looks and moves is written down in
+[`docs/design.md`](docs/design.md).
 
 ## What it does
 
@@ -24,11 +25,11 @@ It has the same colours and the same controls everywhere, light and dark.
 * **Report**: a PDF for the vet or for a sitter, with what you choose.
 * **Contacts** for a call, the way or a mail, those for emergencies on top. **Expenses** by month, purpose and pet.
 * **Search** finds entries, pets, plans, contacts and food, by any words in them, also a chip number or a phone number.
-* **Quick**: push a plan to the right to tick it off or put it off to another day, swipe between the parts of a pet's page, enter the same thing again with one tap, plan or add
+* **Quick**: push a plan to the right to tick it off or put it off to another day, swipe between the parts of a pet's page and from one entry to the next, enter the same thing again with one tap, plan or add
   something right from a day in the calendar. *Save* says what is missing.
-* **Pictures**: move and enlarge one until the face is in the circle, take any of them as the pet's picture, go from a picture to what it belongs to.
+* **Pictures**: move and enlarge one until the face is in the frame, take any of them as the pet's picture, go from a picture to what it belongs to.
 * For a pet from a shelter the **age** is enough if nobody knows the birthday.
-* **Settings** for the look, the first page, what the start page and lists show, reminders, units and security.
+* **Settings** for the look, the first page, what the start page and lists show and in which order, reminders, units and security.
 * A widget with what is due next, shortcuts on the app's icon, and "share" from other apps to add a photo or a PDF.
 
 ## Backups
@@ -132,11 +133,11 @@ The code is in `shared/`: `commonMain` is the app, `androidMain` and `iosMain` a
 | `backup/` | the format of backups, encryption, the places they go to, and the job that makes them |
 | `remind/` | the one alarm for the next thing to tell, notifications, the widget |
 | `report/` | the PDF |
-| `ui/` | the pages; `Theme.kt` and `Parts.kt` are the look of the app |
+| `ui/` | the pages; `Theme.kt` and `Parts.kt` are the look of the app, `Moves.kt` and `Fingers.kt` how it moves, all of it after [`docs/design.md`](docs/design.md) |
 
 A new field needs a default value, because older backups do not have it, and a Room migration.
 
-Known limits: the app speaks English only (numbers, weeks and currency follow the phone). Some manufacturers stop background work of all apps; backups are then made when you leave the app.
+Known limits: the app speaks English only (numbers and currency follow the phone; weeks begin on Monday). Some manufacturers stop background work of all apps; backups are then made when you leave the app.
 
 ## Responsible AI disclosure
 

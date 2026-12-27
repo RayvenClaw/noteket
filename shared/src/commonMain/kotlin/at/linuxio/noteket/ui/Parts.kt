@@ -2,9 +2,13 @@ package at.linuxio.noteket.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.IndicationNodeFactory
@@ -12,9 +16,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.InteractionSource
@@ -32,13 +33,13 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -46,14 +47,17 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -63,13 +67,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shape
@@ -109,6 +116,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -147,7 +155,7 @@ private data class Darken(private val color: Color, /** Moves by itself when it 
 /** Something to tap: its ground gets darker under the finger, as everywhere in the app. */
 @Composable
 fun Modifier.tap(
-    shape: Shape = Rounded8,
+    shape: Shape = Shapes.radius,
     ground: Color? = null,
     down: Color? = null,
     enabled: Boolean = true,
@@ -158,7 +166,7 @@ fun Modifier.tap(
     onTap: () -> Unit,
 ): Modifier {
     val color = down ?: look.pressed
-    return clip(shape).then(if (ground != null) Modifier.background(ground) else Modifier)
+    return steady().clip(shape).then(if (ground != null) Modifier.background(ground) else Modifier)
         .combinedClickable(null, remember(color, quiet) { Darken(color, quiet) }, enabled = enabled, onClickLabel = label, role = role, onLongClick = onHold, onClick = onTap)
 }
 
@@ -170,7 +178,10 @@ fun MutableInteractionSource.touched(): Boolean {
     return pressed || focused
 }
 
-private val Rounded8 = RoundedCornerShape(8.dp)
+/** Whether what is drawn lies on a card: a field has another ground there. */
+val LocalOnCard = staticCompositionLocalOf { false }
+
+private val fieldGround: Color @Composable @ReadOnlyComposable get() = if (LocalOnCard.current) look.surface2 else look.surface
 
 /** All the words in the app. */
 @Composable
@@ -193,18 +204,20 @@ fun Heading(text: String, modifier: Modifier = Modifier) = Text(text, modifier.s
 fun Pic(icon: ImageVector, tint: Color = look.text, size: Dp = 24.dp, modifier: Modifier = Modifier) =
     Image(rememberVectorPainter(icon), null, modifier.size(size), colorFilter = ColorFilter.tint(tint))
 
+/** [ground] is seen always, e.g. below the arrow that leads back; without one there is only that of a finger. */
 @Composable
-fun IconButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, tint: Color = look.text, enabled: Boolean = true, badge: Int = 0, onClick: () -> Unit) {
-    Box(
-        modifier.size(Sizes.control).alpha(if (enabled) 1f else 0.35f).tap(CircleShape, enabled = enabled, onTap = onClick)
-            .semantics { contentDescription = label },
-        Alignment.Center,
-    ) {
-        Pic(icon, tint)
-        if (badge > 0) Box(
-            Modifier.align(Alignment.TopEnd).padding(4.dp).defaultMinSize(18.dp, 18.dp).background(look.accent, CircleShape).padding(horizontal = 4.dp),
-            Alignment.Center,
-        ) { Text("$badge", color = look.onAccent, style = Type.tag.copy(fontWeight = FontWeight.Bold)) }
+fun IconButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, tint: Color = look.text, enabled: Boolean = true, ground: Color? = null, onClick: () -> Unit) = Box(
+    modifier.size(Sizes.control).alpha(if (enabled) 1f else 0.35f).tap(if (ground != null) Shapes.radius else Shapes.small, ground, enabled = enabled, onTap = onClick)
+        .semantics { contentDescription = label },
+    Alignment.Center,
+) { Pic(icon, tint) }
+
+/** How many there are: in the accent colour if they are [open], quiet if they are only counted. */
+@Composable
+fun Bubble(text: String, modifier: Modifier = Modifier, open: Boolean = false, style: TextStyle = Type.tag) {
+    val high = with(LocalDensity.current) { (style.fontSize * 1.65f).toDp() }
+    Box(modifier.height(high).widthIn(min = high).background(if (open) look.accent else look.surface2, CircleShape).padding(horizontal = high / 4), Alignment.Center) {
+        Text(text, color = if (open) look.onAccent else look.muted, style = style.copy(fontWeight = FontWeight.Bold), maxLines = 1)
     }
 }
 
@@ -218,118 +231,123 @@ fun Button(
     val seen by animateFloatAsState(if (enabled) 1f else 0.45f, Motion.even(Motion.STATE), label = "seen")
     Row(
         modifier.heightIn(min = Sizes.control).widthIn(min = 72.dp).alpha(seen)
-            .tap(CircleShape, ground, if (primary) look.accent.copy(red = look.accent.red / 1.2f, green = look.accent.green / 1.2f, blue = look.accent.blue / 1.2f) else null, enabled, onTap = onClick)
+            .tap(Shapes.radius, ground, if (primary) look.accent.darker() else null, enabled, onTap = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
     ) {
         if (icon != null) Pic(icon, ink)
-        Text(text, color = ink, style = Type.button, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Text(text, Modifier.weight(1f, false), ink, Type.button.atMost(19.dp), TextAlign.Center, 2, TextOverflow.Ellipsis)
     }
 }
 
 /** A word in the accent colour that does something. */
 @Composable
 fun TextButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) = Box(
-    modifier.heightIn(min = 40.dp).tap(CircleShape, onTap = onClick).padding(horizontal = 12.dp), Alignment.Center,
-) { Text(text, color = look.accentText, style = Type.muted.copy(fontWeight = FontWeight.SemiBold)) }
+    modifier.heightIn(min = 40.dp).tap(Shapes.small, onTap = onClick).padding(horizontal = 12.dp), Alignment.Center,
+) { Text(text, color = look.accentText, style = Type.muted.strong()) }
 
 enum class Typed { TEXT, NAME, CODE, NUMBER, PHONE, EMAIL, SECRET }
 
-/** An outlined field whose label interrupts the line, always at the same place. */
+/** A filled field. Its name stays in it, at the top, whatever is typed. */
 @Composable
 fun Field(
     value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier,
-    placeholder: String = "", hint: String? = null, error: String? = null, typed: Typed = Typed.TEXT, lines: Int = 1, ground: Color = look.bg,
+    placeholder: String = "", hint: String? = null, error: String? = null, typed: Typed = Typed.TEXT, lines: Int = 1,
     last: Boolean = false, now: Boolean = false, onDone: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null,
 ) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val focus = LocalFocusManager.current
-    val line by animateColorAsState(if (error != null) look.danger else if (focused) look.accent else look.borderControl, Motion.even(Motion.TOUCH), label = "line")
+    val line = eased(if (error != null) look.danger else if (focused) look.accent else look.border)
     val single = lines == 1
     val here = remember { FocusRequester() }
     // the keyboard comes by itself, once
     var came by rememberSaveable { mutableStateOf(false) }
     if (now) LaunchedEffect(Unit) { if (!came) { came = true; here.requestFocus() } }
     Column(modifier, Arrangement.spacedBy(4.dp)) {
-        Box {
-            BasicTextField(
-                value, onChange,
-                Modifier.fillMaxWidth().padding(top = 8.dp).focusRequester(here).semantics { contentDescription = label },
-                textStyle = Type.label.copy(color = look.text), singleLine = single, minLines = lines, interactionSource = source,
-                cursorBrush = SolidColor(look.accent),
-                visualTransformation = if (typed == Typed.SECRET) PasswordVisualTransformation() else VisualTransformation.None,
-                keyboardOptions = KeyboardOptions(
-                    capitalization = when (typed) {
-                        Typed.TEXT -> KeyboardCapitalization.Sentences
-                        Typed.NAME -> KeyboardCapitalization.Words
-                        else -> KeyboardCapitalization.None
-                    },
-                    autoCorrectEnabled = typed == Typed.TEXT,
-                    keyboardType = when (typed) {
-                        Typed.NUMBER -> KeyboardType.Decimal
-                        Typed.PHONE -> KeyboardType.Phone
-                        Typed.EMAIL -> KeyboardType.Email
-                        Typed.SECRET -> KeyboardType.Password
-                        else -> KeyboardType.Text
-                    },
-                    imeAction = if (!single) ImeAction.Default else if (last) ImeAction.Done else ImeAction.Next,
-                ),
-                keyboardActions = KeyboardActions(onDone = { focus.clearFocus(); onDone?.invoke() }),
-                decorationBox = { inner ->
-                    Row(
-                        Modifier.heightIn(min = 52.dp).border(if (focused) 2.dp else 1.dp, line, RoundedCornerShape(Sizes.radius))
-                            .padding(start = 14.dp, end = if (trailing == null) 14.dp else 2.dp),
-                        verticalAlignment = if (single) Alignment.CenterVertically else Alignment.Top,
-                    ) {
-                        Box(Modifier.weight(1f).padding(vertical = if (single) 0.dp else 14.dp)) {
+        BasicTextField(
+            value, onChange,
+            Modifier.fillMaxWidth().focusRequester(here).semantics { contentDescription = label },
+            textStyle = Type.label.copy(color = look.text), singleLine = single, minLines = lines, interactionSource = source,
+            cursorBrush = SolidColor(look.accent),
+            visualTransformation = if (typed == Typed.SECRET) PasswordVisualTransformation() else VisualTransformation.None,
+            keyboardOptions = KeyboardOptions(
+                capitalization = when (typed) {
+                    Typed.TEXT -> KeyboardCapitalization.Sentences
+                    Typed.NAME -> KeyboardCapitalization.Words
+                    else -> KeyboardCapitalization.None
+                },
+                autoCorrectEnabled = typed == Typed.TEXT,
+                keyboardType = when (typed) {
+                    Typed.NUMBER -> KeyboardType.Decimal
+                    Typed.PHONE -> KeyboardType.Phone
+                    Typed.EMAIL -> KeyboardType.Email
+                    Typed.SECRET -> KeyboardType.Password
+                    else -> KeyboardType.Text
+                },
+                imeAction = if (!single) ImeAction.Default else if (last) ImeAction.Done else ImeAction.Next,
+            ),
+            keyboardActions = KeyboardActions(onDone = { focus.clearFocus(); onDone?.invoke() }),
+            decorationBox = { inner ->
+                Row(
+                    Modifier.heightIn(min = fieldHeight()).background(fieldGround, Shapes.radius).border(if (focused) 2.dp else 1.dp, line, Shapes.radius)
+                        .padding(start = 14.dp, end = if (trailing == null) 14.dp else 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).padding(vertical = 8.dp), Arrangement.spacedBy(2.dp)) {
+                        FieldName(label, if (error != null) look.danger else if (focused) look.accentText else look.muted)
+                        Box {
                             if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, color = look.hint, style = Type.label, maxLines = if (single) 1 else 3, overflow = TextOverflow.Ellipsis)
                             inner()
                         }
-                        trailing?.invoke()
                     }
-                },
-            )
-            FieldLabel(label, if (error != null) look.danger else if (focused) look.accent else look.muted, ground)
-        }
-        if (error != null) Muted(error, color = look.danger) else if (hint != null) Muted(hint)
+                    trailing?.invoke()
+                }
+            },
+        )
+        if (error != null) Muted(error, Modifier.padding(horizontal = 14.dp), look.danger) else if (hint != null) Muted(hint, Modifier.padding(horizontal = 14.dp))
     }
 }
 
+/** Room for a name and one line, however large the letters are. */
 @Composable
-private fun FieldLabel(label: String, color: Color, ground: Color) =
-    Text(label, Modifier.padding(start = 10.dp).background(ground).padding(horizontal = 4.dp).clearAndSetSemantics { }, color, style = Type.tag, maxLines = 1)
+private fun fieldHeight() = with(LocalDensity.current) { 36.sp.toDp() } + 24.dp
+
+@Composable
+private fun FieldName(label: String, color: Color) = Text(label, Modifier.clearAndSetSemantics { }, color, style = Type.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
 /** Looks like a field, and opens something to choose from. */
 @Composable
 fun PickField(
-    label: String, value: String?, icon: ImageVector, modifier: Modifier = Modifier, placeholder: String = label, ground: Color = look.bg,
+    label: String, value: String?, icon: ImageVector, modifier: Modifier = Modifier, placeholder: String = "Not set",
     onClear: (() -> Unit)? = null, onClick: () -> Unit,
-) = Box(modifier) {
-    Row(
-        Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 52.dp).tap(RoundedCornerShape(Sizes.radius), onTap = onClick)
-            .border(1.dp, look.borderControl, RoundedCornerShape(Sizes.radius)).padding(start = 12.dp)
-            .semantics(mergeDescendants = true) { contentDescription = label },
-        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-    ) {
-        Pic(icon, look.muted, 20.dp)
-        Text(value ?: placeholder, Modifier.weight(1f).padding(vertical = 6.dp), if (value != null) look.text else look.muted, style = Type.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (value != null && onClear != null) IconButton(Icons.Close, "Clear ${label.lowercase()}", tint = look.muted, onClick = onClear)
+) = Row(
+    modifier.fillMaxWidth().heightIn(min = fieldHeight()).tap(Shapes.radius, fieldGround, onTap = onClick)
+        .border(1.dp, if (value != null) look.accent.copy(alpha = 0.5f) else look.border, Shapes.radius).padding(start = 14.dp)
+        .semantics(mergeDescendants = true) { contentDescription = label },
+    Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+) {
+    Pic(icon, look.muted, 22.dp)
+    Column(Modifier.weight(1f).padding(vertical = 8.dp), Arrangement.spacedBy(2.dp)) {
+        FieldName(label, look.muted)
+        Text(value ?: placeholder, color = if (value != null) look.text else look.hint, style = Type.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
-    if (value != null || placeholder != label) FieldLabel(label, look.muted, ground)
+    if (value != null && onClear != null) IconButton(Icons.Close, "Clear ${label.lowercase()}", tint = look.muted, onClick = onClear)
+    else Pic(Icons.Down, look.muted, 18.dp, Modifier.padding(end = 14.dp).requiredSize(18.dp))
 }
 
 @Composable
 fun Chip(text: String, active: Boolean = false, icon: ImageVector? = null, more: Boolean = false, leading: (@Composable () -> Unit)? = null, onClick: () -> Unit) = Row(
-    Modifier.heightIn(min = 36.dp).widthIn(max = 240.dp).tap(CircleShape, eased(if (active) look.accentSoft else look.surface2), role = Role.Checkbox, onTap = onClick)
+    Modifier.heightIn(min = 38.dp).widthIn(max = 230.dp).tap(Shapes.small, eased(if (active) look.accentSoft else look.surface), role = Role.Checkbox, onTap = onClick)
+        .border(1.dp, eased(if (active) look.accentSoft else look.border), Shapes.small)
         .semantics { toggleableState = if (active) ToggleableState.On else ToggleableState.Off }
-        .padding(start = if (leading != null) 5.dp else 14.dp, end = 14.dp),
+        .padding(start = if (leading != null) 6.dp else 12.dp, end = 12.dp),
     Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
 ) {
     leading?.invoke()
     if (icon != null) Pic(icon, if (active) look.accentText else look.muted, 18.dp)
-    Text(text, Modifier.weight(1f, false), if (active) look.accentText else look.text, style = Type.muted.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-    if (more) Pic(Icons.Down, look.muted, 16.dp)
+    Text(text, Modifier.weight(1f, false), if (active) look.accentText else look.text, style = Type.chip.atMost(18.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (more) Pic(Icons.Down, look.muted, 18.dp)
 }
 
 /** Chips that go on in the next line. */
@@ -341,7 +359,7 @@ fun Chips(modifier: Modifier = Modifier, content: @Composable () -> Unit) =
 /** Chips in one line that can be pushed aside. */
 @Composable
 fun ChipLine(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) =
-    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Sizes.pad), Arrangement.spacedBy(8.dp), content = content)
+    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Sizes.edge), Arrangement.spacedBy(8.dp), content = content)
 
 @Composable
 fun Toggle(text: String, checked: Boolean, modifier: Modifier = Modifier, hint: String? = null, onChange: (Boolean) -> Unit) = Row(
@@ -365,84 +383,103 @@ fun Toggle(text: String, checked: Boolean, modifier: Modifier = Modifier, hint: 
     ) { Box(Modifier.offset(x).size(size).background(knob, CircleShape)) }
 }
 
-/** A few choices side by side in one rounded bar. */
+/** The words of a part of [Segments] or [Tabs]. */
+@Composable
+private fun Part(text: String, chosen: Boolean) {
+    val ink by animateColorAsState(if (chosen) look.accentText else look.muted, Motion.even(Motion.STATE), label = "ink")
+    Text(text, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, style = Type.tab.atMost(17.dp).copy(fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal))
+}
+
+private val partDown: Color @Composable @ReadOnlyComposable get() = look.pressed.copy(alpha = 0.4f)
+
+/** A few choices side by side. What is chosen lies on a tile that slides there. */
 @Composable
 fun Segments(options: List<String>, current: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) = BoxWithConstraints(
-    modifier.fillMaxWidth().height(Sizes.control).background(look.surface2, CircleShape).padding(4.dp),
+    modifier.fillMaxWidth().height(Sizes.control).background(look.surface2, Shapes.radius),
 ) {
-    val step = maxWidth / options.size.coerceAtLeast(1)
+    val step = (maxWidth - 8.dp) / options.size.coerceAtLeast(1)
     val x by animateDpAsState(step * current.coerceAtLeast(0), tween(Motion.STATE, easing = Motion.rest), label = "x")
-    if (current >= 0) Box(Modifier.offset(x).width(step).fillMaxHeight().background(look.accentSoft, CircleShape))
-    Row(Modifier.fillMaxHeight()) {
+    if (current >= 0) Box(Modifier.offset(x + 4.dp).padding(vertical = 4.dp).width(step).fillMaxHeight().background(look.surface, Shapes.small))
+    Row(Modifier.fillMaxHeight().padding(horizontal = 4.dp)) {
         options.forEachIndexed { i, text ->
             Box(
-                Modifier.weight(1f).fillMaxHeight().tap(CircleShape, down = look.pressed.copy(alpha = 0.4f), role = Role.Tab, quiet = true) { onSelect(i) }.semantics { selected = i == current },
+                Modifier.weight(1f).fillMaxHeight().tap(Shapes.small, down = partDown, role = Role.Tab, quiet = true) { onSelect(i) }.semantics { selected = i == current }.padding(horizontal = 4.dp),
                 Alignment.Center,
-            ) {
-                val ink by animateColorAsState(if (i == current) look.accentText else look.muted, Motion.even(Motion.STATE), label = "ink")
-                Text(
-                    text, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = Type.tab.copy(fontWeight = if (i == current) FontWeight.SemiBold else FontWeight.Normal),
-                )
-            }
+            ) { Part(text, i == current) }
         }
     }
 }
 
-/** Tabs below a title: as wide as their words if they do not fit side by side. The line below slides to the one that is chosen. */
+/** Segments that are as wide as their words, for more of them than fit side by side. The chosen one is always seen. */
 @Composable
-fun Tabs(options: List<String>, current: Int, onSelect: (Int) -> Unit) = Column(Modifier.background(look.bg)) {
-    val scrolls = options.size > 4
+fun Tabs(options: List<String>, current: Int, onSelect: (Int) -> Unit) = Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Sizes.edge)) {
     val places = remember(options) { mutableStateMapOf<Int, Pair<Float, Float>>() }
-    Column(if (scrolls) Modifier.horizontalScroll(rememberScrollState()) else Modifier.fillMaxWidth()) {
-        Row(if (scrolls) Modifier else Modifier.fillMaxWidth()) {
+    Box(Modifier.height(Sizes.control).background(look.surface2, Shapes.radius).padding(horizontal = 4.dp)) {
+        val place = places[current]
+        if (place != null) {
+            val x by animateFloatAsState(place.first, tween(Motion.STATE, easing = Motion.rest), label = "x")
+            val wide by animateFloatAsState(place.second, tween(Motion.STATE, easing = Motion.rest), label = "wide")
+            Box(Modifier.offset { IntOffset(x.toInt(), 0) }.padding(vertical = 4.dp).width(with(LocalDensity.current) { wide.toDp() }).fillMaxHeight().background(look.surface, Shapes.small))
+        }
+        Row {
             options.forEachIndexed { i, text ->
                 val shown = remember { BringIntoViewRequester() }
                 LaunchedEffect(current) { if (i == current) shown.bringIntoView() }
-                val ink by animateColorAsState(if (i == current) look.accentText else look.muted, Motion.even(Motion.STATE), label = "ink")
                 Box(
-                    (if (scrolls) Modifier.bringIntoViewRequester(shown) else Modifier.weight(1f)).height(45.dp).tap(RoundedCornerShape(0.dp), role = Role.Tab) { onSelect(i) }
-                        .onPlaced { places[i] = it.positionInParent().x to it.size.width.toFloat() }.semantics { selected = i == current }.padding(horizontal = if (scrolls) 16.dp else 0.dp),
+                    Modifier.bringIntoViewRequester(shown).fillMaxHeight().tap(Shapes.small, down = partDown, role = Role.Tab, quiet = true) { onSelect(i) }
+                        .onPlaced { places[i] = it.positionInParent().x to it.size.width.toFloat() }.semantics { selected = i == current }.padding(horizontal = 14.dp),
                     Alignment.Center,
-                ) { Text(text, Modifier.padding(top = 3.dp), ink, style = Type.tab, maxLines = 1) }
+                ) { Part(text, i == current) }
             }
         }
-        val wide = with(LocalDensity.current) { 36.dp.toPx() }
-        val place = places[current]
-        if (place != null) {
-            val x by animateFloatAsState(place.first + (place.second - wide) / 2, tween(Motion.STATE, easing = Motion.rest), label = "line")
-            Box(Modifier.offset { IntOffset(x.toInt(), 0) }.width(36.dp).height(3.dp).background(look.accent, CircleShape))
-        } else Spacer(Modifier.height(3.dp))
     }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(look.border))
 }
 
+/** What belongs together. What it is about, [title], stands above it, with an optional word at the right that leads to more. */
 @Composable
-fun Card(modifier: Modifier = Modifier, spacing: Dp = 12.dp, ground: Color = look.surface, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(Sizes.card)
+fun Card(
+    modifier: Modifier = Modifier, spacing: Dp = 12.dp, title: String? = null, action: String? = null, onAction: () -> Unit = {}, onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) = Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+    if (title != null) CardTitle(title, action = action, onAction = onAction)
     Column(
-        modifier.fillMaxWidth().then(if (onClick != null) Modifier.tap(shape, ground, onTap = onClick) else Modifier.clip(shape).background(ground)).padding(Sizes.pad),
-        Arrangement.spacedBy(spacing), content = content,
-    )
+        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.tap(Shapes.round, look.surface, onTap = onClick) else Modifier.clip(Shapes.round).background(look.surface)).padding(Sizes.pad),
+        Arrangement.spacedBy(spacing),
+    ) { CompositionLocalProvider(LocalOnCard provides true) { content() } }
 }
 
-/** The heading of a card, with something to do at its right. */
+/** What the card below is about. */
 @Composable
-fun CardHead(title: String, action: String? = null, onAction: () -> Unit = {}) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    Heading(title, Modifier.weight(1f))
-    if (action != null) TextButton(action, onClick = onAction)
+fun CardTitle(title: String, modifier: Modifier = Modifier, color: Color = look.accentText, action: String? = null, onAction: () -> Unit = {}) = Row(
+    modifier.fillMaxWidth().padding(horizontal = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+) {
+    Text(title, Modifier.weight(1f).semantics { heading() }, color, style = Type.card)
+    // it is easy to hit all the same: a finger has 48 around the middle of everything
+    if (action != null) Text(action, Modifier.tap(Shapes.small, onTap = onAction).padding(horizontal = 6.dp), look.accentText, style = Type.muted.strong())
+}
+
+/** A line between the rows of a card, from where their words begin. */
+@Composable
+fun Modifier.divided(on: Boolean, from: Dp): Modifier {
+    if (!on) return this
+    val color = look.border
+    return drawWithContent {
+        drawContent()
+        val y = size.height - 0.5.dp.toPx()
+        drawLine(color, Offset(from.toPx(), y), Offset(size.width - 16.dp.toPx(), y), 1.dp.toPx())
+    }
 }
 
 /** A line that leads somewhere, with a picture and a word about what is there. */
 @Composable
 fun NavRow(
     text: String, hint: String? = null, icon: ImageVector? = null, tint: Color = look.accent, hintColor: Color = look.muted, arrow: Boolean = true,
-    leading: (@Composable () -> Unit)? = null, trailing: (@Composable () -> Unit)? = null, onHold: (() -> Unit)? = null, onClick: () -> Unit,
+    leading: (@Composable () -> Unit)? = null, trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit,
 ) = Row(
-    Modifier.fillMaxWidth().heightIn(min = 60.dp).tap(onHold = onHold, onTap = onClick).padding(vertical = 8.dp),
+    Modifier.fillMaxWidth().heightIn(min = 60.dp).tap(onTap = onClick).padding(vertical = 8.dp),
     Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
 ) {
-    if (leading != null) leading() else if (icon != null) Pic(icon, tint)
+    if (leading != null) leading() else if (icon != null) IconTile(icon, tint = tint)
     Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
         Text(text, color = look.text, style = Type.row, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (!hint.isNullOrBlank()) Text(hint, color = hintColor, style = Type.small)
@@ -450,16 +487,19 @@ fun NavRow(
     if (trailing != null) trailing() else if (arrow) Pic(Icons.Next, look.muted, 18.dp)
 }
 
-/** A calmer line that leads somewhere: its name, and below it how things stand there. */
+/** Something that is counted: its picture, its name, how much, and with a [share] how much of all that is. */
 @Composable
-fun LinkRow(text: String, value: String = "", onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().heightIn(min = Sizes.control).tap(onTap = onClick), Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+fun CountRow(name: String, sum: String, share: Float? = null, leading: @Composable () -> Unit) = Row(
+    Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 4.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
 ) {
-    Column(Modifier.weight(1f)) {
-        Text(text, color = look.muted, style = Type.muted.strong())
-        if (value.isNotEmpty()) Label(value)
+    leading()
+    Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Label(name, Modifier.weight(1f))
+            Bubble(sum, style = Type.small)
+        }
+        if (share != null) Bar(share)
     }
-    Pic(Icons.Next, look.muted)
 }
 
 /** A name and what it is, to be read. */
@@ -474,41 +514,60 @@ fun Fact(name: String, value: String, onClick: (() -> Unit)? = null, trailing: (
     trailing?.invoke()
 }
 
+/** Something that needs attention, and what can be done about it. */
 @Composable
-fun Banner(text: String, danger: Boolean = false, action: String? = null, second: String? = null, onSecond: () -> Unit = {}, onAction: () -> Unit = {}) = Column(
-    Modifier.fillMaxWidth().background(if (danger) look.dangerBg else look.warnBg).padding(horizontal = Sizes.pad, vertical = 12.dp), Arrangement.spacedBy(8.dp),
+fun Banner(text: String, modifier: Modifier = Modifier, danger: Boolean = false, action: String, onAction: () -> Unit) = Column(
+    modifier.fillMaxWidth().background(if (danger) look.dangerBg else look.warnBg, Shapes.round).padding(14.dp), Arrangement.spacedBy(12.dp),
 ) {
-    Text(text, color = if (danger) look.danger else look.warn, style = Type.tab.copy(fontWeight = FontWeight.Normal))
-    if (action != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(action, Modifier.weight(1f), onClick = onAction)
-        if (second != null) Button(second, Modifier.weight(1f), onClick = onSecond)
-    }
+    Text(text, color = if (danger) look.danger else look.warn, style = Type.tab)
+    Button(action, Modifier.fillMaxWidth(), onClick = onAction)
 }
 
 /** A notice inside a page, e.g. an allergy. */
 @Composable
 fun Notice(text: String, icon: ImageVector = Icons.Alert, danger: Boolean = false, title: String? = null, onClick: (() -> Unit)? = null) = Row(
     Modifier.fillMaxWidth()
-        .then(RoundedCornerShape(Sizes.card).let { if (onClick != null) Modifier.tap(it, if (danger) look.dangerBg else look.warnBg, onTap = onClick) else Modifier.clip(it).background(if (danger) look.dangerBg else look.warnBg) })
+        .then(Shapes.round.let { if (onClick != null) Modifier.tap(it, if (danger) look.dangerBg else look.warnBg, onTap = onClick) else Modifier.clip(it).background(if (danger) look.dangerBg else look.warnBg) })
         .padding(14.dp),
     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
 ) {
     val ink = if (danger) look.danger else look.warn
     Pic(icon, ink, 22.dp)
     Column(Modifier.weight(1f)) {
-        if (title != null) Text(title, color = ink, style = Type.muted.copy(fontWeight = FontWeight.SemiBold))
-        Text(text, color = ink, style = Type.muted)
+        if (title != null) Text(title, color = ink, style = Type.tab.strong())
+        Text(text, color = ink, style = Type.tab)
     }
 }
 
 /** The title of a page that lies on another one. */
 @Composable
-fun TopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) = Row(
-    Modifier.fillMaxWidth().height(56.dp).background(look.bg).padding(4.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
-) {
-    if (onBack != null) IconButton(Icons.Back, "Back", onClick = onBack) else Spacer(Modifier.width(10.dp))
-    Text(title, Modifier.weight(1f).semantics { heading() }, look.text, style = Type.bar, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    actions()
+fun TopBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) = Column(Modifier.fillMaxWidth().background(look.bg)) {
+    Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = Sizes.edge), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(Icons.Back, "Back", ground = look.surface, onClick = onBack)
+        Text(title, Modifier.weight(1f).padding(horizontal = 12.dp).semantics { heading() }, look.text, style = Type.title.atMost(26.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        actions()
+    }
+    BusyLine()
+}
+
+/** Below each title: something is being done. It has its place always, and is seen only if it takes long enough to wonder. */
+@Composable
+fun BusyLine() {
+    val shell = shell
+    val share by shell.app.backup.progress.collectAsState()
+    val on = shell.busy || share != null
+    var seen by remember { mutableStateOf(false) }
+    LaunchedEffect(on) { if (on) delay(150); seen = on }
+    if (seen) Box(Modifier.fillMaxWidth().height(3.dp).clipToBounds().semantics { stateDescription = "Working" }) {
+        val known = share
+        if (known != null) {
+            val wide by animateFloatAsState(known.coerceIn(0.02f, 1f), Motion.even(Motion.STATE), label = "wide")
+            Box(Modifier.fillMaxWidth(wide).height(3.dp).background(look.accent))
+        } else {
+            val at by rememberInfiniteTransition("busy").animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing)), "at")
+            Box(Modifier.fillMaxWidth(0.3f).height(3.dp).graphicsLayer { translationX = size.width * (at * (1 / 0.3f + 1) - 1) }.background(look.accent))
+        }
+    } else Spacer(Modifier.height(3.dp))
 }
 
 /** What there is to do at the lower end of a page. */
@@ -517,34 +576,60 @@ fun BottomAction(content: @Composable RowScope.() -> Unit) = Row(
     Modifier.fillMaxWidth().background(look.bg).padding(start = Sizes.pad, end = Sizes.pad, top = 8.dp, bottom = Sizes.pad), Arrangement.spacedBy(10.dp), content = content,
 )
 
+/** Something to do with an opened item. [text] stands below the icon; [name] says all of it to those who hear instead of see. */
+class Tool(val icon: ImageVector, val text: String, val name: String = text, val onClick: () -> Unit)
+
+/** What there is to do with the one item a page is about, near the thumb. Four of them at most. */
+@Composable
+fun ToolBar(tools: List<Tool>) = Row(
+    Modifier.fillMaxWidth().padding(start = Sizes.edge, end = Sizes.edge, top = 4.dp, bottom = Sizes.edge).heightIn(min = 60.dp).background(look.surface, Shapes.round).padding(horizontal = 4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    for (tool in tools) Column(
+        Modifier.weight(1f).heightIn(min = 60.dp).tap(Shapes.radius, onTap = tool.onClick).semantics { contentDescription = tool.name }.padding(horizontal = 2.dp, vertical = 6.dp),
+        Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+    ) {
+        Pic(tool.icon, look.accentText)
+        Text(tool.text, Modifier.clearAndSetSemantics { }, look.text, Type.tag.atMost(16.dp), TextAlign.Center, 1, TextOverflow.Ellipsis)
+    }
+}
+
 /** Nothing there yet: what the page is for, and how to begin. */
 @Composable
-fun Empty(icon: ImageVector, title: String, text: String, action: String? = null, modifier: Modifier = Modifier, onAction: () -> Unit = {}) = Column(
-    modifier.fillMaxWidth().padding(32.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
-) {
-    Box(Modifier.size(88.dp).background(look.accentSoft, CircleShape), Alignment.Center) { Pic(icon, look.accentText, 40.dp) }
-    Text(title, color = look.text, style = Type.heading.copy(fontSize = Type.bar.fontSize), textAlign = TextAlign.Center)
-    Muted(text, align = TextAlign.Center)
-    if (action != null) Button(action, Modifier.padding(top = 4.dp), primary = true, onClick = onAction)
+fun Empty(icon: ImageVector, title: String, text: String, action: String? = null, modifier: Modifier = Modifier, onAction: () -> Unit = {}) = BoxWithConstraints(modifier.fillMaxWidth(), Alignment.Center) {
+    // on a phone on its side it may be too high for a page of its own; on one that scrolls anyway it takes what it needs
+    val scroll = if (constraints.hasBoundedHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier
+    Column(scroll.fillMaxWidth().padding(32.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+        IconTile(icon, 96.dp)
+        Text(title, Modifier.padding(top = 4.dp).semantics { heading() }, look.text, style = Type.title.strong(), textAlign = TextAlign.Center)
+        Muted(text, align = TextAlign.Center)
+        if (action != null) Button(action, Modifier.padding(top = 4.dp), primary = true, onClick = onAction)
+    }
 }
 
 @Composable
-fun Tag(text: String, ground: Color = look.surface2, ink: Color = look.muted) =
-    Text(text, Modifier.background(ground, CircleShape).padding(horizontal = 9.dp, vertical = 3.dp), ink, style = Type.tag, maxLines = 1, overflow = TextOverflow.Ellipsis)
+fun Tag(text: String, ground: Color = look.surface2, ink: Color = look.muted) = Box(
+    Modifier.heightIn(min = 22.dp).widthIn(max = 140.dp).background(ground, CircleShape).padding(horizontal = 9.dp, vertical = 2.dp), Alignment.Center,
+) { Text(text, color = ink, style = Type.tag, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 
-/** An icon on a round ground in the accent colour. */
+/** An icon on a square in a breath of its own colour. */
 @Composable
-fun Badge(icon: ImageVector, size: Dp = 40.dp, ground: Color = look.accentSoft, ink: Color = look.accentText) =
-    Box(Modifier.size(size).background(ground, CircleShape), Alignment.Center) { Pic(icon, ink, size * 0.55f) }
+fun IconTile(icon: ImageVector, size: Dp = 40.dp, tint: Color = look.accent) =
+    Box(Modifier.size(size).background(look.tile(tint), Shapes.tile), Alignment.Center) { Pic(icon, tint, size * 0.55f) }
 
-/** The round button that ticks something off. */
+/** Ticks something off: an empty round, and the tick itself while a finger is on it. */
 @Composable
 fun CheckButton(label: String, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
-    val ground = eased(if (source.touched()) look.pressed else look.accentSoft)
+    val touched = source.touched()
     Box(
         Modifier.size(Sizes.control).clickable(source, null, role = Role.Button, onClick = onClick).semantics { contentDescription = label }, Alignment.Center,
-    ) { Badge(Icons.Check, ground = ground) }
+    ) {
+        Box(
+            Modifier.size(26.dp).background(eased(if (touched) look.accent else look.accent.copy(alpha = 0f)), CircleShape).border(2.dp, eased(if (touched) look.accent else look.borderControl), CircleShape),
+            Alignment.Center,
+        ) { Pic(Icons.Check, eased(if (touched) look.onAccent else look.borderControl), 16.dp) }
+    }
 }
 
 /**
@@ -595,20 +680,22 @@ fun Leaving(what: Any, leaves: Boolean, push: Boolean, shape: Shape, modifier: M
     ) {
         val wide = constraints.maxWidth + with(LocalDensity.current) { 32.dp.toPx() }
         val far = with(LocalDensity.current) { minOf(140.dp.toPx(), constraints.maxWidth * 0.35f) }
+        val some = with(LocalDensity.current) { 50.dp.toPx() }
         val enough = pushed.value > far
-        LaunchedEffect(enough) { if (enough) haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) }
+        Tick(enough)
         val ground = eased(if (enough || leaving) look.accent else look.accentSoft)
         if (pushed.value > 0f || leaving) Box(
             Modifier.matchParentSize().graphicsLayer { alpha = 1 - shut() }.clip(shape).background(ground).padding(start = 22.dp), Alignment.CenterStart,
         ) { Pic(Icons.Check, if (enough || leaving) look.onAccent else look.accentText) }
         val scope = rememberCoroutineScope()
         Box(
-            Modifier.offset { IntOffset((pushed.value + (wide - pushed.value) * (gone * 1.6f).coerceAtMost(1f)).toInt(), 0) }.draggable(
-                rememberDraggableState { by -> scope.launch { pushed.snapTo((pushed.value + by).coerceAtLeast(0f)) } }, Orientation.Horizontal, enabled = push && !leaving,
-                onDragStopped = { speed ->
-                    val thrown = pushed.value > far || speed > 2500 && pushed.value > far / 3
+            Modifier.offset { IntOffset((pushed.value + (wide - pushed.value) * (gone * 1.6f).coerceAtMost(1f)).toInt(), 0) }.sideways(
+                push && !leaving,
+                onMove = { by -> scope.launch { pushed.snapTo((pushed.value + by).coerceAtLeast(0f)) } },
+                onLet = { flick ->
+                    val thrown = pushed.value > if (flick) minOf(far, some) else far
                     if (thrown) leave()
-                    if (!thrown || !leaves) pushed.animateTo(0f, tween(Motion.GO, easing = Motion.settle))
+                    if (!thrown || !leaves) scope.launch { pushed.animateTo(0f, tween(Motion.GO, easing = Motion.settle)) }
                 },
             ),
         ) {
@@ -620,10 +707,10 @@ fun Leaving(what: Any, leaves: Boolean, push: Boolean, shape: Shape, modifier: M
     }
 }
 
-/** A title between parts of a list. */
+/** A title between parts of a list: the name of the card below it. */
 @Composable
-fun Section(text: String, modifier: Modifier = Modifier, color: Color = look.muted) =
-    Text(text, modifier.fillMaxWidth().padding(start = Sizes.pad, end = Sizes.pad, top = 14.dp, bottom = 4.dp).semantics { heading() }, color, style = Type.muted.copy(fontWeight = FontWeight.SemiBold))
+fun Section(text: String, modifier: Modifier = Modifier, color: Color = look.accentText) =
+    CardTitle(text, modifier.padding(start = Sizes.edge, end = Sizes.edge, top = 16.dp, bottom = 8.dp), color)
 
 /** How far something is, or only that it goes on. */
 @Composable
@@ -631,6 +718,3 @@ fun Bar(share: Float?) = Box(Modifier.fillMaxWidth().height(4.dp).background(loo
     val wide by animateFloatAsState((share ?: 0f).coerceIn(0.02f, 1f), Motion.even(Motion.STATE), label = "wide")
     Box(Modifier.fillMaxWidth(wide).height(4.dp).background(look.accent, CircleShape))
 }
-
-/** One line that starts with bold words. */
-fun TextStyle.strong() = copy(fontWeight = FontWeight.SemiBold)

@@ -67,8 +67,7 @@ fun ReportPage(petId: Long) {
                 }
                 Ask("From when?") { Segments(listOf("3 months", "1 year", "All"), range) { range = it } }
                 Muted("${remember(library.entries, pet, from) { library.reportEntries(pet, from) }} from that time")
-                Card(spacing = androidx.compose.ui.unit.Dp(0f)) {
-                    Heading("What is in it")
+                Card(spacing = androidx.compose.ui.unit.Dp(0f), title = "What is in it") {
                     for (part in Part.entries) Toggle(part.label, part in chosen) { on -> chosen = if (on) chosen + part else chosen - part }
                 }
                 Muted("The PDF is made on this phone. You decide where it goes.")

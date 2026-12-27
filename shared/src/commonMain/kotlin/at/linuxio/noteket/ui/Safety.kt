@@ -2,20 +2,20 @@ package at.linuxio.noteket.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import at.linuxio.noteket.Lock
@@ -33,8 +33,8 @@ fun LockedPage(lock: Lock) {
     val ask = { opener("Open noteket", lock::open) }
     LaunchedEffect(Unit) { ask() }
     Column(Modifier.fillMaxSize().background(look.bg).padding(32.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-        Box(Modifier.size(88.dp).background(look.accentSoft, CircleShape), Alignment.Center) { Pic(Icons.Lock, look.accentText, 40.dp) }
-        Text("noteket is locked", color = look.text, style = Type.bar.strong(), textAlign = TextAlign.Center)
+        IconTile(Icons.Lock, 96.dp)
+        Text("Locked", Modifier.semantics { heading() }, look.text, style = Type.title.strong(), textAlign = TextAlign.Center)
         Button("Unlock", Modifier.padding(top = 8.dp), primary = true) { ask() }
     }
 }
@@ -73,10 +73,10 @@ fun TrashPage() = SubPage("Recently deleted") {
         return@SubPage
     }
     Muted("Everything here is gone for good ${Trash.DAYS} days after it was deleted.")
-    for (gone in all) Card(spacing = 10.dp) {
+    for (gone in all) Card(spacing = 12.dp) {
         val what = gone.what
         Column {
-            Text(gone.title.ifBlank { "Something" }, color = look.text, style = Type.item)
+            Text(gone.title.ifBlank { "Something" }, color = look.text, style = Type.row)
             Text(
                 parts(
                     "deleted ${gone.at.toLocalDate().away(today)}",

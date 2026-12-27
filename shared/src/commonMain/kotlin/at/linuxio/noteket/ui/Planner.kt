@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -25,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -46,7 +46,6 @@ import at.linuxio.noteket.logic.plusMonths
 import at.linuxio.noteket.logic.short
 import at.linuxio.noteket.logic.text
 import at.linuxio.noteket.logic.withDayOfMonth
-import at.linuxio.noteket.phone.firstDayOfWeek
 import kotlinx.datetime.LocalDate
 
 /** What is to be done, as a list or in a calendar. */
@@ -62,9 +61,9 @@ fun PlannerPage() = Column(Modifier.fillMaxSize()) {
     val pet = if (petAsked in ids) petAsked else 0L
     val today = today
     var chosen by rememberDraft { today.toString() }
+    MainBar("Planner")
     // in the calendar for the day one looks at
-    val day = if (view == 1 && LocalDate.parse(chosen) >= today) chosen else ""
-    MainBar("Planner") { shell.go(Page.PlanForm(Kind.VET, petId = pet, day = day)) }
+    AddsFor(pet, if (view == 1 && chosen != today.toString()) chosen else "")
     val plans = library.plans.filter { it.petId in ids && (pet == 0L || it.petId == pet) }
     if (library.pets.isEmpty() || library.plans.isEmpty() && view == 0) {
         Empty(
@@ -73,8 +72,8 @@ fun PlannerPage() = Column(Modifier.fillMaxSize()) {
         ) { shell.go(if (library.pets.isEmpty()) Page.PetForm() else Page.PlanForm(Kind.VET)) }
         return@Column
     }
-    Tabs(listOf("List", "Calendar"), view) { view = it }
-    if (here.size > 1) Box(Modifier.padding(top = 10.dp)) { PetChips(pet, here) { petAsked = it } }
+    Segments(listOf("List", "Calendar"), view, Modifier.padding(horizontal = Sizes.edge, vertical = 5.dp)) { view = it }
+    if (here.size > 1) Box(Modifier.padding(top = 5.dp, bottom = 5.dp)) { PetChips(pet, here) { petAsked = it } }
     Column(Modifier.weight(1f).turns(rememberTurn(view, view))) {
         if (view == 0) PlanList(plans, Modifier.weight(1f)) else Calendar(library, plans, pet, chosen, { chosen = it }, Modifier.weight(1f))
     }
@@ -96,19 +95,19 @@ private fun PlanList(plans: List<Plan>, modifier: Modifier) {
         "Paused" to plans.filter { it.paused && !it.done },
     )
     val done = plans.filter { it.done }.sortedByDescending { it.due }
-    LazyColumn(modifier.fillMaxSize(), list, PaddingValues(bottom = 16.dp)) {
+    LazyColumn(modifier.fillMaxSize(), list, PaddingValues(bottom = 24.dp)) {
         for ((name, some) in groups) if (some.isNotEmpty()) {
-            item(name) { Section(name, color = if (name == "Overdue") look.warn else look.muted) }
-            items(some, { it.id }) { PlanRow(it, Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) }
+            item(name) { Section(name, color = if (name == "Overdue") look.warn else look.accentText) }
+            rows(some, { it.id }) { plan, first, last -> PlanRow(plan, inList, first = first, last = last) }
         }
         if (open.isEmpty()) item { Box(Modifier.padding(16.dp)) { Muted("Nothing is open.") } }
         if (done.isNotEmpty()) {
             item("past") {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = Sizes.edge).padding(top = 16.dp, bottom = 10.dp)) {
                     Chip(count(done.size, "finished one", "finished ones"), past, more = true) { past = !past }
                 }
             }
-            if (past) items(done, { it.id }) { PlanRow(it, Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) }
+            if (past) rows(done, { it.id }) { plan, first, last -> PlanRow(plan, inList, first = first, last = last) }
         }
     }
 }
@@ -118,16 +117,16 @@ private fun Calendar(library: Library, plans: List<Plan>, pet: Long, day: String
     val shell = shell
     val today = today
     var month by rememberDraft { LocalDate.parse(day).withDayOfMonth(1).toString() }
-    val shown = LocalDate.parse(month).let { remember(it) { Month(it, firstDayOfWeek()) } }
+    val shown = LocalDate.parse(month).let { remember(it) { Month(it) } }
     val first = shown.first
     val start = shown.start
     val end = shown.end
     val chosen = LocalDate.parse(day)
     val due = remember(plans, start) { plans.flatMap { plan -> plan.days(start, end).map { it to plan } }.groupBy({ it.first }, { it.second }) }
     val entries = remember(library.entries, pet, start) { library.entries.filter { it.date in start..end && (pet == 0L || it.petId == pet) }.groupBy { it.date } }
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Column(inList.padding(top = 5.dp).background(look.surface, Shapes.round).padding(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(first.month(), Modifier.weight(1f).padding(start = 8.dp), look.text, style = Type.heading)
                     if (first != today.withDayOfMonth(1)) TextButton("Today") { month = today.withDayOfMonth(1).toString(); onDay(today.toString()) }
@@ -141,18 +140,15 @@ private fun Calendar(library: Library, plans: List<Plan>, pet: Long, day: String
         }
         item { Section(chosen.near(today)) }
         val open = due[chosen].orEmpty()
-        items(open, { "plan ${it.id}" }) { plan ->
-            if (plan.due == chosen) PlanRow(plan, Modifier.padding(horizontal = 16.dp, vertical = 5.dp))
-            else PlanRow(plan.copy(due = chosen, done = true), Modifier.padding(horizontal = 16.dp, vertical = 5.dp))
-        }
         val had = entries[chosen].orEmpty()
-        items(had, { it.id }) { entry -> EntryRow(entry, Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) { shell.go(Page.OneEntry(entry.id)) } }
+        rows(open, { "plan ${it.id}" }) { plan, first, last -> PlanRow(if (plan.due == chosen) plan else plan.copy(due = chosen, done = true), inList, first = first, last = last && had.isEmpty()) }
+        rows(had, { it.id }) { entry, first, last -> EntryRow(entry, inList, first && open.isEmpty(), last) { shell.go(Page.OneEntry(entry.id)) } }
         item {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
+            Column(inList.padding(top = 12.dp), Arrangement.spacedBy(10.dp)) {
                 if (open.isEmpty() && had.isEmpty()) Muted("Nothing on this day.")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (chosen >= today) Button("Plan", Modifier.weight(1f), Icons.Calendar) { shell.go(Page.PlanForm(Kind.VET, petId = pet, day = day)) }
-                    if (chosen <= today) Button("Add an entry", Modifier.weight(1f), Icons.Plus) { shell.addingDay = day; shell.adding = pet }
+                    if (chosen <= today) Button("Add an entry", Modifier.weight(1f), Icons.Plus) { shell.add(pet, day) }
                 }
             }
         }
@@ -167,20 +163,21 @@ fun Weeks(month: Month, weeks: Int = month.weeks, day: @Composable RowScope.(Loc
 }
 
 @Composable
-private fun DayCell(day: LocalDate, chosen: Boolean, today: Boolean, inside: Boolean, due: Boolean, had: Boolean, modifier: Modifier, onClick: () -> Unit) = Column(
-    modifier.height(50.dp).tap(CircleShape, onTap = onClick).semantics {
+private fun DayCell(day: LocalDate, chosen: Boolean, today: Boolean, inside: Boolean, due: Boolean, had: Boolean, modifier: Modifier, onClick: () -> Unit) = Box(
+    modifier.height(Sizes.control).tap(Shapes.day, onTap = onClick).semantics {
         contentDescription = day.text() + (if (due) ", something to do" else "") + if (had) ", with entries" else ""
         selected = chosen
     },
-    Arrangement.Center, Alignment.CenterHorizontally,
+    Alignment.Center,
 ) {
-    Box(
-        Modifier.size(32.dp).then(if (chosen) Modifier.background(look.accent, CircleShape) else if (today) Modifier.border(1.5.dp, look.accent, CircleShape) else Modifier), Alignment.Center,
-    ) {
-        Text("${day.day}", color = if (chosen) look.onAccent else if (inside) look.text else look.muted.copy(alpha = 0.5f), style = Type.tab.copy(fontWeight = if (today || chosen) FontWeight.SemiBold else FontWeight.Normal))
-    }
-    Row(Modifier.padding(top = 3.dp).height(5.dp), Arrangement.spacedBy(3.dp)) {
-        if (due) Box(Modifier.size(5.dp).background(look.accent, CircleShape))
-        if (had) Box(Modifier.size(5.dp).background(look.borderControl, CircleShape))
+    Box(Modifier.size(42.dp).then(if (chosen) Modifier.background(look.accent, Shapes.day) else if (today) Modifier.border(1.5.dp, look.accent, Shapes.day) else Modifier), Alignment.Center) {
+        Text(
+            "${day.day}", Modifier.padding(bottom = 4.dp).clearAndSetSemantics { }, if (chosen) look.onAccent else if (inside) look.text else look.muted.copy(alpha = 0.5f), maxLines = 1,
+            style = Type.tab.atMost(18.dp).copy(fontWeight = if (today || chosen) FontWeight.Bold else FontWeight.Normal),
+        )
+        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).height(5.dp), Arrangement.spacedBy(3.dp)) {
+            if (due) Box(Modifier.size(5.dp).background(if (chosen) look.onAccent else look.accent, CircleShape))
+            if (had) Box(Modifier.size(5.dp).background(if (chosen) look.onAccent else look.borderControl, CircleShape))
+        }
     }
 }
