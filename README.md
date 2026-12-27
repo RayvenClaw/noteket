@@ -11,6 +11,8 @@ the internet**, so Android itself keeps it from sending anything. iOS knows no s
 It has the same colours and the same controls everywhere, light and dark, and the four main pages and what adds something are near the thumb. How it looks and moves is written down in
 [`docs/design.md`](docs/design.md).
 
+**How to use it** is in the [wiki](https://github.com/RayvenClaw/noteket/wiki): first steps, every part of the app, backups, moving to another phone, and what to do if something does not work.
+
 ## What it does
 
 * **Pets**: any animal, with photo, breed, age (also in human years for cats and dogs), microchip, passport, insurance, allergies, lasting conditions, target weight, and what a

@@ -7,6 +7,7 @@ An app about pets for Android and iOS, in Kotlin and Compose Multiplatform. `REA
 - `shared/src/commonMain`: the app. No `java.*`, no `android.*`. What a phone does in its own way is declared in `phone/` and `ui/Choosers.kt`, and written in `androidMain` **and** `iosMain`. Words that differ are in `phone/Words`.
 - `app/`: the shell for Android (alarm, notifications, widget, jobs) and the tests. `ios/`: the shell for iOS; the Xcode project is made from `ios/project.yml` (`scripts/make-xcodeproj.sh`), never by hand.
 - Linux compiles all of the Kotlin for iOS, which finds wrong types but not wrong behaviour. Linking, the simulator and Swift need a Mac: `scripts/check-ios.sh`. Say so when something was not run there.
+- `wiki/`: the wiki on GitHub, published from here by `wiki.yaml` when `main` changes. A change of what the app does or says belongs there too. Links between pages have no `.md`.
 
 ## What must stay true
 
