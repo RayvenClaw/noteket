@@ -111,7 +111,7 @@ fun ListsPage() = SubPage("Lists and start page") {
     }
     Card(spacing = 4.dp) {
         Heading("On the start page")
-        Toggle("Running low", settings.homeFood, hint = "Food that is used up soon") { on -> store.settings { it.copy(homeFood = on) } }
+        Toggle("Running low", settings.homeFood, hint = "Food and medicine that is used up soon") { on -> store.settings { it.copy(homeFood = on) } }
         Toggle("Weight", settings.homeWeight, hint = "If a pet loses or gains too much") { on -> store.settings { it.copy(homeWeight = on) } }
         Toggle("Coming up", settings.homeComing, hint = "Plans of the next weeks, and birthdays") { on -> store.settings { it.copy(homeComing = on) } }
         Toggle("Lately", settings.homeLately, hint = "The newest entries") { on -> store.settings { it.copy(homeLately = on) } }
@@ -178,7 +178,7 @@ fun AboutPage() = SubPage("About noteket") {
     }
     Card(spacing = 6.dp) {
         Heading("Not a vet")
-        Muted("Body condition, human years and what is said about weights are rules of thumb. If you are worried, call your vet.")
+        Muted("Body condition, human years, when a heat is likely, and what is said about weights and breaths are rules of thumb. If you are worried, call your vet.")
     }
     Card(spacing = 6.dp) {
         Heading("Made with")

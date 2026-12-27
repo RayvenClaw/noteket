@@ -172,6 +172,96 @@ class ScreenTest {
         assertEquals(plan, library.plan(plan.id))
     }
 
+    @Test fun `another package of a medicine`() {
+        open(example = true)
+        see("Running low")
+        shot("12a-running-low")
+        val plan = library.plans.first { it.title == "Meloxicam" }
+        tap("Enough for 5 more days", all = true)
+        see("Left in the package")
+        tap("New package")
+        type("Tablets, millilitres or drops", "x")
+        tap("Add")
+        see("That is not an amount.")
+        tap("New package")
+        type("Tablets, millilitres or drops", "30")
+        shot("12b-new-package")
+        tap("Add")
+        waitFor("the package") { library.plan(plan.id)!!.stock == 41.0 }
+        tap("Undo")
+        waitFor("it to be taken back") { library.plan(plan.id) == plan }
+    }
+
+    @Test fun `done yesterday, and ticked off today`() {
+        open(example = true)
+        val plan = library.plans.first { it.title == "Nails" }
+        go(Page.OnePlan(plan.id))
+        shot("60c-plan-earlier")
+        tap("Done on an earlier day")
+        tap("OK")
+        waitFor("the entry") { library.entries.any { it.planId == plan.id } }
+        assertEquals(LocalDate.of(2026, 12, 24) to null, library.entries.first { it.planId == plan.id }.let { it.date to it.time })
+        assertEquals(LocalDate.of(2027, 2, 4), library.plan(plan.id)!!.due)
+        see("Done yesterday")
+        tap("Undo")
+        waitFor("it to be taken back") { library.plan(plan.id) == plan && library.entries.none { it.planId == plan.id } }
+        // of a tablet that is due today none was forgotten
+        go(Page.OnePlan(library.plans.first { it.title == "Meloxicam" }.id))
+        rule.onNodeWithText("Done on an earlier day").assertDoesNotExist()
+    }
+
+    @Test fun `breaths are counted by tapping`() {
+        open(example = true)
+        go(Page.EntryForm(Kind.MEASURE, petId = library.pets.first { it.name == "Mimi" }.id))
+        tap("Breaths at rest")
+        rule.onNodeWithText("Tap with every breath").performScrollTo()
+        shot("5g-breaths")
+        rule.mainClock.autoAdvance = false
+        fun count(taps: Int, every: Long) {
+            rule.onNodeWithText("Tap with every breath").performClick()
+            rule.mainClock.advanceTimeBy(every)
+            for (i in 2..taps) {
+                rule.onNodeWithText("${i - 1}").performClick()
+                rule.mainClock.advanceTimeBy(every)
+            }
+        }
+        count(5, 1500)
+        if (pictures.isNotEmpty()) captureScreenRoboImage(File(pictures, "5g-breaths-counting.png").path)
+        // stopped: nothing is written down
+        rule.onNodeWithText("Stop").performClick()
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithText("Tap with every breath").assertIsDisplayed()
+        count(20, 1500)
+        rule.mainClock.advanceTimeBy(500)
+        // one tap too many does not begin anew
+        rule.onNodeWithText("20").performClick()
+        rule.mainClock.advanceTimeBy(3000)
+        rule.onNodeWithText("Tap with every breath").assertExists()
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        see("is a lot for a dog or a cat")
+        shot("5g-breaths-many")
+        tap("Save")
+        waitFor("the measurement") { library.entries.any { it.measure == Measure.BREATHS && it.date == LocalDate.of(2026, 12, 25) } }
+        assertEquals(40.0, library.entries.first { it.measure == Measure.BREATHS }.value!!, 1.0)
+    }
+
+    @Test fun `how often a symptom came, and when the next heat is likely`() {
+        open(example = true)
+        val rex = library.pets.first { it.name == "Rex" }.id
+        go(Page.OneEntry(library.entries.first { it.title == "Limping" }.id))
+        rule.onNodeWithText("How often").assertDoesNotExist()
+        runBlocking {
+            for (days in listOf(20L, 26L, 75L, 200L)) app.repo.save(Entry(kind = Kind.SYMPTOM, title = "Limping", date = LocalDate.of(2026, 12, 25).minusDays(days)), listOf(rex), emptyList())
+            app.repo.save(library.pet(rex)!!.copy(sex = Sex.FEMALE))
+            for (days in listOf(60L, 250L)) app.repo.save(Entry(kind = Kind.HEAT, date = LocalDate.of(2026, 12, 25).minusDays(days)), listOf(rex), emptyList())
+        }
+        see("5 times in twelve months")
+        shot("41b-how-often")
+        go(Page.OnePet(rex, 3))
+        see("The next heat is likely around 4 May 2027")
+    }
+
     @Test fun `an appointment becomes a visit with costs and a follow-up`() {
         open(example = true)
         val plan = library.plans.first { it.title == "Check-up" }

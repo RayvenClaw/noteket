@@ -51,6 +51,7 @@ import at.linuxio.noteket.logic.kcalPerDay
 import at.linuxio.noteket.logic.minusMonths
 import at.linuxio.noteket.logic.minusYears
 import at.linuxio.noteket.logic.nextAnniversary
+import at.linuxio.noteket.logic.nextHeat
 import at.linuxio.noteket.logic.number
 import at.linuxio.noteket.logic.parts
 import at.linuxio.noteket.logic.plain
@@ -390,6 +391,7 @@ private fun HealthTab(pet: Pet) = TabPage {
         val some = entries.filter { it.kind == Kind.SYMPTOM || it.kind == Kind.VET || it.kind == Kind.HEAT }.take(8)
         if (some.isEmpty()) Muted("What you noticed, and what the vet said.")
         Lines(some, icon = true)
+        library.nextHeat(pet, today)?.let { Muted("The next heat is likely around ${it.text()}, going by the last ones.", Modifier.padding(top = 6.dp)) }
     }
     for ((measure, some) in entries.filter { it.kind == Kind.MEASURE && it.value != null }.groupBy { it.measure ?: Measure.OTHER }) {
         for ((title, series) in if (measure == Measure.OTHER) some.groupBy { it.title } else mapOf(measure.label to some)) Card {

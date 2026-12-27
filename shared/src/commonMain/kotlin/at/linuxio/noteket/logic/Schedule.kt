@@ -83,6 +83,37 @@ fun Plan.tick(now: LocalDateTime): Plan {
     return advance(now).copy(stock = left)
 }
 
+/**
+ * The same if it was done on [day], perhaps some days ago, and is only ticked off now. Then the turn of that day is the one
+ * that was done, and whatever has come since is still open.
+ */
+fun Plan.tick(day: LocalDate, now: LocalDateTime): Plan {
+    if (day >= now.toLocalDate()) return tick(now)
+    val then = day.atTime(LocalTime.of(23, 59, 59))
+    val next = tick(then)
+    return if (due < day && !next.done && next.due == day) next.advance(then) else next
+}
+
+/** What is in the package will do until the last day, so there is no need for another one. */
+fun Plan.lasts(): Boolean {
+    val end = last ?: return false
+    val each = perDose?.takeIf { it > 0 } ?: return false
+    var turns = floor((stock ?: return false) / each + 1e-9).toLong()
+    var turn: Turn? = Turn(due, dueTime)
+    while (turn != null && turn.day <= end) {
+        if (turns-- <= 0) return false
+        turn = turnAfter(turn)
+    }
+    return true
+}
+
+/** "Enough for 3 more days" if a medicine is used up soon, or else null. */
+fun Plan.stockLine(today: LocalDate): String? {
+    val left = daysLeft() ?: return null
+    if (!open || lasts() || daysBetween(today, due.plusDays(left)) > 5) return null
+    return if (left == 0) "Not enough for the next time" else "Enough for ${count(left, "more day")}"
+}
+
 /** How many days what is left in the package will do. */
 fun Plan.daysLeft(): Int? {
     val have = stock ?: return null
@@ -95,7 +126,8 @@ fun Plan.daysLeft(): Int? {
         Every.MONTH -> 30.4
         Every.YEAR -> 365.0
     }
-    return (turns / clocks.size * days).toInt()
+    // a century says as much as more of it, and is still a day that exists
+    return (turns / clocks.size * days).coerceAtMost(36_500.0).toInt()
 }
 
 /** "Every 3 months", "Twice a day", "Every day at 08:00". */
