@@ -66,7 +66,7 @@ actual fun rememberTaking(many: Boolean, onTaken: (List<Attachment>) -> Unit): T
         shell.run {
             val taken = mutableListOf<Attachment>()
             try {
-                for (uri in uris) taken += shell.app.files.take(uri)
+                shell.app.files.each(uris, taken) { shell.app.files.take(it) }
             } catch (e: NotReadable) {
                 if (otherwise == null || e.cause !is FileNotFoundException) throw e
                 shell.toast = Toast("The phone's picture chooser did not hand over the picture.", "Other way", otherwise)

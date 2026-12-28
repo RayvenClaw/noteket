@@ -23,13 +23,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import at.linuxio.noteket.report.Block
+import at.linuxio.noteket.report.Ink
 
 @RunWith(AndroidJUnit4::class)
 class ReportTest {
     private val today = Example.now.toLocalDate()
 
     /** The PDF itself can only be written on a phone; its pages are the same. */
-    private fun report(library: Library, pet: Pet, photo: Bitmap? = null): List<Bitmap> {
+    private fun report(library: Library, pet: Pet, photo: Bitmap? = null, words: StringBuilder = StringBuilder()): List<Bitmap> {
         val all = mutableListOf<Bitmap>()
         var open = 0
         drawReport(object : Pages {
@@ -38,7 +40,15 @@ class ReportTest {
                 assertEquals(all.size + 1, number)
                 val page = Bitmap.createBitmap(WIDTH * 2, HEIGHT * 2, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
                 all += page
-                return CanvasSheet(Canvas(page).apply { scale(2f, 2f) })
+                return object : Sheet by CanvasSheet(Canvas(page).apply { scale(2f, 2f) }) {
+                    private val paper = CanvasSheet(Canvas(page).apply { scale(2f, 2f) })
+                    override fun draw(block: Block, x: Float, y: Float) { for (line in block.lines) words.append(line.text).append(' '); paper.draw(block, x, y) }
+                    override fun write(text: String, x: Float, base: Float, ink: Ink) {
+                        assertTrue("on the page: $base", base < HEIGHT)
+                        words.append(text).append(' ')
+                        paper.write(text, x, base, ink)
+                    }
+                }
             }
             override fun finish() { open-- }
         }, library, pet, Part.entries.toSet(), null, today, Settings(currency = "EUR", imperial = false), photo)
@@ -64,5 +74,19 @@ class ReportTest {
         val entries = (1L..900L).map { Entry(it, 1, if (it % 2 == 0L) Kind.WEIGHT else Kind.VET, LocalDate.of(2020, 1, 1).plusDays(it), title = "x", value = 4000.0 + it, note = if (it == 7L) "long ".repeat(9000) else "short") }
         assertTrue(report(Library(pets = listOf(pet), entries = entries), pet).size in 20..80)
         assertEquals(1, report(Library(pets = listOf(Pet(1, "Empty"))), Pet(1, "Empty")).size)
+    }
+
+    @Test fun `nothing is left out of a report without a word`() {
+        val pet = Pet(1, "Mimi")
+        val note = (1..2500).joinToString(" ") { "word$it" }
+        val visit = Entry(1, 1, Kind.VET, LocalDate.of(2026, 5, 1), title = "Operation", diagnosis = "short", note = note)
+        val tablets = (2L..76L).map { Entry(it, 1, Kind.MEDICINE, LocalDate.of(2026, 1, 1).plusDays(it), title = "Tablet") }
+        val words = StringBuilder()
+        val pages = report(Library(pets = listOf(pet), entries = listOf(visit) + tablets), pet, words = words)
+        val there = words.split(Regex("\\s+")).toSet()
+        assertEquals(emptyList<String>(), note.split(' ').filter { it !in there })
+        assertTrue("and 15 times before that" in words)
+        val folder = System.getProperty("screenshots").orEmpty()
+        if (folder.isNotEmpty()) for ((i, page) in pages.withIndex()) File(folder, "81-report-long-${i + 1}.png").apply { parentFile?.mkdirs() }.outputStream().use { page.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 }

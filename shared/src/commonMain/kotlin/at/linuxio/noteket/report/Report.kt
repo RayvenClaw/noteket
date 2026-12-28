@@ -70,7 +70,7 @@ fun drawReport(pages: Pages, library: Library, pet: Pet, chosen: Set<Part>, from
         val diets = library.diets.filter { it.petId == pet.id && it.active(today) }
         paper.table("Food", listOf("What" to 0.36f, "How much" to 0.18f, "When and how" to 0.46f), diets.mapNotNull { diet ->
             val food = library.food(diet.foodId) ?: return@mapNotNull null
-            listOf(parts(food.name, food.brand), diet.perDay?.let { "${number(it, 0)} g a day" }.orEmpty(), parts(diet.meals, diet.verdict?.label, food.note))
+            listOf(parts(food.name, food.brand), diet.perDay?.let { "${number(it, 1)} g a day" }.orEmpty(), parts(diet.meals, diet.verdict?.label, food.note))
         })
     }
     if (Part.PLANS in chosen) {
@@ -108,7 +108,11 @@ fun drawReport(pages: Pages, library: Library, pet: Pet, chosen: Set<Part>, from
         for ((measure, some) in entries(Kind.MEASURE).filter { it.value != null }.groupBy { it.measure ?: Measure.OTHER }) {
             paper.table(measure.label, listOf("Day" to 0.24f, "Value" to 0.3f, "Notes" to 0.46f), some.map { listOf(parts(it.date.text(), it.time?.text(), by = " "), it.heading(), it.note) })
         }
-        paper.table("Medicine given", listOf("Day" to 0.24f, "What" to 0.34f, "How much and notes" to 0.42f), entries(Kind.MEDICINE).take(60).map { listOf(parts(it.date.text(), it.time?.text(), by = " "), it.heading(), parts(it.dose, it.note)) })
+        paper.table("Medicine given", listOf("Day" to 0.24f, "What" to 0.34f, "How much and notes" to 0.42f), entries(Kind.MEDICINE).let { all ->
+            // whoever reads it must know that there was more
+            all.take(MOST).map { listOf(parts(it.date.text(), it.time?.text(), by = " "), it.heading(), parts(it.dose, it.note)) } +
+                if (all.size > MOST) listOf(listOf("", "and ${count(all.size - MOST, "time")} before that", "")) else emptyList()
+        })
         paper.table("Appetite", listOf("Day" to 0.2f, "What" to 0.3f, "Notes" to 0.5f), entries(Kind.FOOD).map { listOf(it.date.text(), parts(it.fact(library), it.title), it.note) })
     }
     if (Part.DIARY in chosen) paper.table("Notes and care", listOf("Day" to 0.18f, "What" to 0.32f, "Notes" to 0.5f), entries(Kind.NOTE, Kind.CARE).map { listOf(it.date.text(), it.heading(), it.note) })
@@ -117,6 +121,9 @@ fun drawReport(pages: Pages, library: Library, pet: Pet, chosen: Set<Part>, from
     })
     paper.finish()
 }
+
+/** Tablets for every day would fill page after page. */
+private const val MOST = 60
 
 /** How much there would be to read, so that nobody sends an empty report. */
 fun Library.reportEntries(pet: Pet, from: LocalDate?) = count(entriesOf(pet.id).count { from == null || it.date >= from }, "entry", "entries")
@@ -225,12 +232,35 @@ private class Paper(private val pages: Pages, private val foot: String) {
     fun rows(head: List<Pair<String, Float>>, rows: List<List<String>>) {
         fun row(cells: List<String>, ink: Ink) {
             val some = cells.mapIndexed { i, text -> layout(text, ink, head[i].second * wide - 8f) }
-            // one entry may be longer than a page; what does not fit on a whole one is cut
-            val height = (some.maxOf { it.height } + 8f).coerceAtMost(bottom - 90f)
-            if (y + height > bottom) {
+            fun next() {
                 turn()
                 if (ink.color == TEXT) row(head.map { it.first }, ink(8.5f, MUTED, true))
             }
+            val height = some.maxOf { it.height } + 8f
+            if (height > bottom - 90f) {
+                // longer than a page: it goes on on the next one, line by line
+                if (y + 60f > bottom) next()
+                val from = IntArray(some.size)
+                while (true) {
+                    var used = 0f
+                    var x = left
+                    some.forEachIndexed { i, cell ->
+                        val top = cell.lines.getOrNull(from[i])?.top ?: 0f
+                        while (true) {
+                            val line = cell.lines.getOrNull(from[i])?.takeIf { y + it.bottom - top + 8f <= bottom } ?: break
+                            sheet.write(line.text.trimEnd(), x, y + 4f + line.base - top, ink)
+                            used = maxOf(used, line.bottom - top)
+                            from[i]++
+                        }
+                        x += head[i].second * wide
+                    }
+                    y += used + 8f
+                    sheet.line(left, y, left + wide, y, 0.6f, LINE)
+                    if (some.indices.all { from[it] >= some[it].lines.size }) return
+                    next()
+                }
+            }
+            if (y + height > bottom) next()
             var x = left
             sheet.within(left, y, wide, height) {
                 some.forEachIndexed { i, cell ->

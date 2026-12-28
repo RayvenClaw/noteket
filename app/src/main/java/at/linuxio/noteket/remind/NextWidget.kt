@@ -1,5 +1,6 @@
 package at.linuxio.noteket.remind
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -17,9 +18,13 @@ import at.linuxio.noteket.logic.headline
 import at.linuxio.noteket.logic.near
 import at.linuxio.noteket.logic.now
 import at.linuxio.noteket.logic.overdue
+import at.linuxio.noteket.logic.plusDays
+import at.linuxio.noteket.logic.plusMinutes
 import at.linuxio.noteket.logic.toLocalDate
+import at.linuxio.noteket.logic.toMillis
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 
 /** What is due next, on the home screen. */
 class NextWidget : AppWidgetProvider() {
@@ -47,7 +52,18 @@ class NextWidget : AppWidgetProvider() {
         fun refresh(context: Context, library: Library, now: LocalDateTime = LocalDateTime.now()) {
             val manager = AppWidgetManager.getInstance(context) ?: return
             val ids = manager.getAppWidgetIds(ComponentName(context, NextWidget::class.java))
-            if (ids != null && ids.isNotEmpty()) manager.updateAppWidget(ids, views(context, library, now, (context.applicationContext as App).lock.on))
+            if (ids == null || ids.isEmpty()) return
+            manager.updateAppWidget(ids, views(context, library, now, (context.applicationContext as App).lock.on))
+            // it does not wake the phone: nobody looks at it while that sleeps
+            val again = PendingIntent.getBroadcast(context, 0, Intent(context, AlarmReceiver::class.java).setAction(Notices.WIDGET), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            context.getSystemService(AlarmManager::class.java).set(AlarmManager.RTC, stale(library, now).toMillis(), again)
+        }
+
+        /** When its words are not true any more: "Tomorrow" at midnight, and what has a time is late after that. */
+        fun stale(library: Library, now: LocalDateTime): LocalDateTime {
+            val today = now.toLocalDate()
+            val times = library.plans.filter { it.open && it.due == today }.mapNotNull { plan -> plan.dueTime?.let { today.atTime(it).plusMinutes(1) } }
+            return (times.filter { it > now } + today.plusDays(1).atTime(LocalTime(0, 0))).min()
         }
 
         /** While the app has a lock, the home screen says only how much there is. */

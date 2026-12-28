@@ -43,6 +43,13 @@ class Files(private val disk: Disk, val images: Images) {
     /** Copies what the user has picked or photographed. The attachment is not saved anywhere yet. */
     suspend fun take(uri: Uri): Attachment = withContext(diskThreads) { if (images.isPdf(uri)) takePdf(uri) else takePicture(uri) }
 
+    /** [take]s one after the other into [taken]. One that cannot be read does not keep the others out; what was wrong with it is thrown at the end. */
+    suspend fun <T> each(some: List<T>, taken: MutableList<Attachment>, take: suspend (T) -> Attachment) {
+        var trouble: IOException? = null
+        for (one in some) try { taken += take(one) } catch (e: IOException) { trouble = trouble ?: e }
+        trouble?.let { throw it }
+    }
+
     private fun takePicture(uri: Uri): Attachment {
         val taken = images.take(uri, LONGEST)
         // the small one is made from the large one while that is at hand, so that no list has to wait for it

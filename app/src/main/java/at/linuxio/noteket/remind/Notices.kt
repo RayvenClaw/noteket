@@ -195,6 +195,8 @@ class Notices(private val context: Context, private val store: Store) : Reminder
         const val DONE = "at.linuxio.noteket.DONE"
         const val LATER = "at.linuxio.noteket.LATER"
         const val AGAIN = "at.linuxio.noteket.AGAIN"
+        /** Only what stands on the home screen is out of date. */
+        const val WIDGET = "at.linuxio.noteket.WIDGET"
         /** Which turn of the plan a notification is about. */
         const val TURN = "turn"
         private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -222,6 +224,7 @@ class AlarmReceiver : BroadcastReceiver() {
                         id?.let(app.notices::forget)
                         library.plan(id)?.takeIf { app.notices.isUp(it) }?.let { app.notices.again(library, it) }
                     }
+                    Notices.WIDGET -> Unit
                     else -> app.notices.tell(library)
                 }
                 app.refreshWidget()

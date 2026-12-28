@@ -77,7 +77,7 @@ fun FoodsPage() = SubPage("Food cupboard", { val shell = shell; IconButton(Icons
                 }
             }
             val eaters = library.diets.filter { it.foodId == food.id && it.active(today) }
-            if (eaters.isNotEmpty()) Muted(eaters.mapNotNull { diet -> library.pet(diet.petId)?.let { pet -> pet.name + (diet.perDay?.let { " ${number(it, 0)} g a day" } ?: "") } }.joinToString())
+            if (eaters.isNotEmpty()) Muted(eaters.mapNotNull { diet -> library.pet(diet.petId)?.let { pet -> pet.name + (diet.perDay?.let { " ${number(it, 1)} g a day" } ?: "") } }.joinToString())
             if (stock != null) Text(stock.first, color = if (stock.second) look.warn else look.text, style = Type.muted.strong())
             if (food.pack != null && title.isEmpty()) Button("New package", Modifier.fillMaxWidth().padding(top = 4.dp), Icons.Plus) {
                 shell.act("Package added") {
@@ -89,6 +89,9 @@ fun FoodsPage() = SubPage("Food cupboard", { val shell = shell; IconButton(Icons
         }
     }
 }
+
+/** As many digits as can be typed: what a field shows is saved again, and must not become another number by that. */
+private fun exact(value: Double) = number(value, 4)
 
 @Composable
 fun FoodForm(id: Long, petId: Long) {
@@ -102,18 +105,18 @@ fun FoodForm(id: Long, petId: Long) {
     val had = remember { if (old == null) (if (petId != 0L) listOf(Diet(petId = petId, since = today)) else emptyList()) else library.diets.filter { it.foodId == id && it.active(today) } }
     var food by rememberDraft { initial }
     var diets by rememberDraft { had }
-    var kcal by rememberSaveable { mutableStateOf(initial.kcal?.let { number(it, 1) }.orEmpty()) }
-    var pack by rememberSaveable { mutableStateOf(initial.pack?.let { number(it, 0) }.orEmpty()) }
+    var kcal by rememberSaveable { mutableStateOf(initial.kcal?.let(::exact).orEmpty()) }
+    var pack by rememberSaveable { mutableStateOf(initial.pack?.let(::exact).orEmpty()) }
     val startLeft = remember { old?.let { library.left(it, today) }?.let { number(it, 0) }.orEmpty() }
     var left by rememberSaveable { mutableStateOf(startLeft) }
-    var amounts by rememberDraft { had.associate { it.petId to it.perDay?.let { g -> number(g, 1) }.orEmpty() } }
+    var amounts by rememberDraft { had.associate { it.petId to it.perDay?.let(::exact).orEmpty() } }
     fun wrong(text: String) = text.isNotBlank() && readNumber(text) == null
     val missing = if (food.name.isBlank()) "Give it a name first." else if (listOf(kcal, pack, left).any(::wrong) || diets.any { wrong(amounts[it.petId].orEmpty()) }) "One of the numbers is not a number." else null
     val now = Triple(food, diets, listOf(kcal, pack, left))
-    val before = remember { Triple(initial, had, listOf(initial.kcal?.let { number(it, 1) }.orEmpty(), initial.pack?.let { number(it, 0) }.orEmpty(), startLeft)) }
+    val before = remember { Triple(initial, had, listOf(initial.kcal?.let(::exact).orEmpty(), initial.pack?.let(::exact).orEmpty(), startLeft)) }
 
     FormPage(
-        if (old == null) "New food" else "Edit food", now != before || diets.any { amounts[it.petId].orEmpty() != it.perDay?.let { g -> number(g, 1) }.orEmpty() }, missing,
+        if (old == null) "New food" else "Edit food", now != before || diets.any { amounts[it.petId].orEmpty() != it.perDay?.let(::exact).orEmpty() }, missing,
         actions = {
             if (old != null) IconButton(Icons.Trash, "Delete ${old.name}") {
                 shell.back()
