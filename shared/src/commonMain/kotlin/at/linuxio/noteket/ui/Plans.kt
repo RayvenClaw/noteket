@@ -215,7 +215,7 @@ private fun TimesChips(times: List<LocalTime>, onChange: (List<LocalTime>) -> Un
 fun PlanPage(id: Long) {
     val shell = shell
     val library = library
-    val plan = library.plan(id) ?: return
+    val plan = library.plan(id) ?: return Gone()
     val pet = library.pet(plan.petId)
     val today = today
     var later by rememberSaveable { mutableStateOf(false) }

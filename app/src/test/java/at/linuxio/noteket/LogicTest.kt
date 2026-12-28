@@ -9,6 +9,14 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import java.util.Locale
 import at.linuxio.noteket.ui.Motion
+import at.linuxio.noteket.ui.Nav
+import at.linuxio.noteket.ui.Page
+import at.linuxio.noteket.ui.Spot
+import at.linuxio.noteket.ui.Lens
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size as Area
+import kotlin.math.abs
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -485,6 +493,33 @@ class LogicTest {
         assertEquals(500f, after.size, 0.01f)
         // the picture goes along with the finger, so the circle goes the other way
         assertEquals(after.x - 50, after.moved(50f, 0f, 1f, 1000, 1000).x, 0.01f)
+    }
+
+    @Test fun `no two pages have the same key, also after the phone has ended the app`() {
+        val nav = Nav()
+        repeat(4) { nav.go(Page.Setup); nav.back() }
+        nav.go(Page.Setup)
+        nav.go(Page.About)
+        val saved = Json.encodeToString(nav.spots)
+        val again = Nav(Json.decodeFromString<List<Spot>>(saved))
+        for (i in 1..20) again.go(Page.OneEntry(i.toLong()))
+        assertEquals(again.spots.size, again.spots.map { it.key }.toSet().size)
+    }
+
+    @Test fun `an enlarged picture never gets lost, whatever the fingers do`() {
+        val random = kotlin.random.Random(7)
+        val zoom = Lens(6f).apply { frame = Area(1000f, 2000f); content = Area(1000f, 500f) }
+        repeat(5000) {
+            zoom.by(Offset(random.nextFloat() * 1000 - 500, random.nextFloat() * 2000 - 1000), 0.6f + random.nextFloat() * 0.9f, Offset(random.nextFloat() * 800 - 400, random.nextFloat() * 800 - 400))
+            assertTrue(zoom.scale in 1f..6f)
+            // no empty stripe where there is something to see, and in the middle if it is smaller than the frame
+            assertTrue(abs(zoom.offset.x) <= 1000 * (zoom.scale - 1) / 2 + 0.01f)
+            assertTrue(abs(zoom.offset.y) <= maxOf(0f, 500 * zoom.scale - 2000) / 2 + 0.01f)
+        }
+        // what lies between the fingers stays there
+        zoom.reset()
+        zoom.by(Offset(100f, 0f), 2f, Offset.Zero)
+        assertEquals(-100f, zoom.offset.x, 0.01f)
     }
 
     @Test fun `every movement begins at its beginning and never goes back`() {

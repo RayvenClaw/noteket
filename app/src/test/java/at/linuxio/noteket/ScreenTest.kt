@@ -2,6 +2,9 @@ package at.linuxio.noteket
 
 import android.app.KeyguardManager
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
 import android.os.SystemClock
 import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
@@ -24,6 +27,8 @@ import at.linuxio.noteket.data.Start
 import at.linuxio.noteket.data.homeParts
 import at.linuxio.noteket.logic.minusDays
 import at.linuxio.noteket.logic.of
+import at.linuxio.noteket.phone.Images
+import at.linuxio.noteket.phone.Picture
 import at.linuxio.noteket.phone.words
 import at.linuxio.noteket.ui.Frame
 import at.linuxio.noteket.ui.Look
@@ -31,6 +36,7 @@ import at.linuxio.noteket.ui.Nav
 import at.linuxio.noteket.ui.Page
 import at.linuxio.noteket.ui.Question
 import at.linuxio.noteket.ui.Shell
+import at.linuxio.noteket.ui.receive
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import java.io.File
@@ -574,6 +580,107 @@ class ScreenTest {
         rule.onNodeWithText("Vomiting").assertDoesNotExist()
         tap("Coughing")
         see("Vomiting")
+    }
+
+    /** The app with PDFs of three pages: the PDFs of the phone are not there in a test. */
+    private fun viewer(files: List<String>, pages: Int = 3) {
+        val images = object : Images by app.files.images {
+            override fun pdfPages(file: File) = pages
+            override fun pdfPage(file: File, page: Int, longest: Int): Picture? {
+                asked += page to longest
+                return Bitmap.createBitmap(longest * 7 / 10, longest, Bitmap.Config.ARGB_8888).apply { eraseColor(listOf(Color.RED, Color.GREEN, Color.BLUE)[page]) }
+            }
+        }
+        val core = object : Core by app { override val files = Files(app.disk, images) }
+        runBlocking { app.repo.load() }
+        rule.setContent {
+            val scope = rememberCoroutineScope()
+            shell = remember { Shell(core, Nav(), scope) { Example.now }.also { it.go(Page.Viewer(files)) } }
+            Frame(shell)
+        }
+        settle()
+    }
+
+    private val asked = java.util.concurrent.CopyOnWriteArrayList<Pair<Int, Int>>()
+    private val pdf = "00000000-0000-0000-0000-000000000001.pdf"
+    private fun left(description: String) = rule.onNodeWithContentDescription(description).fetchSemanticsNode().positionInRoot.x
+
+    @Test fun `a PDF can be looked at closely`() {
+        viewer(listOf(pdf))
+        val before = left("Page 1")
+        assertTrue("not sharper than needed", asked.isNotEmpty() && asked.all { it.second == 1800 })
+        rule.onRoot().performTouchInput { doubleClick(center) }
+        settle()
+        assertTrue("larger", left("Page 1") < before - 100)
+        assertTrue("and sharper: $asked", asked.any { it.second > 1800 })
+        shot("67c-pdf-closer")
+        // pushed on and on it goes to the last page, and never out of sight
+        repeat(25) { rule.onRoot().performTouchInput { swipe(Offset(width * 0.6f, height * 0.75f), Offset(width * 0.4f, height * 0.25f), 150) }; rule.waitForIdle() }
+        rule.onNodeWithContentDescription("Page 3").assertIsDisplayed()
+        val last = rule.onNodeWithContentDescription("Page 3").fetchSemanticsNode().boundsInRoot
+        assertTrue("its corner is on the screen: $last", last.right <= rule.onRoot().fetchSemanticsNode().size.width && last.height > 200)
+        repeat(25) { rule.onRoot().performTouchInput { swipe(Offset(width * 0.4f, height * 0.25f), Offset(width * 0.6f, height * 0.75f), 150) }; rule.waitForIdle() }
+        rule.onNodeWithContentDescription("Page 1").assertIsDisplayed()
+        assertTrue("and back to its other corner", left("Page 1") >= 0)
+        rule.onRoot().performTouchInput { doubleClick(center) }
+        settle()
+        assertEquals("as it was", before, left("Page 1"), 1f)
+        assertTrue(shell.nav.top.page is Page.Viewer)
+    }
+
+    @Test fun `what cannot be shown says so`() {
+        viewer(listOf(pdf), pages = 0)
+        see("This cannot be shown")
+        shot("67d-broken")
+        go(Page.Viewer(listOf("00000000-0000-0000-0000-000000000002.jpg")))
+        see("missing or damaged")
+        press("Back")
+        see("Another app may be able to open it")
+    }
+
+    @Test fun `a double tap by a finger that trembles makes a picture small again`() {
+        open(example = true)
+        go(Page.Viewer(library.attachments.map { it.file }.distinct()))
+        fun twice() {
+            rule.onRoot().performTouchInput {
+                repeat(2) { down(center); moveBy(Offset(3f, 2f)); moveBy(Offset(-2f, 2f)); up(); advanceEventTime(80) }
+            }
+            settle()
+        }
+        val before = left("Picture")
+        twice()
+        assertTrue("large", left("Picture") < before - 100)
+        // sideways it is moved, and the next one does not come
+        rule.onRoot().performTouchInput { swipe(Offset(width * 0.7f, height * 0.5f), Offset(width * 0.4f, height * 0.5f), 800) }
+        settle()
+        see("1 of ")
+        twice()
+        assertEquals("as it was", before, left("Picture"), 1f)
+    }
+
+    @Test fun `one file that is broken does not take the others with it`() {
+        open(example = true)
+        val good = app.files.file(library.attachments.first { it.isImage }.file)
+        val bad = File(app.cacheDir, "bad.jpg").apply { writeText("no picture") }
+        rule.runOnUiThread { shell.run { shell.receive(listOf(good, bad, good).map(Uri::fromFile)) } }
+        waitFor("the sheet") { shell.adding != null }
+        assertEquals(2, shell.shared.size)
+        see("What are these about? (1 could not be taken)")
+    }
+
+    @Test fun `a page about something deleted further up is left out on the way back`() {
+        open(example = true)
+        val limping = library.entries.first { it.title == "Limping" }
+        go(Page.OneEntry(limping.id))
+        go(Page.OnePet(limping.petId))
+        go(Page.OneEntry(limping.id))
+        press("Delete")
+        waitFor("it to go") { library.entry(limping.id) == null }
+        assertEquals(Page.OnePet(limping.petId), shell.nav.top.page)
+        press("Back")
+        settle()
+        assertEquals(Page.Home, shell.nav.top.page)
+        see("To do today")
     }
 
     @Test fun `from a picture to its entry, and on to the pet's page`() {
