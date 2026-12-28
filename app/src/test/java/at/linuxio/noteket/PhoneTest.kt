@@ -327,6 +327,13 @@ class PhoneTest {
         assertNotNull(files.load(taken.file, 320))
     }
 
+    @Test fun `a large picture does not push the small ones of the lists out of the memory`() = runBlocking {
+        val all = (1..2).map { files.take(picture("$it.jpg", wide = 2560, high = 1920)).file }
+        for (name in all) assertNotNull(files.load(name, Files.THUMB))
+        for (name in all) assertEquals(2560, files.load(name, Files.LONGEST)!!.width)
+        for (name in all) assertNotNull(files.ready(name, Files.THUMB))
+    }
+
     @Test fun `a part of a picture becomes one of its own`() = runBlocking {
         val whole = files.load(files.take(picture(wide = 400, high = 300)).file, 1600)!!
         // the blue quarter is on the upper left

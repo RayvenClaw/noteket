@@ -32,6 +32,8 @@ Each of them can have a time, notes, and pictures or PDFs. Most can have a cost,
 
 Pictures are stored with at most 2560 pixels on the longer side, and without the place and the camera they came from. PDFs may have up to 50 MB.
 
+Tap one to see it on the whole screen. Two fingers or a double tap make a picture or a page of a PDF larger, and then one finger moves it. A picture that is not enlarged closes when you push it down.
+
 On Android you can also share a picture or a PDF from another app: choose noteket, *Add to a pet*, and then what it is about. On an iPhone it is *Open in noteket*.
 
 ## Reading

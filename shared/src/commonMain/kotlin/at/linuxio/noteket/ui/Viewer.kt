@@ -1,6 +1,10 @@
 package at.linuxio.noteket.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -15,6 +19,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
@@ -23,30 +28,40 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import at.linuxio.noteket.data.Files
 import at.linuxio.noteket.data.Owner
 import at.linuxio.noteket.logic.heading
@@ -97,7 +112,9 @@ fun ViewerPage(names: List<String>, start: Int) {
     ) {
         TopBar(if (names.size > 1) "${pager.currentPage + 1} of ${names.size}" else library.attachments.firstOrNull { it.file == name }?.name.orEmpty(), { shell.back() })
         HorizontalPager(pager, Modifier.weight(1f).offset { IntOffset(0, pushed.value.toInt()) }.graphicsLayer { alpha = 1 - (pushed.value / far / 3).coerceIn(0f, 0.6f) }.background(if (look.dark) look.surface2 else look.bg), userScrollEnabled = !zoomed, pageSpacing = 16.dp) { i ->
-            if (names[i].endsWith(".pdf")) PdfPages(names[i]) else ZoomPicture(names[i], i == pager.currentPage) { if (i == pager.currentPage) zoomed = it }
+            val current = i == pager.currentPage
+            val onZoom = { large: Boolean -> if (i == pager.currentPage) zoomed = large }
+            if (names[i].endsWith(".pdf")) PdfPages(names[i], current, onZoom) else ZoomPicture(names[i], current, onZoom)
         }
         // what it belongs to, unless one has just come from there
         if (entry != null && (shell.nav.below?.page as? Page.OneEntry)?.id != entry.id && shell.nav.below?.page !is Page.EntryForm) Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
@@ -114,72 +131,172 @@ fun ViewerPage(names: List<String>, start: Int) {
     }
 }
 
-/** Two fingers make it larger, a double tap too; one finger moves it only then, and turns the page otherwise. */
-@Composable
-private fun ZoomPicture(name: String, current: Boolean, onZoom: (Boolean) -> Unit) {
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
-    val scope = rememberCoroutineScope()
-    var glide by remember { mutableStateOf<Job?>(null) }
-    /** One sees the way there. */
-    fun glideTo(large: Float, place: Offset) {
+/**
+ * How large something is shown, and which part of it. It never leaves the [frame] further than it is larger, so that it cannot
+ * get lost. [content] is how much room it takes in the frame at its usual size.
+ */
+@Stable
+class Lens(private val most: Float) {
+    var scale by mutableFloatStateOf(1f)
+        private set
+    var offset by mutableStateOf(Offset.Zero)
+        private set
+    val large by derivedStateOf { scale > 1f }
+    var frame = Size.Zero
+    var content: Size? = null
+
+    private fun held(at: Offset, scale: Float): Offset {
+        val inside = content ?: frame
+        val x = ((inside.width * scale - frame.width) / 2).coerceAtLeast(0f)
+        val y = ((inside.height * scale - frame.height) / 2).coerceAtLeast(0f)
+        return Offset(at.x.coerceIn(-x, x), at.y.coerceIn(-y, y))
+    }
+
+    /** Fingers around [middle], measured from the middle of the frame, make it larger by [zoom] and move it by [pan]. Gives back what there was no room for. */
+    fun by(middle: Offset, zoom: Float, pan: Offset): Offset {
+        val next = (scale * zoom).coerceIn(1f, most)
+        val wanted = (offset - middle) * (next / scale) + middle + pan
+        scale = next
+        offset = held(wanted, next)
+        return wanted - offset
+    }
+
+    /** One sees the way there: with what lies at [at] in the middle, or as it was at first. */
+    suspend fun turn(at: Offset) {
         val (fromScale, fromOffset) = scale to offset
-        glide?.cancel()
-        glide = scope.launch {
-            pace(Motion.COME) {
-                val way = Motion.rest.transform(it)
-                scale = fromScale + (large - fromScale) * way
-                offset = lerp(fromOffset, place, way)
-            }
+        val toScale = if (large) 1f else DOUBLE
+        val toOffset = held(if (large) Offset.Zero else (Offset(frame.width / 2, frame.height / 2) - at) * DOUBLE, toScale)
+        pace(Motion.COME) {
+            val way = Motion.rest.transform(it)
+            scale = fromScale + (toScale - fromScale) * way
+            offset = lerp(fromOffset, toOffset, way)
         }
     }
-    LaunchedEffect(scale > 1f, current) { if (current) onZoom(scale > 1f) else { glide?.cancel(); scale = 1f; offset = Offset.Zero } }
-    Box(
-        Modifier.fillMaxSize().pointerInput(Unit) {
-            detectTapGestures(onDoubleTap = { at ->
-                if (scale > 1f) glideTo(1f, Offset.Zero) else glideTo(2.5f, (Offset(size.width / 2f, size.height / 2f) - at) * 1.5f)
-            })
-        }.pointerInput(Unit) {
-            awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false)
-                do {
-                    val event = awaitPointerEvent()
-                    val zoom = event.calculateZoom()
-                    val pan = event.calculatePan()
-                    if ((event.changes.size > 1 || scale > 1f) && (zoom != 1f || pan != Offset.Zero)) {
-                        // the fingers have it now
-                        glide?.cancel()
-                        val next = (scale * zoom).coerceIn(1f, 6f)
-                        val middle = event.calculateCentroid(false).let { if (it == Offset.Unspecified) Offset.Zero else it - Offset(size.width / 2f, size.height / 2f) }
-                        val moved = (offset - middle) * (next / scale) + middle + pan
-                        val room = Offset(size.width * (next - 1) / 2, size.height * (next - 1) / 2)
-                        scale = next
-                        offset = Offset(moved.x.coerceIn(-room.x, room.x), moved.y.coerceIn(-room.y, room.y))
-                        event.changes.forEach { if (it.positionChanged()) it.consume() }
-                    }
-                } while (event.changes.any { it.pressed })
-            }
-        },
-        Alignment.Center,
-    ) {
-        Photo(
-            name, Files.LONGEST, Modifier.fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y },
-            "Picture", ContentScale.Fit, Color.Transparent,
-        )
+
+    fun reset() {
+        scale = 1f
+        offset = Offset.Zero
+    }
+
+    private companion object {
+        /** What a double tap makes of it. */
+        const val DOUBLE = 2.5f
     }
 }
 
+/**
+ * Two fingers make what is in it larger, a double tap too; one finger moves it only then, and it glides on when it is let go.
+ * Otherwise that finger is left to others, who scroll or turn the page. [onRest] gets how far it was pushed beyond its end.
+ */
 @Composable
-private fun PdfPages(name: String) {
+private fun Zoomable(zoom: Lens, current: Boolean, onZoom: (Boolean) -> Unit, onRest: (Offset) -> Unit = {}, content: @Composable BoxScope.() -> Unit) {
+    val scope = rememberCoroutineScope()
+    val moves = remember { arrayOfNulls<Job>(1) }
+    val rest by rememberUpdatedState(onRest)
+    LaunchedEffect(zoom.large, current) { if (current) onZoom(zoom.large) else { moves[0]?.cancel(); zoom.reset() } }
+    Box(
+        Modifier.fillMaxSize().clipToBounds().onSizeChanged { zoom.frame = it.toSize(); zoom.by(Offset.Zero, 1f, Offset.Zero) }.pointerInput(Unit) {
+            detectTapGestures(onDoubleTap = { at -> moves[0]?.cancel(); moves[0] = scope.launch { zoom.turn(at) } })
+        }.pointerInput(Unit) {
+            awaitEachGesture {
+                val speed = VelocityTracker()
+                var fingers = 0
+                var way = Offset.Zero
+                var taken = false
+                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                do {
+                    // before what scrolls in it, and before the pages it lies on
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val down = event.changes.filter { it.pressed }
+                    if (down.size != fingers) speed.resetTracking()
+                    fingers = down.size
+                    val by = event.calculateZoom()
+                    val pan = event.calculatePan()
+                    way += pan
+                    // a finger that taps is never quite still
+                    if (fingers > 1) taken = true else if (zoom.large && way.getDistance() > viewConfiguration.touchSlop) taken = true
+                    if (!taken || !zoom.large && fingers < 2) continue
+                    if (fingers == 1) speed.addPosition(down[0].uptimeMillis, down[0].position)
+                    if (by != 1f || pan != Offset.Zero) {
+                        // the fingers have it now
+                        moves[0]?.cancel()
+                        val middle = event.calculateCentroid(false).let { if (it == Offset.Unspecified) Offset.Zero else it - Offset(size.width / 2f, size.height / 2f) }
+                        rest(zoom.by(middle, by, pan))
+                    }
+                    event.changes.forEach { if (it.positionChanged() || !it.pressed) it.consume() }
+                } while (event.changes.any { it.pressed })
+                val thrown = speed.calculateVelocity()
+                if (taken && zoom.large && Offset(thrown.x, thrown.y).getDistance() > THROWN.toPx()) moves[0] = scope.launch {
+                    var gone = Offset.Zero
+                    AnimationState(Offset.VectorConverter, Offset.Zero, Offset(thrown.x, thrown.y)).animateDecay(exponentialDecay(2f)) {
+                        rest(zoom.by(Offset.Zero, 1f, value - gone))
+                        gone = value
+                    }
+                }
+            }
+        },
+        Alignment.Center, content = content,
+    )
+}
+
+/** So fast a finger is when it throws something, in dp a second. */
+private val THROWN = 120.dp
+
+private fun Modifier.zoomed(zoom: Lens) = graphicsLayer { scaleX = zoom.scale; scaleY = zoom.scale; translationX = zoom.offset.x; translationY = zoom.offset.y }
+
+@Composable
+private fun ZoomPicture(name: String, current: Boolean, onZoom: (Boolean) -> Unit) {
+    val zoom = remember { Lens(6f) }
+    var shape by remember(name) { mutableStateOf<Size?>(null) }
+    var broken by remember(name) { mutableStateOf(false) }
+    if (broken) return Broken()
+    Zoomable(zoom, current, onZoom) {
+        Photo(
+            // without the empty stripes beside it, which are nothing to look at
+            name, Files.LONGEST, Modifier.fillMaxSize().onSizeChanged { frame -> zoom.content = shape?.fitted(frame.toSize()) }.zoomed(zoom),
+            "Picture", ContentScale.Fit, Color.Transparent,
+        ) { read ->
+            if (read == null) broken = true else {
+                shape = Size(read.wide.toFloat(), read.high.toFloat())
+                zoom.content = shape?.fitted(zoom.frame)
+            }
+        }
+    }
+}
+
+/** How large it is if all of it shall be seen in the [frame]. */
+private fun Size.fitted(frame: Size) = this * minOf(frame.width / width, frame.height / height)
+
+/** Instead of an empty page. */
+@Composable
+internal fun Broken(text: String = "The file is missing or damaged. It may still be in a backup.") = Empty(Icons.Alert, "This cannot be shown", text)
+
+/** As long as a page of a PDF is drawn, and as long as it is while one looks closer. */
+private const val PAGE = 1800
+private const val CLOSER = 2800
+
+@Composable
+private fun PdfPages(name: String, current: Boolean, onZoom: (Boolean) -> Unit) {
     val file = shell.app.files.file(name)
     val images = shell.app.files.images
-    val pages by produceState(0, name) { value = withContext(diskThreads) { images.pdfPages(file) } }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(pages) { page ->
-            val picture by produceState<Picture?>(null, name, page) { value = withContext(diskThreads) { runCatching { images.pdfPage(file, page, 1800) }.getOrNull() } }
-            val shown = picture
-            if (shown == null) Box(Modifier.fillMaxWidth().aspectRatio(0.707f).background(Color.White))
-            else Image(shown.image(), "Page ${page + 1}", Modifier.fillMaxWidth().aspectRatio(shown.wide.toFloat() / shown.high), contentScale = ContentScale.FillWidth)
+    val pages by produceState<Int?>(null, name) { value = withContext(diskThreads) { images.pdfPages(file) } }
+    val zoom = remember { Lens(5f) }
+    val list = rememberLazyListState()
+    val longest by remember { derivedStateOf { if (zoom.scale > 1.3f) CLOSER else PAGE } }
+    val count = pages ?: return
+    if (count == 0) return Broken("Another app may be able to open it: tap Share.")
+    // where the enlarged part ends, the pages go on
+    Zoomable(zoom, current, onZoom, { list.dispatchRawDelta(-it.y / zoom.scale) }) {
+        LazyColumn(Modifier.fillMaxSize().zoomed(zoom), list, PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(count) { page ->
+                // the one that is there stays until the sharper one is ready
+                val picture by produceState<Picture?>(null, name, page, longest) {
+                    if ((value?.let { maxOf(it.wide, it.high) } ?: 0) < longest - 1) withContext(diskThreads) { runCatching { images.pdfPage(file, page, longest) }.getOrNull() }?.let { value = it }
+                }
+                val shown = picture
+                if (shown == null) Box(Modifier.fillMaxWidth().aspectRatio(0.707f).background(Color.White))
+                else Image(remember(shown) { shown.image() }, "Page ${page + 1}", Modifier.fillMaxWidth().aspectRatio(shown.wide.toFloat() / shown.high), contentScale = ContentScale.FillWidth)
+            }
         }
     }
 }

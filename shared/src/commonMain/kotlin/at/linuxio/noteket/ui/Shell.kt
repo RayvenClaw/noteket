@@ -75,7 +75,8 @@ data class Spot(val page: Page, val key: String, val depth: Int = 0)
 @Stable
 class Nav(spots: List<Spot> = listOf(spot(Page.Home, 0, 0))) {
     private val stack = mutableStateListOf<Spot>().apply { addAll(spots) }
-    private var number = spots.size
+    // after the phone has ended the app the pages come back with their old keys, and no new one may be the same
+    private var number = maxOf(spots.size, spots.maxOfOrNull { it.key.toIntOrNull() ?: 0 } ?: 0)
     val spots: List<Spot> get() = stack
     val top get() = stack.last()
     /** What a step back leads to. */
@@ -150,6 +151,8 @@ class Shell(val app: Core, val nav: Nav, private val scope: CoroutineScope, val 
     var addOn by mutableStateOf("")
     /** Pictures that came from another app and wait for an entry. */
     var shared by mutableStateOf<List<Attachment>>(emptyList())
+    /** How many came along with them and could not be taken. */
+    var unread by mutableStateOf(0)
     var searching by mutableStateOf(false)
     /** A contact that was just made, for the form it was made from. */
     var newVet by mutableStateOf<Long?>(null)

@@ -171,7 +171,7 @@ class Files(private val disk: Disk, val images: Images) {
     }
 }
 
-/** The pictures that were seen last, up to so many bytes. */
+/** The pictures that were seen last, up to so many bytes. One that would need most of the room is not kept: all the small ones in the lists would have to go for it. */
 private class Cache(private val most: Int) {
     private val guard = Guard()
     private val all = LinkedHashMap<String, Picture>()
@@ -184,6 +184,7 @@ private class Cache(private val most: Int) {
 
     fun put(key: String, picture: Picture) = guard.hold {
         all.remove(key)?.let { size -= it.weight }
+        if (picture.weight > most / 2) return@hold
         all[key] = picture
         size += picture.weight
         while (size > most) size -= all.remove(all.keys.first())!!.weight

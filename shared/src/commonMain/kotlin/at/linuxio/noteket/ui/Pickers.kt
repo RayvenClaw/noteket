@@ -34,18 +34,26 @@ import androidx.compose.ui.unit.dp
 import at.linuxio.noteket.data.Attachment
 import at.linuxio.noteket.data.Files
 import at.linuxio.noteket.data.Pet
+import at.linuxio.noteket.phone.Picture
 import at.linuxio.noteket.phone.image
 
-/** A picture of ours, or the first page of a PDF. */
+/** A picture of ours, or the first page of a PDF. [onRead] is told what is shown, or null if it cannot be read. */
 @Composable
-fun Photo(name: String, longest: Int, modifier: Modifier = Modifier, description: String? = null, scale: ContentScale = ContentScale.Crop, ground: Color = look.surface2) {
+fun Photo(
+    name: String, longest: Int, modifier: Modifier = Modifier, description: String? = null, scale: ContentScale = ContentScale.Crop, ground: Color = look.surface2,
+    onRead: (Picture?) -> Unit = {},
+) {
     val files = shell.app.files
     val ready = remember(name, longest) { files.ready(name, longest) }
     // until the large one is there, the small one that is there already
     val small = remember(name, longest) { ready ?: if (longest > Files.THUMB) files.ready(name, Files.THUMB) else null }
     val picture by produceState(small, name, longest) {
         value = small
-        if (ready == null) files.load(name, longest)?.let { value = it }
+        value?.let(onRead)
+        if (ready == null) files.load(name, longest).let { read ->
+            if (read != null) value = read
+            if (read != null || small == null) onRead(read)
+        }
     }
     // one that was not there yet comes gently
     val seen by animateFloatAsState(if (picture != null) 1f else 0f, Motion.even(Motion.STATE), label = "seen")

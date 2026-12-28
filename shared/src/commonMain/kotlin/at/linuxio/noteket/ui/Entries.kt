@@ -261,7 +261,7 @@ fun EntryPage(id: Long) {
     val shell = shell
     val library = library
     val settings = settings
-    val entry = library.entry(id) ?: return
+    val entry = library.entry(id) ?: return Gone()
     val pet = library.pet(entry.petId)
     val files = library.files(Owner.ENTRY, id)
     Hued(pet?.hue ?: 0) {

@@ -336,7 +336,7 @@ private fun LocalDate.near2(today: LocalDate) = when (daysBetween(this, today)) 
 // ---- the sheet behind the plus sign ----
 
 /** What the sheet was opened with; it still says so while it goes. */
-private data class Adding(val petId: Long, val day: String, val shared: List<Attachment>)
+private data class Adding(val petId: Long, val day: String, val shared: List<Attachment>, val unread: Int)
 
 @Composable
 fun AddSheet() {
@@ -349,9 +349,9 @@ fun AddSheet() {
         shell.go(page)
     }
     BottomSheet(
-        shell.adding?.let { Adding(it, shell.addingDay, shell.shared) },
-        { (petId, day, shared) ->
-            if (shared.isNotEmpty()) "What ${if (shared.size == 1) "is this" else "are these"} about?"
+        shell.adding?.let { Adding(it, shell.addingDay, shell.shared, shell.unread) },
+        { (petId, day, shared, unread) ->
+            if (shared.isNotEmpty()) "What ${if (shared.size == 1) "is this" else "are these"} about?" + if (unread > 0) " ($unread could not be taken)" else ""
             else listOfNotNull("Add", library.pet(petId)?.let { "for ${it.name}" }, day.ifEmpty { null }?.let { LocalDate.parse(it) }?.takeIf { it != today }?.let { "on ${it.near(today)}" }).joinToString(" ")
         },
         { shell.adding = null; shell.addingDay = ""; shell.shared = emptyList() },

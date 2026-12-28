@@ -148,7 +148,7 @@ private val petTabs = listOf("Overview", "Diary", "Weight", "Health", "Food", "P
 fun PetPage(id: Long, start: Int) {
     val shell = shell
     val library = library
-    val pet = library.pet(id) ?: return
+    val pet = library.pet(id) ?: return Gone()
     val pager = rememberPagerState(start) { petTabs.size }
     val scope = rememberCoroutineScope()
     val turner = remember { Turner() }

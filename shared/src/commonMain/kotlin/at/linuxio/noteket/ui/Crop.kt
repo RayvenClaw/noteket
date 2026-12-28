@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -69,7 +70,12 @@ data class Cut(val x: Float, val y: Float, val size: Float) {
 @Composable
 fun CropDialog(name: String?, onClose: () -> Unit, onDone: (Attachment) -> Unit) = Layer(name, onClose) { shown, way ->
     val shell = shell
-    val picture by produceState<Picture?>(null, shown) { value = shell.app.files.load(shown, 1600) }
+    val asked by rememberUpdatedState(name)
+    var broken by remember(shown) { mutableStateOf(false) }
+    val picture by produceState<Picture?>(null, shown) {
+        value = shell.app.files.load(shown, 1600)
+        broken = value == null
+    }
     var cut by remember(shown) { mutableStateOf<Cut?>(null) }
     var busy by remember { mutableStateOf(false) }
     val look = look
@@ -78,7 +84,7 @@ fun CropDialog(name: String?, onClose: () -> Unit, onDone: (Attachment) -> Unit)
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(look.surface)) {
             val wide = constraints.maxWidth.toFloat()
             val high = constraints.maxHeight.toFloat()
-            val shown = picture ?: return@BoxWithConstraints
+            val shown = picture ?: return@BoxWithConstraints if (broken) Broken() else Unit
             val now = cut ?: Cut.of(shown.wide, shown.high)
             val frame = minOf(wide, high) * 0.86f
             var per by remember { mutableFloatStateOf(1f) }
@@ -107,7 +113,15 @@ fun CropDialog(name: String?, onClose: () -> Unit, onDone: (Attachment) -> Unit)
                 val from = picture ?: return@Button
                 val part = cut ?: Cut.of(from.wide, from.high)
                 busy = true
-                shell.run { try { onDone(withContext(diskThreads) { shell.app.files.keep(from.cut(part)) }) } finally { busy = false } }
+                shell.run {
+                    try {
+                        val made = withContext(diskThreads) { shell.app.files.keep(from.cut(part)) }
+                        // "Cancel" counts also while it is written
+                        if (asked == shown) onDone(made)
+                    } finally {
+                        busy = false
+                    }
+                }
             }
         }
     }

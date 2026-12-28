@@ -201,6 +201,14 @@ private fun Content(page: Page) = when (page) {
     Page.TrashPage -> TrashPage()
 }
 
+/** What this page was about has been deleted on a page further up: there is nothing to see, and it closes by itself. */
+@Composable
+fun Gone() {
+    val shell = shell
+    val here = spot
+    LaunchedEffect(here) { shell.leave(here) }
+}
+
 /** How much is to be done: it stands at the planner's sign. */
 @Composable
 private fun open(): Int {
