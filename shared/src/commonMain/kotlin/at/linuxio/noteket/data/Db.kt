@@ -11,19 +11,23 @@ import androidx.room.Transaction
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 import androidx.room.Upsert
+import at.linuxio.noteket.logic.readClock
+import at.linuxio.noteket.logic.readDay
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 
 class Converters {
     @TypeConverter fun day(value: LocalDate?): String? = value?.toString()
-    @TypeConverter fun day(value: String?): LocalDate? = value?.let(LocalDate::parse)
+    @TypeConverter fun day(value: String?): LocalDate? = value?.let(::readDay)
     @TypeConverter fun clock(value: LocalTime?): String? = value?.toString()
-    @TypeConverter fun clock(value: String?): LocalTime? = value?.let(LocalTime::parse)
+    @TypeConverter fun clock(value: String?): LocalTime? = value?.let(::readClock)
     @TypeConverter fun clocks(value: List<LocalTime>): String = value.joinToString(",")
-    @TypeConverter fun clocks(value: String): List<LocalTime> = value.split(',').filter(String::isNotEmpty).map(LocalTime::parse)
+    @TypeConverter fun clocks(value: String): List<LocalTime> = value.split(',').filter(String::isNotEmpty).map(::readClock)
     @TypeConverter fun numbers(value: List<Int>): String = value.joinToString(",")
     @TypeConverter fun numbers(value: String): List<Int> = value.split(',').filter(String::isNotEmpty).map(String::toInt)
 }
+
+enum class Table { PETS, ENTRIES, PLANS, FOODS, DIETS, VETS, ATTACHMENTS }
 
 @Dao
 abstract class Tables {
@@ -38,6 +42,14 @@ abstract class Tables {
     /** One transaction, so that the parts belong together. */
     @Transaction
     open suspend fun library() = Library(pets(), entries(), plans(), foods(), diets(), vets(), attachments())
+
+    /** The same if nothing but [changed] is another than in [old]: only that is read. */
+    @Transaction
+    open suspend fun library(old: Library, changed: Set<Table>) = Library(
+        if (Table.PETS in changed) pets() else old.pets, if (Table.ENTRIES in changed) entries() else old.entries, if (Table.PLANS in changed) plans() else old.plans,
+        if (Table.FOODS in changed) foods() else old.foods, if (Table.DIETS in changed) diets() else old.diets, if (Table.VETS in changed) vets() else old.vets,
+        if (Table.ATTACHMENTS in changed) attachments() else old.attachments,
+    )
 
     @Upsert abstract suspend fun put(pet: Pet): Long
     @Upsert abstract suspend fun put(entry: Entry): Long

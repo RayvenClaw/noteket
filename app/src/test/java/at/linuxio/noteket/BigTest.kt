@@ -42,6 +42,10 @@ class BigTest {
         val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), Db::class.java).allowMainThreadQueries().build()
         runBlocking { db.tables().replace(library) }
         time("read all tables") { runBlocking { db.tables().library() } }
+        val known = db.tables().library().ready()
+        time("read after a plan has changed") { runBlocking { db.tables().library(known, setOf(Table.PLANS)).like(known).ready() } }
+        val foods = Library(library.pets, foods = (1L..8L).map { Food(it, "Food $it", stock = 90_000.0, stockDay = today.minusDays(200)) }, diets = (1L..24L).map { Diet(it, 1 + it % 6, 1 + it % 8, 40.0, since = today.minusDays(300)) })
+        time("how long 8 foods will do") { for (food in foods.foods) foods.stockLine(food, today) }
         time("make the search index") { SearchIndex(library) }
         val index = SearchIndex(library)
         time("search typing 8 letters") { for (i in 1..8) index.find("happened".take(i)) }

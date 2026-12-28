@@ -47,7 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -161,10 +161,13 @@ private fun Pages(nav: Nav) {
 private fun Modifier.fades(on: Boolean): Modifier {
     if (!on) return this
     val ground = look.bg
-    return drawWithContent {
-        drawContent()
+    return drawWithCache {
         val high = 20.dp.toPx()
-        drawRect(Brush.verticalGradient(listOf(ground.copy(alpha = 0f), ground), size.height - high, size.height), Offset(0f, size.height - high), Size(size.width, high))
+        val brush = Brush.verticalGradient(listOf(ground.copy(alpha = 0f), ground), size.height - high, size.height)
+        onDrawWithContent {
+            drawContent()
+            drawRect(brush, Offset(0f, size.height - high), Size(size.width, high))
+        }
     }
 }
 

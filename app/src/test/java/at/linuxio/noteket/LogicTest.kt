@@ -13,6 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -468,6 +469,7 @@ class LogicTest {
     }
 
     @Test fun `the circle never leaves the picture, whatever the fingers do`() {
+        val today = day("2026-12-25")
         val random = kotlin.random.Random(7)
         for ((width, height) in listOf(1600 to 900, 900 to 1600, 500 to 500, 3 to 1600)) {
             var cut = Cut.of(width, height)
@@ -551,5 +553,36 @@ class LogicTest {
         assertFalse(Names.isBackup("noteket-7f3a-2026-12-25-0453.zip.part"))
         assertNotNull(Names.at("noteket-7f3a-2026-12-25-0453.zip"))
         assertNull(Names.at("noteket-7f3a-2026-13-45-0453.zip"))
+    }
+
+    @Test fun `days and times are read as before, whatever they look like`() {
+        for (text in listOf("2026-12-24", "0001-01-01", "2024-02-29", "9999-12-31", "+12345-01-01", "-0044-03-15")) assertEquals(LocalDate.parse(text), readDay(text))
+        for (text in listOf("00:00", "08:30", "23:59", "08:30:15", "08:30:15.250")) assertEquals(LocalTime.parse(text), readClock(text))
+        for (text in listOf("", "2025-02-29", "2026-13-01", "2026-1-011", "2026/12/24", "20x6-12-24", "٢٠٢٦-12-24")) assertThrows(IllegalArgumentException::class.java) { readDay(text) }
+        for (text in listOf("", "24:00", "8:300", "08:6x")) assertThrows(IllegalArgumentException::class.java) { readClock(text) }
+    }
+
+    @Test fun `how long food will do is the same as counted day by day`() {
+        val today = day("2026-12-25")
+        val random = kotlin.random.Random(7)
+        val pets = listOf(Pet(1, "Mimi"), Pet(2, "Rex"), Pet(3, "Lisl", died = today.minusDays(30)))
+        repeat(300) {
+            val food = Food(1, "Crunchies", stock = random.nextInt(0, 60_000) / 7.0, stockDay = today.minusDays(random.nextInt(-20, 400)))
+            val diets = List(random.nextInt(0, 6)) { i ->
+                val since = today.minusDays(random.nextInt(-100, 400))
+                Diet(1L + i, random.nextLong(1, 4), random.nextLong(1, 3), random.nextInt(0, 1500) / 9.0, since = since, until = if (random.nextBoolean()) since.plusDays(random.nextInt(0, 300)) else null)
+            }
+            val library = Library(pets, foods = listOf(food), diets = diets)
+            fun need(day: LocalDate) = diets.filter { it.foodId == 1L && it.petId != 3L && it.perDay!! > 0 && it.active(day) }.sumOf { it.perDay!! }
+            var left = food.stock!!
+            var at = food.stockDay!!
+            while (at < today && left > 0) { left -= need(at); at = at.plusDays(1) }
+            assertEquals(left.coerceAtLeast(0.0), library.left(food, today)!!, 0.0)
+            left = food.stock!!
+            at = food.stockDay!!
+            var out: LocalDate? = null
+            while (at < today.plusYears(2) && out == null) { val n = need(at); if (n > 0 && left < n - 1e-6) out = at; left -= n; at = at.plusDays(1) }
+            assertEquals(out, library.runsOut(food, today))
+        }
     }
 }

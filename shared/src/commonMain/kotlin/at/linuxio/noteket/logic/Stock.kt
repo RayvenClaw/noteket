@@ -16,6 +16,25 @@ private fun Library.eaters(foodId: Long): List<Diet> {
     return diets.filter { it.foodId == foodId && it.petId in here && (it.perDay ?: 0.0) > 0 }
 }
 
+/** What [eaters] get, asked for one day after the other. It is the same until one of them begins or ends, and is summed up only then. */
+private class Need(private val eaters: List<Diet>, from: LocalDate) {
+    private var grams = 0.0
+    /** When it will be another amount; null: never. */
+    private var next: LocalDate? = from
+
+    fun on(day: LocalDate): Double {
+        val change = next
+        if (change != null && day >= change) {
+            grams = eaters.filter { it.active(day) }.sumOf { it.perDay!! }
+            next = eaters.flatMap { listOfNotNull(it.since, it.until?.plusDays(1)) }.filter { it > day }.minOrNull()
+        }
+        return grams
+    }
+
+    /** Nobody gets any of it from here on. */
+    val over get() = grams == 0.0 && next == null
+}
+
 /** Grams that go every day. */
 fun Library.perDay(food: Food, day: LocalDate): Double = eaters(food.id).filter { it.active(day) }.sumOf { it.perDay!! }
 
@@ -23,10 +42,11 @@ fun Library.perDay(food: Food, day: LocalDate): Double = eaters(food.id).filter 
 fun Library.left(food: Food, day: LocalDate): Double? {
     val start = food.stockDay ?: return null
     var left = food.stock ?: return null
-    val eaters = eaters(food.id)
+    val need = Need(eaters(food.id), start)
     var at = start
     while (at < day && left > 0) {
-        left -= eaters.filter { it.active(at) }.sumOf { it.perDay!! }
+        left -= need.on(at)
+        if (need.over) break
         at = at.plusDays(1)
     }
     return left.coerceAtLeast(0.0)
@@ -36,12 +56,13 @@ fun Library.left(food: Food, day: LocalDate): Double? {
 fun Library.runsOut(food: Food, today: LocalDate): LocalDate? {
     var left = food.stock ?: return null
     var at = food.stockDay ?: return null
-    val eaters = eaters(food.id)
+    val need = Need(eaters(food.id), at)
     val end = today.plusYears(2)
     while (at < end) {
-        val need = eaters.filter { it.active(at) }.sumOf { it.perDay!! }
-        if (need > 0 && left < need - 1e-6) return at
-        left -= need
+        val grams = need.on(at)
+        if (need.over) return null
+        if (grams > 0 && left < grams - 1e-6) return at
+        left -= grams
         at = at.plusDays(1)
     }
     return null

@@ -58,6 +58,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -681,10 +682,12 @@ fun Leaving(what: Any, leaves: Boolean, push: Boolean, shape: Shape, modifier: M
         val wide = constraints.maxWidth + with(LocalDensity.current) { 32.dp.toPx() }
         val far = with(LocalDensity.current) { minOf(140.dp.toPx(), constraints.maxWidth * 0.35f) }
         val some = with(LocalDensity.current) { 50.dp.toPx() }
-        val enough = pushed.value > far
+        // asked like this, a finger that pushes it does not have all of it composed anew for each step
+        val enough by remember(far) { derivedStateOf { pushed.value > far } }
+        val aside by remember { derivedStateOf { pushed.value > 0f } }
         Tick(enough)
         val ground = eased(if (enough || leaving) look.accent else look.accentSoft)
-        if (pushed.value > 0f || leaving) Box(
+        if (aside || leaving) Box(
             Modifier.matchParentSize().graphicsLayer { alpha = 1 - shut() }.clip(shape).background(ground).padding(start = 22.dp), Alignment.CenterStart,
         ) { Pic(Icons.Check, if (enough || leaving) look.onAccent else look.accentText) }
         val scope = rememberCoroutineScope()

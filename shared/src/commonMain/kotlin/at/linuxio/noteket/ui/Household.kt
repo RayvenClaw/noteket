@@ -68,7 +68,7 @@ fun FoodsPage() = SubPage("Food cupboard", { val shell = shell; IconButton(Icons
         if (foods.isEmpty()) continue
         if (title.isNotEmpty()) CardTitle(title)
         for (food in foods) Card(spacing = 6.dp, onClick = { shell.go(Page.FoodForm(food.id)) }) {
-            val stock = library.stockLine(food, today)
+            val stock = remember(library, food, today) { library.stockLine(food, today) }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconTile(Icons.Bowl)
                 Column(Modifier.weight(1f)) {
@@ -254,11 +254,11 @@ fun CostsPage() = SubPage("Expenses") {
     val library = library
     val settings = settings
     val today = today
-    val years = remember(library) { (library.entries.filter { it.cost != null }.map { it.date.year } + today.year).distinct().sortedDescending() }
+    val years = remember(library.entries, today.year) { (library.entries.filter { it.cost != null }.map { it.date.year } + today.year).distinct().sortedDescending() }
     var year by rememberSaveable { mutableStateOf(years.first()) }
     var pet by rememberSaveable { mutableStateOf(0L) }
     var month by rememberSaveable { mutableStateOf<Int?>(null) }
-    val some = remember(library, pet) { library.entries.filter { pet == 0L || it.petId == pet } }
+    val some = remember(library.entries, pet) { library.entries.filter { pet == 0L || it.petId == pet } }
     val all = remember(some, year) { costs(some, LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31)) }
     val part = month?.let { m -> remember(some, year, m) { LocalDate.of(year, m + 1, 1).let { costs(some, it, it.plusMonths(1).minusDays(1)) } } } ?: all
     fun name(m: Int) = LocalDate.of(year, m + 1, 1).month.full

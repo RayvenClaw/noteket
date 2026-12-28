@@ -168,6 +168,51 @@ class PhoneTest {
         assertEquals(1, repo.now().fileNames().size)
     }
 
+    @Test fun `what is read again after a change is what the database holds, and the rest stays what it was`() = runBlocking {
+        suspend fun same() = assertEquals(db.tables().library(), repo.now())
+        val pet = pet()
+        same()
+        val vet = repo.save(Vet(name = "Dr. Huber"))
+        same()
+        val entry = repo.save(Entry(kind = Kind.WEIGHT, value = 4000.0, date = today), listOf(pet), listOf(files.take(picture())), null, now)
+        same()
+        val food = repo.save(Food(name = "Crunchies"), listOf(Diet(petId = pet, perDay = 50.0, since = today.minusDays(9))), today)
+        same()
+        repo.save(repo.now().food(food)!!, listOf(repo.now().diets.single().copy(perDay = 60.0)), today)
+        same()
+        val plan = repo.save(Plan(kind = Kind.CARE, title = "Nails", due = today, anchor = today, every = 1, unit = Every.WEEK), listOf(pet))
+        same()
+        val before = repo.now()
+        repo.postpone(plan, today.plusDays(1))
+        same()
+        assertTrue(repo.now().entries === before.entries && repo.now().attachments === before.attachments && repo.now().plans !== before.plans)
+        assertEquals(entry, repo.now().weights(pet).single().id)
+        val undone = repo.tick(plan, now)!!
+        same()
+        assertEquals(2, repo.now().entriesOf(pet).size)
+        undone()
+        same()
+        assertEquals(1, repo.now().entriesOf(pet).size)
+        for (undo in listOf(repo.removeEntry(entry), repo.removeFood(food), repo.removeVet(vet), repo.removePlan(plan), repo.removePet(pet)).reversed()) {
+            same()
+            undo()
+            same()
+        }
+        assertEquals(1, repo.now().files(Owner.ENTRY, entry).size)
+        repo.order(listOf(repo.now().pet(pet)!!))
+        same()
+        repo.replace(Library(pets = listOf(Pet(7, "Rex"))))
+        same()
+        // what failed half way is no part of the next state either
+        db.openHelper.writableDatabase.execSQL("CREATE TRIGGER t BEFORE INSERT ON attachment BEGIN SELECT RAISE(ABORT, 'no'); END")
+        assertThrows(android.database.SQLException::class.java) {
+            runBlocking { repo.save(Entry(kind = Kind.NOTE, title = "half", date = today), listOf(7L), listOf(files.take(picture())), null, now) }
+        }
+        repo.save(Vet(name = "Clinic"))
+        same()
+        assertTrue(repo.now().entries.isEmpty())
+    }
+
     @Test fun `what goes wrong half way leaves nothing behind`() = runBlocking {
         val pet = pet()
         val before = repo.now()

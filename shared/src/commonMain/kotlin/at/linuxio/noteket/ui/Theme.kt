@@ -197,4 +197,8 @@ fun Themed(dark: Boolean, hue: Int, content: @Composable () -> Unit) {
 
 /** Shows [content] in the accent colour of a pet. */
 @Composable
-fun Hued(hue: Int, content: @Composable () -> Unit) = CompositionLocalProvider(LocalLook provides look.with(hue), content = content)
+fun Hued(hue: Int, content: @Composable () -> Unit) {
+    val look = look
+    // another one, even with the same colours, would have everything in it composed anew
+    CompositionLocalProvider(LocalLook provides remember(look, hue) { look.with(hue) }, content = content)
+}
