@@ -178,8 +178,8 @@ private fun Low(open: List<Plan>) {
     val shell = shell
     val library = library
     val today = today
-    val low = library.foods.mapNotNull { food -> library.stockLine(food, today)?.takeIf { it.second }?.let { food to it.first } }
-    val used = open.mapNotNull { plan -> plan.stockLine(today)?.let { plan to it } }
+    val low = remember(library, today) { library.foods.mapNotNull { food -> library.stockLine(food, today)?.takeIf { it.second }?.let { food to it.first } } }
+    val used = remember(open, today) { open.mapNotNull { plan -> plan.stockLine(today)?.let { plan to it } } }
     if (low.isNotEmpty() || used.isNotEmpty()) Card(side, 2.dp, "Running low") {
         for ((plan, line) in used) NavRow(library.headline(plan), line, Icons.Pill, look.warn) { shell.go(Page.OnePlan(plan.id)) }
         for ((food, line) in low) NavRow(food.name, line, Icons.Bowl, look.warn) { shell.go(Page.FoodForm(food.id)) }

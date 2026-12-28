@@ -109,7 +109,7 @@ class Files(private val disk: Disk, val images: Images) {
 
     private fun forget(name: String) {
         cache.forget("$name@")
-        small.inside().filter { it.name.startsWith(name) }.forEach { it.delete() }
+        for (longest in KEPT) kept(name, longest).delete()
     }
 
     /** What nothing refers to any more. Young files are left alone: an entry may be on its way, or a deletion be undone. */
@@ -127,15 +127,17 @@ class Files(private val disk: Disk, val images: Images) {
         val key = "$name@$longest"
         cache.get(key)?.let { return it }
         return withContext(diskThreads) {
-            runCatching { if (longest <= SMALL) loadSmall(name, longest) else images.read(file(name), longest) }.getOrNull()?.also { cache.put(key, it) }
+            runCatching { if (longest in KEPT) loadSmall(name, longest) else images.read(file(name), longest) }.getOrNull()?.also { cache.put(key, it) }
         }
     }
 
     /** One that is there already, so that a list does not flicker. */
     fun ready(name: String, longest: Int): Picture? = cache.get("$name@$longest")
 
+    private fun kept(name: String, longest: Int) = File(small, "$name.$longest.jpg")
+
     private fun loadSmall(name: String, longest: Int): Picture? {
-        val kept = File(small, "$name.$longest.jpg")
+        val kept = kept(name, longest)
         if (kept.length() > 0) runCatching { images.read(kept, longest) }.getOrNull()?.let { return it }
         val picture = images.read(file(name), longest) ?: return null
         runCatching {
@@ -152,9 +154,10 @@ class Files(private val disk: Disk, val images: Images) {
 
     companion object {
         const val LONGEST = 2560
-        const val SMALL = 640
         /** As long as the small pictures in lists are. */
         const val THUMB = 320
+        /** So long are those that are kept as files of their own beside the large one. */
+        private val KEPT = listOf(THUMB, 640)
         const val LARGEST = 50L * 1024 * 1024
         private val NAME = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|pdf)")
 

@@ -311,7 +311,7 @@ private fun WeightTab(pet: Pet) {
     }
     var range by rememberSaveable { mutableStateOf(2) }
     val from = listOf(today.minusMonths(3), today.minusYears(1), null)[range]
-    val some = all.filter { from == null || it.date >= from }.ifEmpty { all.takeLast(1) }
+    val points = remember(all, from) { all.filter { from == null || it.date >= from }.ifEmpty { all.takeLast(1) }.map { Point(it.date, it.value!!) } }
     val trend = rememberTrend(pet)
     val back = remember(all) { all.reversed() }
     // weighed every day there are thousands of them: only what is seen is made
@@ -321,7 +321,7 @@ private fun WeightTab(pet: Pet) {
                 Card {
                     Segments(listOf("3 months", "1 year", "All"), range) { range = it }
                     val band = if (pet.weightMin != null || pet.weightMax != null) (pet.weightMin ?: pet.weightMax!!)..(pet.weightMax ?: pet.weightMin!!) else null
-                    LineChart(some.map { Point(it.date, it.value!!) }, { weight(it, imperial) }, band = band)
+                    LineChart(points, { weight(it, imperial) }, band = band)
                     if (band != null) Muted("The coloured band is the target: ${targetText(pet)}")
                 }
                 trend?.concern?.let { Notice(it, Icons.Weight) }
@@ -358,7 +358,7 @@ private fun HealthTab(pet: Pet) = TabPage {
     }
 
     // the latest of each vaccination is the one that counts
-    val vaccines = entries.filter { it.kind == Kind.VACCINE }.distinctBy { plain(it.title) }
+    val vaccines = remember(entries) { entries.filter { it.kind == Kind.VACCINE }.distinctBy { plain(it.title) } }
     Card(spacing = 2.dp, title = "Vaccinations", action = if (pet.present) "Add" else null, onAction = { shell.go(Page.EntryForm(Kind.VACCINE, petId = pet.id)) }) {
         if (vaccines.isEmpty()) Muted("With the day it runs out, so that the phone can remind you in time.")
         for (entry in vaccines) {
@@ -371,28 +371,33 @@ private fun HealthTab(pet: Pet) = TabPage {
         }
     }
     val medicines = plans.filter { it.kind == Kind.MEDICINE }
-    val given = entries.filter { it.kind == Kind.MEDICINE }.take(3)
+    val given = remember(entries) { entries.filter { it.kind == Kind.MEDICINE }.take(3) }
     Card(spacing = 2.dp, title = "Medicine", action = if (pet.present) "Add" else null, onAction = { shell.go(Page.PlanForm(Kind.MEDICINE, petId = pet.id)) }) {
         if (medicines.isEmpty() && given.isEmpty()) Muted("What, how much and when. The phone reminds you, and tells you before the package is empty.")
         for (plan in medicines) PlanRow(plan, withPet = false, plain = true)
         Lines(given)
     }
     Card(spacing = 2.dp, title = "Worms, ticks and fleas", action = if (pet.present) "Add" else null, onAction = { shell.go(Page.EntryForm(Kind.PARASITE, petId = pet.id)) }) {
-        val some = entries.filter { it.kind == Kind.PARASITE }.take(3)
+        val some = remember(entries) { entries.filter { it.kind == Kind.PARASITE }.take(3) }
         val next = plans.filter { it.kind == Kind.PARASITE }
         if (some.isEmpty() && next.isEmpty()) Muted("When it was given last, and when it is time again.")
         for (plan in next) PlanRow(plan, withPet = false, plain = true)
         Lines(some)
     }
     Card(spacing = 2.dp, title = "Symptoms and visits", action = if (pet.present) "Add" else null, onAction = { shell.go(Page.EntryForm(Kind.SYMPTOM, petId = pet.id)) }) {
-        val some = entries.filter { it.kind == Kind.SYMPTOM || it.kind == Kind.VET || it.kind == Kind.HEAT }.take(8)
+        val some = remember(entries) { entries.filter { it.kind == Kind.SYMPTOM || it.kind == Kind.VET || it.kind == Kind.HEAT }.take(8) }
         if (some.isEmpty()) Muted("What you noticed, and what the vet said.")
         Lines(some, icon = true)
-        library.nextHeat(pet, today)?.let { Muted("The next heat is likely around ${it.text()}, going by the last ones.", Modifier.padding(top = 6.dp)) }
+        remember(entries, pet, today) { library.nextHeat(pet, today) }?.let { Muted("The next heat is likely around ${it.text()}, going by the last ones.", Modifier.padding(top = 6.dp)) }
     }
-    for ((measure, some) in entries.filter { it.kind == Kind.MEASURE && it.value != null }.groupBy { it.measure ?: Measure.OTHER }) {
-        for ((title, series) in if (measure == Measure.OTHER) some.groupBy { it.title } else mapOf(measure.label to some)) Card(title = title.ifBlank { "Measurement" }) {
-            LineChart(series.sortedBy { it.date }.map { Point(it.date, it.value!!) }, { "${number(it, 1)} ${measure.unit}".trim() }, height = 150.dp)
+    val charts = remember(entries) {
+        entries.filter { it.kind == Kind.MEASURE && it.value != null }.groupBy { it.measure ?: Measure.OTHER }.flatMap { (measure, some) ->
+            (if (measure == Measure.OTHER) some.groupBy { it.title } else mapOf(measure.label to some)).map { (title, series) -> Triple(measure, title, series.sortedBy { it.date }.map { Point(it.date, it.value!!) }) }
+        }
+    }
+    for ((measure, title, points) in charts) {
+        Card(title = title.ifBlank { "Measurement" }) {
+            LineChart(points, { "${number(it, 1)} ${measure.unit}".trim() }, height = 150.dp)
         }
     }
     if (pet.present) Button("Add a measurement", Modifier.fillMaxWidth(), Icons.Thermometer) { shell.go(Page.EntryForm(Kind.MEASURE, petId = pet.id)) }
@@ -415,7 +420,7 @@ private fun FoodTab(pet: Pet) = TabPage {
         if (current.isEmpty()) Muted("Nothing at the moment.")
         for (diet in current) {
             val food = library.food(diet.foodId)!!
-            val stock = library.stockLine(food, today)
+            val stock = remember(library, food, today) { library.stockLine(food, today) }
             NavRow(
                 parts(food.name, food.brand), parts(diet.perDay?.let { "${number(it, 0)} g a day" }, diet.meals, diet.verdict?.label, stock?.first),
                 Icons.Bowl, if (stock?.second == true) look.warn else look.accent,
@@ -429,7 +434,7 @@ private fun FoodTab(pet: Pet) = TabPage {
             NavRow(parts(food.name, food.brand), parts(diet.perDay?.let { "${number(it, 0)} g a day" }, "${diet.since.text()} to ${diet.until?.text() ?: "today"}", diet.verdict?.label), Icons.History, look.muted) { shell.go(Page.FoodForm(food.id)) }
         }
     }
-    val notes = library.entriesOf(pet.id).filter { it.kind == Kind.FOOD }.take(6)
+    val notes = library.entriesOf(pet.id).let { all -> remember(all) { all.filter { it.kind == Kind.FOOD }.take(6) } }
     Card(spacing = 2.dp, title = "Appetite and treats", action = if (pet.present) "Add" else null, onAction = { shell.go(Page.EntryForm(Kind.FOOD, petId = pet.id)) }) {
         if (notes.isEmpty()) Muted("If it eats less than usual, or does not tolerate something.")
         for (entry in notes) NavRow(entry.heading(), parts(entry.date.text(), entry.fact(library))) { shell.go(Page.OneEntry(entry.id)) }
@@ -440,7 +445,7 @@ private fun FoodTab(pet: Pet) = TabPage {
 private fun PicturesTab(pet: Pet) {
     val shell = shell
     val library = library
-    val pictures = remember(library, pet.id) {
+    val pictures = remember(library.entries, library.attachments, pet.id) {
         val entries = library.entriesOf(pet.id).associateBy { it.id }
         library.attachments.filter { it.owner == Owner.ENTRY && it.isImage && it.ownerId in entries }.distinctBy { it.file }
             .map { file -> entries.getValue(file.ownerId).let { Shown(file.file, file.day ?: it.date, it) } }.sortedByDescending { it.day }

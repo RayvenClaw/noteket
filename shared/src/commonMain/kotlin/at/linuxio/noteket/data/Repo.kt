@@ -37,11 +37,51 @@ typealias Undo = suspend () -> Unit
 data class Again(val due: LocalDate, val time: LocalTime? = null, val every: Int = 0, val unit: Every = Every.MONTH)
 
 /**
+ * All that is written goes through here, so that only the tables it went to are read again: somebody who ticks off a tablet
+ * does not wait for ten years of entries. Used by one at a time.
+ */
+private class Desk(private val tables: Tables) {
+    /** Where something was written since the last state was read. It stays if that was taken back or could not be read. */
+    val changed = mutableSetOf<Table>()
+
+    /** Everything as it is now. [old] is the last state that was read, if there is one. */
+    suspend fun library(old: Library?): Library = when {
+        old == null -> tables.library()
+        changed.isEmpty() -> old
+        else -> tables.library(old, changed)
+    }
+
+    suspend fun put(pet: Pet): Long { changed += Table.PETS; return tables.put(pet) }
+    suspend fun put(entry: Entry): Long { changed += Table.ENTRIES; return tables.put(entry) }
+    suspend fun put(plan: Plan): Long { changed += Table.PLANS; return tables.put(plan) }
+    suspend fun put(food: Food): Long { changed += Table.FOODS; return tables.put(food) }
+    suspend fun put(diet: Diet): Long { changed += Table.DIETS; return tables.put(diet) }
+    suspend fun put(vet: Vet): Long { changed += Table.VETS; return tables.put(vet) }
+    suspend fun putPets(all: List<Pet>) { changed += Table.PETS; tables.putPets(all) }
+    suspend fun putAttachments(all: List<Attachment>) { if (all.isNotEmpty()) changed += Table.ATTACHMENTS; tables.putAttachments(all) }
+    suspend fun removeDiets(all: List<Diet>) { changed += Table.DIETS; tables.removeDiets(all) }
+    suspend fun removeAttachments(all: List<Attachment>) { if (all.isNotEmpty()) changed += Table.ATTACHMENTS; tables.removeAttachments(all) }
+    suspend fun put(some: Library) { note(some); tables.put(some) }
+    suspend fun remove(some: Library) { note(some); tables.remove(some) }
+    suspend fun replace(all: Library) { changed += Table.entries; tables.replace(all) }
+
+    private fun note(some: Library) {
+        if (some.pets.isNotEmpty()) changed += Table.PETS
+        if (some.entries.isNotEmpty()) changed += Table.ENTRIES
+        if (some.plans.isNotEmpty()) changed += Table.PLANS
+        if (some.foods.isNotEmpty()) changed += Table.FOODS
+        if (some.diets.isNotEmpty()) changed += Table.DIETS
+        if (some.vets.isNotEmpty()) changed += Table.VETS
+        if (some.attachments.isNotEmpty()) changed += Table.ATTACHMENTS
+    }
+}
+
+/**
  * The one way to read and change things. All of it is kept in memory: a life with several pets is a few thousand
  * entries, and so every page, the search, the reminders and the backup look at the same, whole picture.
  */
 class Repo(private val db: Db, private val files: Files, private val store: Store, val trash: Trash) {
-    private val tables = db.tables()
+    private val tables = Desk(db.tables())
     private val _library = MutableStateFlow<Library?>(null)
     /** null until it has been read. */
     val library: StateFlow<Library?> = _library.asStateFlow()
@@ -55,7 +95,8 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
 
     private suspend fun refresh(): Library {
         val old = _library.value
-        val new = withContext(diskThreads) { tables.library().like(old).ready() }
+        val new = withContext(diskThreads) { tables.library(old).like(old).ready() }
+        tables.changed.clear()
         _library.value = new
         // alarms and the widget: nothing the screen should wait for
         withContext(Dispatchers.Default) { onChange(new) }
@@ -66,7 +107,7 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
 
     /** All of it or nothing, also if the phone ends the app in the middle; and whoever asked for it may be gone by then. */
     private suspend fun <T> change(work: suspend (Library) -> T): T = withContext(NonCancellable) { lock.withLock {
-        val before = _library.value ?: withContext(diskThreads) { tables.library() }
+        val before = _library.value ?: withContext(diskThreads) { tables.library(null) }
         val result = db.whole { work(before) }
         store.memory { it.copy(changed = maxOf(millis(), it.changed + 1)) }
         refresh()
@@ -274,7 +315,7 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
     suspend fun clean() = lock.withLock {
         withContext(diskThreads) {
             trash.clean()
-            files.clean(tables.library().fileNames() + trash.fileNames())
+            files.clean(tables.library(_library.value).fileNames() + trash.fileNames())
         }
     }
 }

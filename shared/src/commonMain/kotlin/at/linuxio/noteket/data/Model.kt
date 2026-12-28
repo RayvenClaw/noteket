@@ -5,10 +5,13 @@ package at.linuxio.noteket.data
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import at.linuxio.noteket.logic.readClock
+import at.linuxio.noteket.logic.readDay
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.UseSerializers
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
@@ -22,13 +25,13 @@ import kotlinx.serialization.encoding.Encoder
 object DaySerializer : KSerializer<LocalDate> {
     override val descriptor = PrimitiveSerialDescriptor("Day", PrimitiveKind.STRING)
     override fun serialize(encoder: Encoder, value: LocalDate) = encoder.encodeString(value.toString())
-    override fun deserialize(decoder: Decoder): LocalDate = LocalDate.parse(decoder.decodeString())
+    override fun deserialize(decoder: Decoder): LocalDate = readDay(decoder.decodeString())
 }
 
 object ClockSerializer : KSerializer<LocalTime> {
     override val descriptor = PrimitiveSerialDescriptor("Clock", PrimitiveKind.STRING)
     override fun serialize(encoder: Encoder, value: LocalTime) = encoder.encodeString(value.toString())
-    override fun deserialize(decoder: Decoder): LocalTime = LocalTime.parse(decoder.decodeString())
+    override fun deserialize(decoder: Decoder): LocalTime = readClock(decoder.decodeString())
 }
 
 /** Stands where a day must be until there is one. */
@@ -288,36 +291,43 @@ data class Library(
 ) {
     val empty get() = pets.isEmpty() && vets.isEmpty() && foods.isEmpty()
 
-    // Looked up again and again while a list is drawn. What is delegated is no part of a backup and does not count when two are compared.
+    // Looked up again and again while a list is drawn. None of it is part of a backup or counts when two are compared. What
+    // follows from the entries or the attachments alone goes on to the next state as long as those are the same, see [like].
     private val petById by lazy { pets.associateBy { it.id } }
-    private val entryById by lazy { entries.associateBy { it.id } }
-    private val entriesByPet by lazy { entries.groupBy { it.petId } }
-    private val filesByOwner by lazy { attachments.groupBy { it.owner to it.ownerId } }
-
-    private val weightsByPet by lazy {
+    @Transient private var entryById = lazy { entries.associateBy { it.id } }
+    @Transient private var entriesByPet = lazy { entries.groupBy { it.petId } }
+    @Transient private var filesByOwner = lazy { attachments.groupBy { it.owner to it.ownerId } }
+    @Transient private var weightsByPet = lazy {
         entries.filter { it.kind == Kind.WEIGHT && it.value != null }.groupBy { it.petId }.mapValues { (_, all) -> all.sortedWith(compareBy({ it.date }, { it.time }, { it.id })) }
     }
 
     /** Works all of that out now, beside the screen, so that no page has to. */
-    fun ready() = apply { petById; entryById; entriesByPet; filesByOwner; weightsByPet }
+    fun ready() = apply { petById; entryById.value; entriesByPet.value; filesByOwner.value; weightsByPet.value }
 
     /** The same with the lists of [old] where nothing has changed. Whoever compares two states then sees at once what is the same. */
     fun like(old: Library?) = if (old == null) this else Library(
         if (pets == old.pets) old.pets else pets, if (entries == old.entries) old.entries else entries, if (plans == old.plans) old.plans else plans,
         if (foods == old.foods) old.foods else foods, if (diets == old.diets) old.diets else diets, if (vets == old.vets) old.vets else vets,
         if (attachments == old.attachments) old.attachments else attachments,
-    )
+    ).also {
+        if (it.entries === old.entries) {
+            it.entryById = old.entryById
+            it.entriesByPet = old.entriesByPet
+            it.weightsByPet = old.weightsByPet
+        }
+        if (it.attachments === old.attachments) it.filesByOwner = old.filesByOwner
+    }
 
     fun pet(id: Long?) = petById[id]
-    fun entry(id: Long?) = entryById[id]
+    fun entry(id: Long?) = entryById.value[id]
     /** Newest first. */
-    fun entriesOf(petId: Long): List<Entry> = entriesByPet[petId].orEmpty()
+    fun entriesOf(petId: Long): List<Entry> = entriesByPet.value[petId].orEmpty()
     /** All weights of a pet, oldest first. */
-    fun weights(petId: Long): List<Entry> = weightsByPet[petId].orEmpty()
+    fun weights(petId: Long): List<Entry> = weightsByPet.value[petId].orEmpty()
     fun plan(id: Long?) = plans.firstOrNull { it.id == id }
     fun food(id: Long?) = foods.firstOrNull { it.id == id }
     fun vet(id: Long?) = vets.firstOrNull { it.id == id }
-    fun files(owner: Owner, id: Long): List<Attachment> = filesByOwner[owner to id].orEmpty()
+    fun files(owner: Owner, id: Long): List<Attachment> = filesByOwner.value[owner to id].orEmpty()
 
     /** Every file something here refers to. */
     fun fileNames(): Set<String> =

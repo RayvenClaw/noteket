@@ -50,8 +50,10 @@ fun LineChart(points: List<Point>, text: (Double) -> String, modifier: Modifier 
     var picked by remember(points) { mutableStateOf<Int?>(null) }
     val first = points.first().day
     val span = daysBetween(first, points.last().day).coerceAtLeast(1).toFloat()
-    val low = minOf(points.minOf { it.value }, band?.start ?: Double.MAX_VALUE)
-    val high = maxOf(points.maxOf { it.value }, band?.endInclusive ?: -Double.MAX_VALUE)
+    // where each of them lies between the first and the last day, from 0 to 1
+    val shares = remember(points) { points.map { daysBetween(first, it.day) / span } }
+    val low = minOf(remember(points) { points.minOf { it.value } }, band?.start ?: Double.MAX_VALUE)
+    val high = maxOf(remember(points) { points.maxOf { it.value } }, band?.endInclusive ?: -Double.MAX_VALUE)
     val scale = remember(low, high) { scale(low, high, if (bare) 2 else 4) }
     val style = Type.tag.copy(color = look.muted)
     val labels = remember(scale, style) { if (bare) emptyList() else scale.ticks.map { it to measurer.measure(text(it), style, maxLines = 1) } }
@@ -66,14 +68,14 @@ fun LineChart(points: List<Point>, text: (Double) -> String, modifier: Modifier 
             fun pick(x: Float) {
                 val left = labels.maxOfOrNull { it.second.size.width }?.plus(10.dp.toPx()) ?: 0f
                 val share = ((x - left) / (size.width - left - 8.dp.toPx())).coerceIn(0f, 1f)
-                picked = points.indices.minBy { abs(daysBetween(first, points[it].day) / span - share) }
+                picked = points.indices.minBy { abs(shares[it] - share) }
             }
             detectTapGestures { pick(it.x) }
         }.pointerInput(points) {
             detectHorizontalDragGestures { change, _ ->
                 val left = labels.maxOfOrNull { it.second.size.width }?.plus(10.dp.toPx()) ?: 0f
                 val share = ((change.position.x - left) / (size.width - left - 8.dp.toPx())).coerceIn(0f, 1f)
-                picked = points.indices.minBy { abs(daysBetween(first, points[it].day) / span - share) }
+                picked = points.indices.minBy { abs(shares[it] - share) }
                 change.consume()
             }
         }
@@ -83,7 +85,7 @@ fun LineChart(points: List<Point>, text: (Double) -> String, modifier: Modifier 
             val top = 10.dp.toPx()
             val bottom = size.height - if (bare) 6.dp.toPx() else 26.dp.toPx()
             fun y(value: Double) = (bottom - (value - scale.from) / (scale.to - scale.from) * (bottom - top)).toFloat()
-            fun x(day: LocalDate) = if (points.size == 1) (left + right) / 2 else left + daysBetween(first, day) / span * (right - left)
+            fun x(i: Int) = if (points.size == 1) (left + right) / 2 else left + shares[i] * (right - left)
 
             if (band != null) {
                 val a = y(band.endInclusive.coerceAtMost(scale.to))
@@ -104,17 +106,17 @@ fun LineChart(points: List<Point>, text: (Double) -> String, modifier: Modifier 
                 } else drawText(a, topLeft = Offset((left + right - a.size.width) / 2, size.height - a.size.height))
             }
             val path = Path()
-            points.forEachIndexed { i, p -> if (i == 0) path.moveTo(x(p.day), y(p.value)) else path.lineTo(x(p.day), y(p.value)) }
+            points.forEachIndexed { i, p -> if (i == 0) path.moveTo(x(i), y(p.value)) else path.lineTo(x(i), y(p.value)) }
             drawPath(path, look.accent, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             // with many of them the points would only hide the line
             val dots = if (points.size <= 30 && !bare) points.indices.toList() else listOf(points.lastIndex)
             for (i in dots) {
-                val at = Offset(x(points[i].day), y(points[i].value))
+                val at = Offset(x(i), y(points[i].value))
                 drawCircle(look.surface, 5.5.dp.toPx(), at)
                 drawCircle(look.accent, 3.5.dp.toPx(), at)
             }
             picked?.let { i ->
-                val at = Offset(x(points[i].day), y(points[i].value))
+                val at = Offset(x(i), y(points[i].value))
                 drawLine(look.borderControl, Offset(at.x, top), Offset(at.x, bottom), 1.dp.toPx())
                 drawCircle(look.surface, 8.dp.toPx(), at)
                 drawCircle(look.accent, 6.dp.toPx(), at)

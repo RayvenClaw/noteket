@@ -65,3 +65,31 @@ val LocalTime.Companion.NOON get() = LocalTime(12, 0)
 fun daysBetween(from: LocalDate, to: LocalDate): Long = from.daysUntil(to).toLong()
 fun monthsBetween(from: LocalDate, to: LocalDate): Long = from.monthsUntil(to).toLong()
 fun yearsBetween(from: LocalDate, to: LocalDate): Long = from.yearsUntil(to).toLong()
+
+/** The number that stands there in digits, or -1. */
+private fun String.numberAt(from: Int, to: Int): Int {
+    var n = 0
+    for (i in from until to) n = if (this[i] in '0'..'9') n * 10 + (this[i] - '0') else return -1
+    return n
+}
+
+/** A day as the database and a backup hold it. There are thousands, and "2026-12-24" needs none of what reads all that a day can look like. */
+fun readDay(text: String): LocalDate {
+    if (text.length == 10 && text[4] == '-' && text[7] == '-') {
+        val year = text.numberAt(0, 4)
+        val month = text.numberAt(5, 7)
+        val day = text.numberAt(8, 10)
+        if (year >= 0 && month >= 0 && day >= 0) return LocalDate(year, month, day)
+    }
+    return LocalDate.parse(text)
+}
+
+/** The same for a time: "08:30". */
+fun readClock(text: String): LocalTime {
+    if (text.length == 5 && text[2] == ':') {
+        val hour = text.numberAt(0, 2)
+        val minute = text.numberAt(3, 5)
+        if (hour >= 0 && minute >= 0) return LocalTime(hour, minute)
+    }
+    return LocalTime.parse(text)
+}
