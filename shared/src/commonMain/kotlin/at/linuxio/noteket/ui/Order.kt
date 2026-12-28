@@ -2,7 +2,7 @@ package at.linuxio.noteket.ui
 
 import at.linuxio.noteket.data.Attachment
 import at.linuxio.noteket.data.Kind
-import at.linuxio.noteket.data.NotReadable
+import at.linuxio.noteket.phone.IOException
 import at.linuxio.noteket.phone.Uri
 
 /** What the app can be opened for: by a notification, a widget, or a shortcut on its icon. */
@@ -32,10 +32,11 @@ suspend fun Shell.receive(files: List<Uri>) {
     if (some.isEmpty()) return say("There is no picture in it.")
     run {
         val taken = mutableListOf<Attachment>()
-        var trouble: NotReadable? = null
-        // one that cannot be read does not take the others with it
-        for (file in some) try { taken += app.files.take(file) } catch (e: NotReadable) { trouble = e }
-        if (taken.isEmpty()) throw trouble!!
+        try {
+            app.files.each(some, taken) { app.files.take(it) }
+        } catch (e: IOException) {
+            if (taken.isEmpty()) throw e
+        }
         shared = taken
         unread = files.size - taken.size
         adding = 0

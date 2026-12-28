@@ -90,7 +90,8 @@ fun PlanForm(page: Page.PlanForm) {
     var custom by rememberSaveable { mutableStateOf(initial.every > 1) }
     val pet = library.pet(pets.firstOrNull())
     val times = plan.times.ifEmpty { listOfNotNull(plan.dueTime) }
-    val stockWrong = stock.isNotBlank() && readNumber(stock) == null || perDose.isNotBlank() && readNumber(perDose) == null
+    // only medicine has these fields
+    val stockWrong = plan.kind == Kind.MEDICINE && (stock.isNotBlank() && readNumber(stock) == null || perDose.isNotBlank() && readNumber(perDose) == null)
     val everyWrong = plan.every > 0 && custom && (everyText.toIntOrNull() ?: 0) !in 1..999
     val needsTitle = plan.kind != Kind.VET && plan.kind != Kind.WEIGHT
 

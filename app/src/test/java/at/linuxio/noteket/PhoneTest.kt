@@ -346,6 +346,13 @@ class PhoneTest {
         assertEquals(300, whole.cut(at.linuxio.noteket.ui.Cut(100.4f, 0.3f, 300.2f)).width)
     }
 
+    @Test fun `a file that is broken does not keep out the ones after it`() {
+        val bad = Uri.fromFile(File(folder.root, "bad.jpg").apply { writeText("hello") })
+        val taken = mutableListOf<Attachment>()
+        assertThrows(NotReadable::class.java) { runBlocking { files.each(listOf(picture("a.jpg"), bad, picture("b.jpg")), taken) { files.take(it) } } }
+        assertEquals(2, taken.size)
+    }
+
     @Test fun `what is no picture is refused`() {
         val file = File(folder.root, "text.jpg").apply { writeText("hello") }
         assertThrows(NotReadable::class.java) { runBlocking { files.take(Uri.fromFile(file)) } }

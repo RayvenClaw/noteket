@@ -163,11 +163,11 @@ actual fun rememberTaking(many: Boolean, onTaken: (List<Attachment>) -> Unit): T
         pictures = {
             val delegate = Pictures { some ->
                 if (some.isNotEmpty()) work { all ->
-                    for (one in some) {
+                    shell.app.files.each(some, all) { one ->
                         val file = passing(shell, "picture")
                         try {
                             if (!one.copyTo(file)) throw IOException("The phone did not hand over the picture.")
-                            all += shell.app.files.take(file.uri())
+                            shell.app.files.take(file.uri())
                         } finally {
                             file.delete()
                         }
@@ -178,7 +178,7 @@ actual fun rememberTaking(many: Boolean, onTaken: (List<Attachment>) -> Unit): T
             val how = PHPickerConfiguration().apply { filter = PHPickerFilter.imagesFilter; selectionLimit = if (many) 20 else 1 }
             front()?.presentViewController(PHPickerViewController(how).apply { this.delegate = delegate }, true, null)
         },
-        document = { choose(UTTypePDF, copy = true, many = true) { some -> if (some.isNotEmpty()) work { all -> for (one in some) all += shell.app.files.take(Link(one)) } } },
+        document = { choose(UTTypePDF, copy = true, many = true) { some -> if (some.isNotEmpty()) work { all -> shell.app.files.each(some, all) { shell.app.files.take(Link(it)) } } } },
         busy = busy > 0,
     )
 }

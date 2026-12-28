@@ -938,6 +938,47 @@ class ScreenTest {
         assertEquals(50.0, library.diets.first { it.foodId == food.id }.perDay)
     }
 
+    @Test fun `small amounts of food stay as they were typed`() {
+        open(example = true, Page.FoodForm())
+        type("Name", "Seeds")
+        rule.onNode(hasText("Hoppel") and hasClickAction()).performScrollTo().performClick()
+        type("Grams a day", "2,25")
+        type("Grams in a package", "85,5")
+        type("Kilocalories in 100 g", "345,25")
+        tap("Save")
+        waitFor("the food") { library.foods.any { it.name == "Seeds" } }
+        val food = library.foods.first { it.name == "Seeds" }
+        go(Page.FoodForm(food.id))
+        type("Notes", "from the market")
+        tap("Save")
+        waitFor("the note") { library.food(food.id)!!.note == "from the market" }
+        assertEquals(food.copy(note = "from the market"), library.food(food.id))
+        assertEquals(listOf(85.5, 345.25, 2.25), listOf(food.pack, food.kcal, library.diets.first { it.foodId == food.id }.perDay))
+        go(Page.Foods)
+        see("Hoppel 2,3 g a day")
+    }
+
+    @Test fun `a question that asks for a word is answered with the keyboard alone`() {
+        open(example = true)
+        var answer = ""
+        rule.runOnUiThread { shell.question = Question("First", "", "Next", field = "A word") { shell.question = Question("Second", "", "Next", field = "Another") { answer = it } } }
+        rule.waitForIdle()
+        fun field(name: String) = rule.onNode(hasSetTextAction() and hasContentDescription(name))
+        field("A word").assertIsFocused()
+        // nothing typed, nothing answered
+        field("A word").performImeAction()
+        rule.waitForIdle()
+        field("A word").performTextInput("one")
+        field("A word").performImeAction()
+        rule.waitForIdle()
+        field("Another").assertIsFocused()
+        field("Another").performTextInput("two")
+        field("Another").performImeAction()
+        rule.waitForIdle()
+        assertEquals("two", answer)
+        assertEquals(null, shell.question)
+    }
+
     @Test fun `the licences and the way to the source code`() {
         open(example = false, Page.About)
         for (title in listOf("noteket", "Apache License 2.0", "ThreeTenBp", "Lucide")) assertTrue(title, words.licences.any { title in it.title && it.text.length > 500 })

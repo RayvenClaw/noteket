@@ -309,19 +309,21 @@ private fun ToastLine(modifier: Modifier) {
 @Composable
 private fun Ask(asked: Question?, onClose: () -> Unit) = Over(asked, asked?.title.orEmpty(), onClose) { question ->
     var text by remember(question) { mutableStateOf("") }
+    val yes = {
+        onClose()
+        question.onYes(text)
+    }
     Column(
         Modifier.widthIn(max = 440.dp).fillMaxWidth().clip(Shapes.dialog).background(look.surface).verticalScroll(rememberScrollState()).padding(20.dp),
         Arrangement.spacedBy(12.dp),
     ) {
         Text(question.title, Modifier.semantics { heading() }, look.text, style = Type.title)
         if (question.text.isNotEmpty()) Muted(question.text)
-        if (question.field != null) Field(text, { text = it }, question.field, typed = question.typed, last = true)
+        // one is here to type; and each question has a field of its own, also one that comes right after another
+        if (question.field != null) key(question) { Field(text, { text = it }, question.field, typed = question.typed, last = true, now = true, onDone = { if (text.isNotBlank()) yes() }) }
         Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(10.dp)) {
             Button(question.no, Modifier.weight(1f)) { onClose() }
-            Button(question.yes, Modifier.weight(1f), primary = !question.danger, danger = question.danger, enabled = question.field == null || text.isNotBlank()) {
-                onClose()
-                question.onYes(text)
-            }
+            Button(question.yes, Modifier.weight(1f), primary = !question.danger, danger = question.danger, enabled = question.field == null || text.isNotBlank(), onClick = yes)
         }
     }
 }
