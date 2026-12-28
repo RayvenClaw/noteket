@@ -244,8 +244,8 @@ class IosApp(crypto: Gcm) : Core {
                     when (action) {
                         IosNotices.LATER -> notices.later(library, id)
                         IosNotices.DONE -> if (plan != null && at.linuxio.noteket.logic.needsForm(plan.kind)) order(Order.TICK.name, id) else {
-                            repo.tick(id)
-                            notices.done(id)
+                            val turn = (content.userInfo["turn"] as? String)?.ifEmpty { null }
+                            if (repo.tick(id, turn = turn) != null) notices.done(id) else notices.again(repo.now(), id)
                         }
                         else -> order(order, id)
                     }

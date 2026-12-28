@@ -39,7 +39,7 @@ You choose this for each plan, and more than one is fine: when it is due, or hou
 * Plans **without a time** are told at 9:00. You can change that under *Settings, Reminders*.
 * *Every hour until it is done* says so again up to six times on that day.
 * What is still open is told once more on each of the next three days.
-* *In an hour* in the notification puts it off for an hour.
+* *In an hour* in the notification puts it off for an hour, also if the phone is switched off meanwhile.
 
 The phone also tells you about [medicine and food that run low](Medicine-and-food), birthdays, and backups that have not worked for two days.
 

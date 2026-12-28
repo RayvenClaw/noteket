@@ -20,6 +20,7 @@ import at.linuxio.noteket.logic.minusDays
 import at.linuxio.noteket.logic.plusYears
 import at.linuxio.noteket.logic.minusHours
 import at.linuxio.noteket.logic.toLocalDate
+import at.linuxio.noteket.logic.turn
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
@@ -108,6 +109,16 @@ class PhoneTest {
         repo.skip(id, now)!!
         assertEquals(today.plusDays(1), repo.now().plan(id)!!.due)
         assertTrue(repo.now().entries.isEmpty())
+    }
+
+    @Test fun `a second tap on the same reminder counts only once`() = runBlocking {
+        val pet = pet()
+        val id = repo.save(Plan(kind = Kind.MEDICINE, title = "Tablet", due = today, anchor = today, dueTime = LocalTime.of(8, 0), every = 1, stock = 5.0, perDose = 1.0), listOf(pet))
+        val turn = repo.now().plan(id)!!.turn
+        val taps = List(2) { async { repo.tick(id, now, turn = turn) } }.awaitAll()
+        assertEquals(1, taps.count { it != null })
+        assertEquals(1, repo.now().entries.size)
+        assertEquals(today.plusDays(1) to 4.0, repo.now().plan(id)!!.let { it.due to it.stock })
     }
 
     @Test fun `later is once, and what comes after it stays where it is`() = runBlocking {

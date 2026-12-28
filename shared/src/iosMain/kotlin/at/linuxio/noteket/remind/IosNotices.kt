@@ -12,6 +12,7 @@ import at.linuxio.noteket.logic.moments
 import at.linuxio.noteket.logic.needsForm
 import at.linuxio.noteket.logic.now
 import at.linuxio.noteket.logic.text
+import at.linuxio.noteket.logic.turn
 import at.linuxio.noteket.phone.Guard
 import at.linuxio.noteket.phone.millis
 import at.linuxio.noteket.phone.onMain
@@ -86,7 +87,7 @@ class IosNotices(private val store: Store) : Reminders {
         // those about the same thing lie on each other
         setThreadIdentifier(moment.tag)
         setCategoryIdentifier(if (plan == null) OTHER else if (needsForm(plan.kind)) FORM else PLAN)
-        setUserInfo(mapOf<Any?, Any>("order" to order.name, "id" to id.toString()))
+        setUserInfo(mapOf<Any?, Any>("order" to order.name, "id" to id.toString(), "turn" to plan?.turn.orEmpty()))
     }
 
     private fun add(name: String, content: UNMutableNotificationContent, trigger: UNNotificationTrigger?) =
@@ -131,11 +132,19 @@ class IosNotices(private val store: Store) : Reminders {
         center.removePendingNotificationRequestsWithIdentifiers(listOf("$AGAIN$planId"))
     }
 
-    fun later(library: Library, planId: Long) {
+    fun later(library: Library, planId: Long) = tell(library, planId, UNTimeIntervalNotificationTrigger.triggerWithTimeInterval(3600.0, false))
+
+    /** The turn that was answered was over already: if another one is open, it is said which. */
+    fun again(library: Library, planId: Long) {
+        if (library.plan(planId)?.isUp(store.settings.value.remindAt, LocalDateTime.now()) == true) tell(library, planId, null)
+    }
+
+    /** At once without a [trigger]. */
+    private fun tell(library: Library, planId: Long, trigger: UNNotificationTrigger?) {
         val plan = library.plan(planId) ?: return
         val at = LocalDateTime.now()
         val moment = Moment(at, "plan-$planId", library.headline(plan), library.text(plan, at), plan.petId, planId)
-        add("$AGAIN$planId", content(library, moment), UNTimeIntervalNotificationTrigger.triggerWithTimeInterval(3600.0, false))
+        add("$AGAIN$planId", content(library, moment), trigger)
     }
 
     /** Only after some days: a stick may just have been pulled out. */

@@ -52,7 +52,7 @@ fun Library.moments(remindAt: LocalTime, birthdays: Boolean, after: LocalDateTim
         val left = plan.daysLeft()
         if (plan.open && left != null && !plan.lasts()) {
             val low = plan.due.plusDays((left - 5L).coerceAtLeast(0)).atTime(remindAt)
-            val text = "Enough for ${count(left.coerceAtMost(5), "more day")}"
+            val text = plan.enough(left.coerceAtMost(5))
             if (low > after) all += Moment(low, "stock-${plan.id}", "${headline(plan)} is running low", text, plan.petId, plan.id)
         }
     }

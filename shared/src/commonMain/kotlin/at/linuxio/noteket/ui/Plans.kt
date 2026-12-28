@@ -56,6 +56,9 @@ fun planLabel(kind: Kind) = when (kind) {
     else -> kind.label
 }
 
+/** It comes at the same days and times as [other]. */
+private fun Plan.sameTurns(other: Plan) = due == other.due && dueTime == other.dueTime && every == other.every && unit == other.unit && times == other.times && last == other.last
+
 /** "1 day before". */
 fun beforeText(minutes: Int) = when {
     minutes == 0 -> "When it is due"
@@ -132,6 +135,8 @@ fun PlanForm(page: Page.PlanForm) {
             )
             // all times of today are over already
             if (clocks.isNotEmpty() && first == null) saved = saved.copy(dueTime = clocks.last()).advance(now).let { if (it.done) saved else it }
+            // another word in the notes of something finished does not begin it again; another day does
+            if (old != null && old.done && plan.copy(every = every).sameTurns(old)) saved = saved.copy(due = old.due, dueTime = old.dueTime, anchor = old.anchor, done = true)
             shell.repo.save(saved, pets)
             shell.leave(here)
             shell.say("Saved")

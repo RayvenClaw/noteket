@@ -11,6 +11,7 @@ import at.linuxio.noteket.logic.plain
 import at.linuxio.noteket.logic.tick
 import at.linuxio.noteket.logic.toLocalDate
 import at.linuxio.noteket.logic.toLocalTime
+import at.linuxio.noteket.logic.turn
 import at.linuxio.noteket.logic.usualReminders
 import at.linuxio.noteket.phone.IOException
 import at.linuxio.noteket.phone.diskThreads
@@ -177,9 +178,12 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
         first
     }
 
-    /** Done, today or on a [day] before: it becomes an entry, and the plan goes on. */
-    suspend fun tick(planId: Long, now: LocalDateTime = LocalDateTime.now(), day: LocalDate = now.toLocalDate()): Undo? = change { all ->
-        val plan = all.plan(planId)?.takeIf { !it.done } ?: return@change null
+    /**
+     * Done, today or on a [day] before: it becomes an entry, and the plan goes on. With a [turn] only as long as that one is
+     * still the next, so that a second tap on the same reminder does not count for the tablet after it.
+     */
+    suspend fun tick(planId: Long, now: LocalDateTime = LocalDateTime.now(), day: LocalDate = now.toLocalDate(), turn: String? = null): Undo? = change { all ->
+        val plan = all.plan(planId)?.takeIf { !it.done && (turn == null || it.turn == turn) } ?: return@change null
         val entry = Entry(
             petId = plan.petId, kind = plan.kind, date = day, time = if (day == now.toLocalDate()) now.toLocalTime().minute() else plan.dueTime,
             title = plan.title, dose = plan.dose, vetId = plan.vetId, planId = plan.id,

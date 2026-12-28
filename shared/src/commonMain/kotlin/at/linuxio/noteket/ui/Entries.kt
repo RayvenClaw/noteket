@@ -56,6 +56,7 @@ import at.linuxio.noteket.logic.suggestions
 import at.linuxio.noteket.logic.text
 import at.linuxio.noteket.logic.toLocalTime
 import at.linuxio.noteket.logic.weight
+import at.linuxio.noteket.logic.weightBefore
 import at.linuxio.noteket.logic.weightChange
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -98,8 +99,9 @@ fun EntryForm(page: Page.EntryForm) {
             shell.shared = emptyList()
         }
     }
-    val previous = pet?.let { p -> library.weights(p.id).lastOrNull { it.id != page.id } }
-    var unit by rememberSaveable { mutableStateOf(WeightUnit.fitting(initial.value ?: previous?.value ?: if (pet?.species?.small == true) 100.0 else 4000.0, settings.imperial)) }
+    val previous = pet?.let { library.weightBefore(entry.copy(petId = it.id)) }
+    val usual = previous ?: pet?.let { library.weights(it.id).lastOrNull() }
+    var unit by rememberSaveable { mutableStateOf(WeightUnit.fitting(initial.value ?: usual?.value ?: if (pet?.species?.small == true) 100.0 else 4000.0, settings.imperial)) }
     val startValue = remember { if (kind == Kind.WEIGHT) weightText(initial.value, unit) else initial.value?.let { number(it, 3) }.orEmpty() }
     var value by rememberSaveable { mutableStateOf(startValue) }
     var alone by rememberSaveable { mutableStateOf("") }
@@ -113,7 +115,7 @@ fun EntryForm(page: Page.EntryForm) {
     var next by rememberDraft { "" }
     var nextTime by rememberDraft { "" }
 
-    val grams = if (arm) grams(value, unit)?.let { both -> grams(alone, unit)?.let { both - it } }?.takeIf { it > 0 } else grams(value, unit)
+    val grams = if (arm) grams(value, unit)?.let { both -> grams(alone, unit)?.let { both - it } }?.takeIf { it > 0 } else grams(value, unit, initial.value)
     val number = readNumber(value)
     val cents = readMoney(cost, settings.currency)
     val missing = when {
