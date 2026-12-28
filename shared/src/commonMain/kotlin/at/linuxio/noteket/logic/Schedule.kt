@@ -36,6 +36,9 @@ val Plan.clocks: List<LocalTime?> get() = if (times.isEmpty()) listOf(dueTime) e
 /** When it is due: without a time, the day has until its end. */
 val Plan.deadline: LocalDateTime get() = due.atTime(dueTime ?: LocalTime.of(23, 59, 59))
 
+/** Which of its turns is the next one. Whoever answers a reminder answers for that one only. */
+val Plan.turn: String get() = "$due ${dueTime ?: ""}".trim()
+
 fun Plan.overdue(now: LocalDateTime) = open && deadline < now
 
 private data class Turn(val day: LocalDate, val time: LocalTime?) {
@@ -111,7 +114,14 @@ fun Plan.lasts(): Boolean {
 fun Plan.stockLine(today: LocalDate): String? {
     val left = daysLeft() ?: return null
     if (!open || lasts() || daysBetween(today, due.plusDays(left)) > 5) return null
-    return if (left == 0) "Not enough for the next time" else "Enough for ${count(left, "more day")}"
+    return enough(left)
+}
+
+/** How long the package will do, if that is [left] more days. Less than a day can still be the tablet for this evening. */
+fun Plan.enough(left: Int): String {
+    if (left > 0) return "Enough for ${count(left, "more day")}"
+    val turns = floor((stock ?: 0.0) / (perDose?.takeIf { it > 0 } ?: 1.0) + 1e-9).toInt()
+    return if (turns > 0) "Enough for ${count(turns, "more time")}" else "Not enough for the next time"
 }
 
 /** How many days what is left in the package will do. */

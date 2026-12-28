@@ -102,6 +102,31 @@ class NoticesTest {
         assertEquals(listOf("Mimi: Tablet"), shown)
     }
 
+    @Test fun `what is told a day late does not say today`() = runBlocking {
+        val due = now.plusDays(2)
+        tablet(due)
+        // switched off before it was due, and on again the next morning
+        app.notices.tell(app.repo.now(), due.plusHours(19))
+        val text = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.single().extras.getString("android.text")
+        assertEquals("Still open: Yesterday at 12:00", text)
+    }
+
+    @Test fun `what was put off survives a restart`() {
+        tablet(now.minusDays(1))
+        val plan = app.repo.library.value!!.plans.single()
+        app.notices.later(plan.id)
+        val at = app.store.memory.value.later.getValue(plan.id)
+        alarms.scheduledAlarms.toList().forEach { app.getSystemService(AlarmManager::class.java).cancel(it.operation!!) }
+        app.sendBroadcast(Intent(app, AlarmReceiver::class.java).setAction(Intent.ACTION_BOOT_COMPLETED))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        waitFor { alarms.scheduledAlarms.any { it.triggerAtMs == at } }
+        // and is over once it is done
+        runBlocking { repeat(2) { app.repo.tick(plan.id, LocalDateTime(now.date, LocalTime.of(23, 0))) } }
+        app.notices.schedule(app.repo.library.value!!, LocalDateTime(now.date, LocalTime.of(23, 0)))
+        assertEquals(emptyMap<Long, Long>(), app.store.memory.value.later)
+        assertTrue(alarms.scheduledAlarms.none { it.triggerAtMs == at })
+    }
+
     @Test fun `done in the notification ticks it off`() {
         val due = now.plusDays(2)
         tablet(due)

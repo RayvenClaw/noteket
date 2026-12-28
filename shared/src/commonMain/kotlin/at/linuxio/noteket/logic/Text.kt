@@ -74,9 +74,18 @@ fun number(value: Double, digits: Int = 2, locale: Locale = phoneLocale()): Stri
     return if (text == "-0") "0" else text
 }
 
+/** Digits and signs as other scripts write them, "٤٫٣٥", as those that are read here: a field shows numbers like the phone does. */
+private fun latin(text: String) = text.map { c ->
+    c.digitToIntOrNull()?.digitToChar() ?: when (c) {
+        '٫' -> ','
+        '٬', '’' -> '\''
+        else -> c
+    }
+}.joinToString("")
+
 /** Reads "4,35" and "4.35" alike: a thousands separator makes no sense for anything measured here. */
 fun readNumber(text: String): Double? {
-    val clean = text.trim().replace(" ", "").replace(',', '.')
+    val clean = latin(text).trim().replace(" ", "").replace(',', '.')
     if (!Regex("\\d{1,7}(\\.\\d{0,4})?|\\.\\d{1,4}").matches(clean)) return null
     return clean.toDoubleOrNull()
 }
@@ -88,23 +97,34 @@ fun money(cents: Long, currency: String, locale: Locale = phoneLocale()): String
     return decimal(cents, digits, digits, true, locale) + " " + currencySign(currency, locale)
 }
 
+/** The same without cents if there are none, for an axis. */
+fun moneyShort(cents: Long, currency: String, locale: Locale = phoneLocale()): String {
+    val digits = digits(currency)
+    return if (cents % one(digits) != 0L) money(cents, currency, locale) else decimal(cents, digits, 0, true, locale) + " " + currencySign(currency, locale)
+}
+
+/** How many of the smallest unit make a whole one. */
+private fun one(digits: Int): Long {
+    var one = 1L
+    repeat(digits) { one *= 10 }
+    return one
+}
+
 /** What stands in a field where money is typed. */
 fun moneyField(cents: Long, currency: String, locale: Locale = phoneLocale()): String {
     val digits = digits(currency)
-    var one = 1L
-    repeat(digits) { one *= 10 }
-    return decimal(cents, digits, if (cents % one == 0L) 0 else digits, false, locale)
+    return decimal(cents, digits, if (cents % one(digits) == 0L) 0 else digits, false, locale)
 }
 
-/** Reads "1.250,50", "1,250.50", "85" and "12,5". Three digits after a single separator mean thousands. */
+/** Reads "1.250,50", "1,250.50", "85" and "12,5". Three digits after a single separator mean thousands, except where money has three of them: "1.250" dinars. */
 fun readMoney(text: String, currency: String): Long? {
     val digits = digits(currency)
-    val clean = text.filterNot { it.isWhitespace() || it == '\'' || it == '€' || it == '$' || it == '£' }
+    val clean = latin(text).filterNot { it.isWhitespace() || it == '\'' || it == '€' || it == '$' || it == '£' }
     if (clean.isEmpty() || clean.any { !it.isDigit() && it != '.' && it != ',' }) return null
     val at = clean.indexOfLast { it == '.' || it == ',' }
     val both = '.' in clean && ',' in clean
     val again = at >= 0 && clean.count { it == clean[at] } > 1
-    val decimal = at >= 0 && !again && (both || clean.length - at - 1 <= 2)
+    val decimal = at >= 0 && !again && (both || clean.length - at - 1 <= maxOf(2, digits))
     val whole = (if (decimal) clean.substring(0, at) else clean).filter(Char::isDigit).ifEmpty { "0" }
     val part = if (decimal) clean.substring(at + 1) else ""
     if (whole.length > 9) return null

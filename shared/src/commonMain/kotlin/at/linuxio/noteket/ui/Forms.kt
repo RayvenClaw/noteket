@@ -87,6 +87,9 @@ fun WeightField(label: String, text: String, unit: WeightUnit, modifier: Modifie
 
 fun grams(text: String, unit: WeightUnit): Double? = readNumber(text)?.takeIf { it > 0 }?.let { it * unit.grams }
 
+/** The same, but what was shown and not changed stays exactly [was]: what a field shows is rounded, above all in pounds. */
+fun grams(text: String, unit: WeightUnit, was: Double?): Double? = if (was != null && text == weightText(was, unit)) was else grams(text, unit)
+
 fun weightText(grams: Double?, unit: WeightUnit) = grams?.let { number(it / unit.grams, if (unit == WeightUnit.GRAM) 1 else 3) }.orEmpty()
 
 @Composable
@@ -138,7 +141,7 @@ fun PetForm(id: Long) {
             }
         },
         onSave = {
-            val saved = shell.repo.save(pet.copy(name = pet.name.trim(), weightMin = grams(min, unit), weightMax = grams(max, unit)))
+            val saved = shell.repo.save(pet.copy(name = pet.name.trim(), weightMin = grams(min, unit, initial.weightMin), weightMax = grams(max, unit, initial.weightMax)))
             if (id != 0L) shell.leave(here) else if (shell.nav.top.key == here.key) shell.nav.swap(Page.OnePet(saved))
         },
     ) {

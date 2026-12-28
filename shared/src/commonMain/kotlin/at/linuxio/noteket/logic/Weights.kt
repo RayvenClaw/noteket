@@ -38,6 +38,13 @@ fun weightChange(grams: Double, imperial: Boolean = false, locale: Locale = phon
     return sign + weight(size, imperial, locale)
 }
 
+/** What the pet of [entry] weighed the last time before it. One that is not saved yet, without an id, is the latest of its day. */
+fun Library.weightBefore(entry: Entry): Entry? {
+    val order = compareBy<Entry>({ it.date }, { it.time }, { it.id })
+    val new = entry.id == 0L
+    return weights(entry.petId).lastOrNull { it.id != entry.id && (if (new) it.date <= entry.date else order.compare(it, entry) < 0) }
+}
+
 data class Trend(
     val latest: Entry,
     val previous: Entry?,

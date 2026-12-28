@@ -161,6 +161,28 @@ class LogicTest {
         assertNull(daily.copy(stock = 1.0, last = day("2026-12-26")).stockLine(today))
     }
 
+    @Test fun `one tablet left for this evening is not none`() {
+        val twice = plan("2026-12-25", "20:00").copy(times = listOf(clock("08:00"), clock("20:00")), perDose = 1.0)
+        assertEquals("Enough for 1 more time", twice.copy(stock = 1.0).stockLine(day("2026-12-25")))
+        assertEquals("Not enough for the next time", twice.copy(stock = 0.5).stockLine(day("2026-12-25")))
+        fun told(stock: Double) = Library(pets = listOf(mimi), plans = listOf(twice.copy(stock = stock))).moments(nine, true, at("2026-12-24T12:00")).first { it.tag.startsWith("stock") }.text
+        assertEquals("Not enough for the next time", told(0.0))
+        assertEquals("Enough for 1 more time", told(1.0))
+        assertEquals("Enough for 5 more days", told(40.0))
+    }
+
+    @Test fun `a weight is compared with the one before it`() {
+        val pet = mimi.id
+        val old = Entry(1, pet, Kind.WEIGHT, day("2026-01-10"), value = 4000.0)
+        val new = Entry(2, pet, Kind.WEIGHT, day("2026-12-10"), value = 5000.0)
+        val library = Library(pets = listOf(mimi), entries = listOf(new, old))
+        assertNull(library.weightBefore(old))
+        assertEquals(old, library.weightBefore(new))
+        // written down later than it was weighed
+        assertEquals(old, library.weightBefore(Entry(0, pet, Kind.WEIGHT, day("2026-06-01"))))
+        assertEquals(new, library.weightBefore(Entry(0, pet, Kind.WEIGHT, day("2026-12-10"))))
+    }
+
     @Test fun `ticked off later than it was done`() {
         val now = at("2026-12-25T14:00")
         val nails = plan("2026-12-20", every = 6, unit = Every.WEEK).copy(fromDone = true)
@@ -357,6 +379,26 @@ class LogicTest {
         assertEquals("1.250,50 €", money(125050, "EUR", german))
         // what the field shows is read again as the same
         for (cents in listOf(1L, 50L, 1250L, 100000L, 123456789L)) assertEquals(cents, readMoney(moneyField(cents, "EUR", german), "EUR"))
+    }
+
+    @Test fun `money with three digits after the point`() {
+        for (cents in listOf(5L, 1250L, 85000L, 1234567L)) assertEquals(cents, readMoney(moneyField(cents, "KWD", german), "KWD"))
+        assertEquals(1250L, readMoney("1.250", "KWD"))
+        assertEquals("with euros they are thousands", 125000L, readMoney("1.250", "EUR"))
+    }
+
+    @Test fun `an axis leaves out the cents, but no thousands`() {
+        assertEquals("1.000 €", moneyShort(100000, "EUR", german))
+        assertEquals("2.000.000 €", moneyShort(200000000, "EUR", german))
+        assertEquals("0 €", moneyShort(0, "EUR", german))
+        assertEquals("0,50 €", moneyShort(50, "EUR", german))
+    }
+
+    @Test fun `what a phone shows in other digits can be read again`() {
+        val egypt = Locale.forLanguageTag("ar-EG-u-nu-arab")
+        assertEquals("٤٫٣٥", number(4.35, 2, egypt))
+        assertEquals(4.35, readNumber("٤٫٣٥")!!, 1e-9)
+        for (cents in listOf(1250L, 100000L)) assertEquals(cents, readMoney(moneyField(cents, "EUR", egypt), "EUR"))
     }
 
     @Test fun `days near and far`() {

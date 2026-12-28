@@ -78,6 +78,8 @@ data class Memory(
     val backupErrorSince: Long = 0,
     /** Up to when everything that was due has been told; epoch seconds of the local time. */
     val toldUntil: Long = 0,
+    /** Reminders that were put off, by their plan, and until when; milliseconds. A phone that is switched off forgets its alarms. */
+    val later: Map<Long, Long> = emptyMap(),
     /** The key for encrypted backups, itself encrypted by one that never leaves the phone's key store. */
     val sealedKey: String = "",
     /** The app opens only with finger, face or PIN. */

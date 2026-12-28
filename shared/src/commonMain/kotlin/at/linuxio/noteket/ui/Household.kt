@@ -30,6 +30,7 @@ import at.linuxio.noteket.logic.full
 import at.linuxio.noteket.logic.left
 import at.linuxio.noteket.logic.minusDays
 import at.linuxio.noteket.logic.money
+import at.linuxio.noteket.logic.moneyShort
 import at.linuxio.noteket.logic.number
 import at.linuxio.noteket.logic.of
 import at.linuxio.noteket.logic.parts
@@ -273,7 +274,7 @@ fun CostsPage() = SubPage("Expenses") {
     Card {
         Text(money(part.total, settings.currency), color = look.text, style = Type.figure)
         Muted(month?.let { "in ${name(it)} $year" } ?: "in $year, tap a month to see it alone")
-        BarChart(all.months.map { (m, sum) -> m.month.short to sum.toDouble() }, { whole(it.toLong(), settings.currency) }, picked = month) { month = it }
+        BarChart(all.months.map { (m, sum) -> m.month.short to sum.toDouble() }, { moneyShort(it.toLong(), settings.currency) }, picked = month) { month = it }
     }
     if (part.kinds.isNotEmpty()) Card(spacing = 2.dp, title = "What for") {
         for ((kind, sum) in part.kinds) CountRow(kind.label, money(sum, settings.currency), sum.toFloat() / part.total) { IconTile(kindIcon(kind), 36.dp) }
@@ -282,6 +283,3 @@ fun CostsPage() = SubPage("Expenses") {
         for ((id, sum) in part.pets) library.pet(id)?.let { one -> CountRow(one.name, money(sum, settings.currency), sum.toFloat() / part.total) { Avatar(one, 36.dp) } }
     }
 }
-
-/** For an axis: without cents. */
-private fun whole(cents: Long, currency: String) = money(cents, currency).replace(Regex("[.,]0+(?=\\D)"), "")

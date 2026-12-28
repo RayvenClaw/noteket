@@ -143,6 +143,28 @@ class ScreenTest {
         see("4,35 kg")
     }
 
+    @Test fun `other notes leave a weight in pounds exactly as it was`() {
+        open(example = true)
+        app.store.settings { it.copy(imperial = true) }
+        val weight = library.entries.first { it.kind == Kind.WEIGHT }
+        go(Page.EntryForm(Kind.WEIGHT, weight.id))
+        type("Notes", "after breakfast")
+        tap("Save")
+        waitFor("the note") { library.entry(weight.id)!!.note == "after breakfast" }
+        assertEquals(weight.value!!, library.entry(weight.id)!!.value!!, 0.0)
+    }
+
+    @Test fun `other notes do not begin a finished plan again`() {
+        open(example = true)
+        val plan = library.plans.first { it.title == "Check-up" }
+        runBlocking { app.repo.save(plan.copy(done = true), listOf(plan.petId)) }
+        go(Page.PlanForm(plan.kind, plan.id))
+        type("Notes", "all was fine")
+        tap("Save")
+        waitFor("the note") { library.plan(plan.id)!!.note == "all was fine" }
+        assertEquals(plan.copy(done = true, note = "all was fine"), library.plan(plan.id))
+    }
+
     @Test fun `weighed on the arm`() {
         open(example = true, Page.EntryForm(Kind.WEIGHT))
         rule.onNode(hasText("Hoppel") and hasClickAction()).performClick()

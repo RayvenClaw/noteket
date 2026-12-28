@@ -28,10 +28,10 @@ import at.linuxio.noteket.logic.moments
 import at.linuxio.noteket.logic.needsForm
 import at.linuxio.noteket.logic.now
 import at.linuxio.noteket.logic.ofWall
-import at.linuxio.noteket.logic.plusHours
 import at.linuxio.noteket.logic.text
 import at.linuxio.noteket.logic.toMillis
 import at.linuxio.noteket.logic.toWall
+import at.linuxio.noteket.logic.turn
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDateTime
 
@@ -77,14 +77,17 @@ class Notices(private val context: Context, private val store: Store) : Reminder
             val tag = shown.tag ?: continue
             if (tag.startsWith("plan-") && open.none { "plan-${it.id}" == tag }) manager.cancel(tag, 0)
         }
+        // what was put off is kept, because the phone may have been switched off meanwhile
+        for ((id, at) in store.memory.value.later) {
+            if (open.any { it.id == id }) setAlarm(at, order(AGAIN, id)) else forget(id)
+        }
         val next = library.coming(toldUntil(now)).firstOrNull()
         val intent = PendingIntent.getBroadcast(context, 0, Intent(context, AlarmReceiver::class.java).setAction(TELL), FLAGS)
         if (next == null) return alarms.cancel(intent)
-        setAlarm(next.at, intent)
+        setAlarm(next.at.toMillis(), intent)
     }
 
-    private fun setAlarm(at: LocalDateTime, intent: PendingIntent) {
-        val millis = at.toMillis()
+    private fun setAlarm(millis: Long, intent: PendingIntent) {
         if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) {
             alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, intent)
         } else {
@@ -97,7 +100,11 @@ class Notices(private val context: Context, private val store: Store) : Reminder
     /** Tells what has become due since the last time, each thing once, and waits for the next. */
     fun tell(library: Library, now: LocalDateTime = LocalDateTime.now()) {
         val due = library.coming(toldUntil(now)).filter { it.at <= now }
-        for (moment in due.associateBy { it.tag }.values) show(library, moment)
+        for (moment in due.associateBy { it.tag }.values) {
+            // the phone may have been off since: what was "today" then may be yesterday by now
+            val plan = library.plan(moment.planId)?.takeIf { moment.tag.startsWith("plan-") }
+            show(library, if (plan == null) moment else moment.copy(text = library.text(plan, now)))
+        }
         told(now)
         schedule(library, now)
     }
@@ -108,8 +115,8 @@ class Notices(private val context: Context, private val store: Store) : Reminder
         FLAGS,
     )
 
-    private fun order(action: String, id: Long) =
-        PendingIntent.getBroadcast(context, 0, Intent(context, AlarmReceiver::class.java).setAction(action).setData("noteket:$id".toUri()), FLAGS)
+    private fun order(action: String, id: Long, turn: String? = null) =
+        PendingIntent.getBroadcast(context, 0, Intent(context, AlarmReceiver::class.java).setAction(action).setData("noteket:$id".toUri()).putExtra(TURN, turn), FLAGS)
 
     fun show(library: Library, moment: Moment) {
         if (!allowed()) return
@@ -133,7 +140,7 @@ class Notices(private val context: Context, private val store: Store) : Reminder
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(NotificationCompat.Builder(context, DUE).setSmallIcon(R.drawable.notification).setColor(0xff0b6e6a.toInt()).setContentTitle("Something is due").build())
         if (reminder) {
-            notice.addAction(0, "Done", if (needsForm(plan.kind)) page(MainActivity.TICK, plan.id) else order(DONE, plan.id))
+            notice.addAction(0, "Done", if (needsForm(plan.kind)) page(MainActivity.TICK, plan.id) else order(DONE, plan.id, plan.turn))
             notice.addAction(0, "In an hour", order(LATER, plan.id))
         }
         notify(moment.tag, notice)
@@ -151,7 +158,15 @@ class Notices(private val context: Context, private val store: Store) : Reminder
 
     fun later(planId: Long) {
         done(planId)
-        setAlarm(LocalDateTime.now().plusHours(1), order(AGAIN, planId))
+        val at = System.currentTimeMillis() + 3600_000L
+        store.memory { it.copy(later = it.later + (planId to at)) }
+        setAlarm(at, order(AGAIN, planId))
+    }
+
+    /** It is not put off any more. */
+    fun forget(planId: Long) {
+        alarms.cancel(order(AGAIN, planId))
+        if (planId in store.memory.value.later) store.memory { it.copy(later = it.later - planId) }
     }
 
     fun again(library: Library, plan: Plan) =
@@ -180,6 +195,8 @@ class Notices(private val context: Context, private val store: Store) : Reminder
         const val DONE = "at.linuxio.noteket.DONE"
         const val LATER = "at.linuxio.noteket.LATER"
         const val AGAIN = "at.linuxio.noteket.AGAIN"
+        /** Which turn of the plan a notification is about. */
+        const val TURN = "turn"
         private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     }
 }
@@ -194,13 +211,16 @@ class AlarmReceiver : BroadcastReceiver() {
             try {
                 val library = app.repo.load()
                 when (intent.action) {
-                    Notices.DONE -> {
-                        id?.let { app.repo.tick(it) }
-                        id?.let(app.notices::done)
+                    Notices.DONE -> if (id != null) {
+                        val done = app.repo.tick(id, turn = intent.getStringExtra(Notices.TURN))
+                        app.notices.done(id)
+                        // that turn was over already; if another one is open, it is said which
+                        if (done == null) app.repo.now().let { new -> new.plan(id)?.takeIf { app.notices.isUp(it) }?.let { app.notices.again(new, it) } }
                     }
                     Notices.LATER -> id?.let(app.notices::later)
-                    Notices.AGAIN -> library.plan(id)?.takeIf { app.notices.isUp(it) }?.let {
-                        app.notices.again(library, it)
+                    Notices.AGAIN -> {
+                        id?.let(app.notices::forget)
+                        library.plan(id)?.takeIf { app.notices.isUp(it) }?.let { app.notices.again(library, it) }
                     }
                     else -> app.notices.tell(library)
                 }
