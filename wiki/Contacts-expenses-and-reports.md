@@ -14,6 +14,8 @@ A contact can be chosen as a pet's vet, and in visits, vaccinations and appointm
 
 Whatever you type as *Cost* in an entry is summed up here, by month, purpose and pet. Tap a month to see it alone, and a pet to see only what it cost.
 
+Below the sum is what that makes a month, and what it was in the year before. For this year both count only up to today. The average begins with the month of your first expense, and appears after two months.
+
 The currency follows your phone at first. You can change it under *Settings, Colour, units and habits*. Amounts are not converted: the numbers stay the same.
 
 ## Report

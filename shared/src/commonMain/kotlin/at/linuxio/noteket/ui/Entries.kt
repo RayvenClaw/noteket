@@ -32,6 +32,7 @@ import at.linuxio.noteket.data.Kind
 import at.linuxio.noteket.data.Measure
 import at.linuxio.noteket.data.Owner
 import at.linuxio.noteket.data.Species
+import at.linuxio.noteket.logic.FEVER
 import at.linuxio.noteket.logic.MANY_BREATHS
 import at.linuxio.noteket.logic.WeightUnit
 import at.linuxio.noteket.logic.appetites
@@ -174,6 +175,8 @@ fun EntryForm(page: Page.EntryForm) {
                 Ask("What did you measure?") { Chips { for (measure in Measure.entries) Chip(measure.label, entry.measure == measure) { entry = entry.copy(measure = measure) } } }
                 if (entry.measure == Measure.OTHER) Field(entry.title, { entry = entry.copy(title = it) }, "What", placeholder = "Ketones")
                 Field(value, { value = it }, parts(entry.measure?.label?.takeIf { entry.measure != Measure.OTHER } ?: "Value", entry.measure?.unit, by = " in ").replace(" in per", " per"), typed = Typed.NUMBER, error = if (value.isNotBlank() && number == null) "Not a number" else null)
+                // above 45 it was not read in °C
+                if (entry.measure == Measure.TEMPERATURE && number != null && number > FEVER && number < 45 && pet?.species in setOf(Species.DOG, Species.CAT)) Notice("More than ${number(FEVER, 1)} °C is high for a dog or a cat. Excitement or a warm day can do that too. Measure again when it has rested, and ask your vet if it stays like that.", Icons.Thermometer)
                 if (entry.measure == Measure.BREATHS) {
                     BreathCounter { value = number(it, 0) }
                     if (number != null && number > MANY_BREATHS && pet?.species in setOf(Species.DOG, Species.CAT)) Notice("More than $MANY_BREATHS a minute while it rests is a lot for a dog or a cat. Count again later, and ask your vet if it stays like that.", Icons.Pulse)

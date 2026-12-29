@@ -11,7 +11,8 @@ Tap **+**, then *Appointment or reminder*.
 * **When**: a day, with a time or for the whole day.
 * **Again**: once, every day, week, month or year, or any number of them, such as every 6 weeks.
 * **Times of the day**: as many as you need, for tablets twice a day.
-* **Last day**: for a treatment that ends.
+* **For how long**: 5, 7, 10 or 14 days with one tap, for what is done every day. The first day counts.
+* **Last day**: for a treatment that ends on another day.
 * **Count from the day it was done**: for things like nails. If you are late once, the next time moves as well. Without it, the next time stays where it was.
 
 Vaccinations, parasite control and vet visits can make their next plan by themselves when you enter them.

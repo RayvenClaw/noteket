@@ -34,7 +34,9 @@ Say how bad it is: mild, moderate or severe. When it is over, tap *It is gone*. 
 
 ## Measurements
 
-Temperature, breaths at rest, heart rate, blood sugar, water drunk, height, length, chest, or something of your own. Each kind gets its own chart on the *Health* page, and several of one day, such as a fever, follow each other by their time.
+Temperature, breaths at rest, heart rate, blood sugar, water drunk, height, length, chest, or something of your own. Each kind gets its own chart on the *Health* page, and several of one day, such as a fever, follow each other by their time. Once they go back further than three months, you can choose to see 3 months, 1 year or all of them.
+
+For dogs and cats the app says so if a temperature is above 39.2 °C. It is a hint to measure again and to ask your vet, not a diagnosis.
 
 ### Counting breaths
 

@@ -44,6 +44,7 @@ import at.linuxio.noteket.logic.usualReminders
 import at.linuxio.noteket.phone.Phone
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.daysUntil
 
 /** What can be planned, in the order one is asked. */
 private val planKinds = listOf(Kind.VET, Kind.MEDICINE, Kind.CARE, Kind.PARASITE, Kind.VACCINE, Kind.WEIGHT, Kind.FOOD, Kind.NOTE)
@@ -67,6 +68,12 @@ fun beforeText(minutes: Int) = when {
     minutes % 60 == 0 -> "${count(minutes / 60, "hour")} before"
     else -> "$minutes minutes before"
 }
+
+/** How many days a treatment usually takes. */
+private val lengths = listOf(5, 7, 10, 14)
+
+/** From the first to the last day, both included. */
+private val Plan.length get() = last?.let { due.daysUntil(it) + 1 }
 
 @Composable
 fun PlanForm(page: Page.PlanForm) {
@@ -151,7 +158,10 @@ fun PlanForm(page: Page.PlanForm) {
         if (plan.kind == Kind.MEDICINE || plan.kind == Kind.PARASITE) Field(plan.dose, { plan = plan.copy(dose = it) }, "How much", placeholder = if (plan.kind == Kind.MEDICINE) "Half a tablet, with food" else "One pipette")
         Heading("When")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            DayField(if (plan.every > 0 && old == null) "First day" else "Day", plan.due, Modifier.weight(1.2f), from = if (old == null) today else null) { if (it != null) plan = plan.copy(due = it) }
+            DayField(if (plan.every > 0 && old == null) "First day" else "Day", plan.due, Modifier.weight(1.2f), from = if (old == null) today else null) { day ->
+                // a length that was chosen stays as long as it is
+                if (day != null) plan = plan.copy(due = day, last = if (old == null && plan.unit == Every.DAY) plan.length.takeIf { it in lengths }?.let { day.plusDays(it - 1L) } ?: plan.last else plan.last)
+            }
             if (plan.every == 0) TimeField("Time", times.firstOrNull(), Modifier.weight(1f), placeholder = "All day") { setTimes(listOfNotNull(it)) }
         }
         Ask("Again") {
@@ -179,6 +189,10 @@ fun PlanForm(page: Page.PlanForm) {
                 TimesChips(times) { setTimes(it) }
             }
             if (times.size < 2) Toggle("Count from the day it was done", plan.fromDone, hint = "If you are late once, the next time moves as well.") { plan = plan.copy(fromDone = it) }
+            // from the next time on it would be wrong: some of the days are over by then
+            if (old == null && plan.unit == Every.DAY) Ask("For how long") {
+                Chips { for (days in lengths) Chip("$days days", plan.length == days) { plan = plan.copy(last = if (plan.length == days) null else plan.due.plusDays(days - 1L)) } }
+            }
             DayField("Last day", plan.last, placeholder = "No end", clearable = true, from = plan.due) { plan = plan.copy(last = it) }
         }
         Heading("Remind me")

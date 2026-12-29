@@ -400,7 +400,13 @@ private fun HealthTab(pet: Pet) = TabPage {
             (if (measure == Measure.OTHER) some.groupBy { it.title } else mapOf(measure.label to some)).map { (title, series) -> Triple(measure, title, series.asReversed().map { Point(it.date, it.value!!, it.time) }) }
         }
     }
-    for ((measure, title, points) in charts) {
+    var range by rememberSaveable { mutableStateOf(2) }
+    val from = listOf(today.minusMonths(3), today.minusYears(1), null)[range]
+    // nothing to choose as long as everything fits into the shortest
+    val long = charts.any { (_, _, points) -> points.size > 2 && points.first().day < today.minusMonths(3) }
+    if (long) Segments(listOf("3 months", "1 year", "All"), range) { range = it }
+    for ((measure, title, every) in charts) {
+        val points = remember(every, from, long) { if (from == null || !long) every else every.filter { it.day >= from }.ifEmpty { every.takeLast(1) } }
         Card(title = title.ifBlank { "Measurement" }) {
             LineChart(points, { "${number(it, 1)} ${measure.unit}".trim() }, height = 150.dp)
         }

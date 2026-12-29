@@ -311,6 +311,73 @@ class ScreenTest {
         assertEquals(40.0, library.entries.first { it.measure == Measure.BREATHS }.value!!, 1.0)
     }
 
+    @Test fun `a treatment of seven days`() {
+        open(example = true)
+        go(Page.PlanForm(Kind.MEDICINE, petId = library.pets.first { it.name == "Mimi" }.id))
+        type("Which medicine", "Antibiotic")
+        tap("7 days")
+        shot("61b-treatment")
+        // the length stays when it begins another day
+        rule.onNodeWithContentDescription("First day").performScrollTo().performClick()
+        press("Saturday, 26 Dec 2026")
+        tap("Choose")
+        tap("Save")
+        waitFor("the plan") { library.plans.any { it.title == "Antibiotic" } }
+        library.plans.first { it.title == "Antibiotic" }.let {
+            assertEquals(LocalDate.of(2026, 12, 26), it.due)
+            assertEquals(LocalDate.of(2027, 1, 1), it.last)
+        }
+    }
+
+    @Test fun `a fever is pointed out, for a dog and a cat`() {
+        open(example = true)
+        for ((name, high) in listOf("Rex" to true, "Hoppel" to false)) {
+            go(Page.EntryForm(Kind.MEASURE, petId = library.pets.first { it.name == name }.id))
+            tap("Temperature")
+            type("Temperature in °C", "39.2")
+            rule.onNodeWithText("is high for a dog or a cat", substring = true).assertDoesNotExist()
+            type("Temperature in °C", "39.6")
+            rule.onAllNodesWithText("is high for a dog or a cat", substring = true).assertCountEquals(if (high) 1 else 0)
+            if (high) shot("5g-fever")
+        }
+    }
+
+    @Test fun `measurements of a time that can be chosen`() {
+        open(example = true)
+        val mimi = library.pets.first { it.name == "Mimi" }.id
+        go(Page.OnePet(mimi, 3))
+        see("Breaths at rest")
+        rule.onNodeWithText("3 months").assertDoesNotExist()
+        runBlocking { for (days in listOf(500L, 200L)) app.repo.save(Entry(kind = Kind.MEASURE, measure = Measure.BREATHS, value = 55.0, date = LocalDate.of(2026, 12, 25).minusDays(days)), listOf(mimi), emptyList()) }
+        see("3 months")
+        rule.onNodeWithContentDescription("From 55 per minute", substring = true).assertExists()
+        tap("3 months")
+        rule.onNodeWithContentDescription("From 55 per minute", substring = true).assertDoesNotExist()
+        shot("33b-measurements")
+    }
+
+    @Test fun `expenses beside those of the year before`() {
+        open(example = true)
+        runBlocking { for (day in listOf(LocalDate.of(2025, 12, 1), LocalDate.of(2025, 12, 30))) app.repo.save(Entry(kind = Kind.VET, date = day, cost = 12300), listOf(library.pets.first().id), emptyList()) }
+        go(Page.Costs)
+        see("By this day in 2025 it was 123")
+        shot("65b-costs-before")
+        tap("2025")
+        see("in 2025, tap a month")
+        rule.onNodeWithText("in 2024", substring = true, ignoreCase = true).assertDoesNotExist()
+    }
+
+    @Test fun `a picture is taken out of a form also beside the small sign`() {
+        open(example = true)
+        go(Page.EntryForm(Kind.NOTE, id = library.entries.first { it.title == "First snow" }.id))
+        rule.onAllNodesWithContentDescription("Remove picture").assertCountEquals(2)
+        rule.onAllNodesWithContentDescription("Remove picture").onFirst().performScrollTo()
+        shot("5a-pictures")
+        rule.onAllNodesWithContentDescription("Remove picture").onFirst().performTouchInput { click(androidx.compose.ui.geometry.Offset(width * 0.3f, height * 0.7f)) }
+        rule.waitForIdle()
+        rule.onAllNodesWithContentDescription("Remove picture").assertCountEquals(1)
+    }
+
     @Test fun `how often a symptom came, and when the next heat is likely`() {
         open(example = true)
         val rex = library.pets.first { it.name == "Rex" }.id
@@ -1217,7 +1284,7 @@ class ScreenTest {
         go(Page.Foods); see("runs out"); shot("62-foods$suffix")
         go(Page.Vets); see("Animal clinic"); shot("63-vets$suffix")
         go(Page.VetForm(library.vets.first().id)); shot("64-vet$suffix")
-        go(Page.Costs); see("What for"); shot("65-costs$suffix")
+        go(Page.Costs); see("What for"); see("a month"); shot("65-costs$suffix")
         go(Page.Report(mimi)); see("What is in it"); shot("66-report$suffix")
         go(Page.Viewer(library.attachments.map { it.file }.distinct())); shot("67-viewer$suffix")
         go(Page.Setup); see("Reminders"); shot("70-settings$suffix")

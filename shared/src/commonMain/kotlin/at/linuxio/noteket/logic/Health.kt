@@ -16,6 +16,9 @@ import kotlinx.datetime.yearMonth
 /** Dogs and cats at rest breathe 15 to 30 times a minute. */
 const val MANY_BREATHS = 30
 
+/** Above this a dog or a cat has a fever, in °C: 38.1 to 39.2 is normal for a cat, 37.5 to 39.2 for a dog (MSD Veterinary Manual). */
+const val FEVER = 39.2
+
 /** For how long breaths are counted, in milliseconds. */
 const val COUNTING = 30_000L
 
