@@ -22,7 +22,7 @@ data class Hits(
  * All texts in the form they are compared in. Making it takes a moment with many entries, so it is made once for each state
  * of the library, in the background; asking it is quick enough for every letter that is typed.
  */
-class SearchIndex(private val library: Library) {
+class SearchIndex(private val library: Library, imperial: Boolean = false) {
     private val days = HashMap<Long, String>()
 
     private fun text(vararg all: Any?) = plain(all.filterNotNull().joinToString(" "))
@@ -34,7 +34,7 @@ class SearchIndex(private val library: Library) {
     private val entries = library.entries.map {
         // a day has several entries, and writing it out is the slowest part
         val day = days.getOrPut(it.date.toEpochDays().toLong()) { "${it.date.text()} ${it.date.month()}" }
-        it to text(it.kind.label, it.heading(), it.note, it.dose, it.batch, it.diagnosis, it.treatment, it.fact(library), library.pet(it.petId)?.name, library.vet(it.vetId)?.name, day)
+        it to text(it.kind.label, it.heading(imperial), it.note, it.dose, it.batch, it.diagnosis, it.treatment, it.fact(library), library.pet(it.petId)?.name, library.vet(it.vetId)?.name, day)
     }
 
     /** Every word must be somewhere in it. Without a word everything is found. */

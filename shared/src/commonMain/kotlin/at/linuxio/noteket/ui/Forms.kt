@@ -166,7 +166,8 @@ fun PetForm(id: Long) {
             fun change(y: String, m: String) {
                 years = y.filter(Char::isDigit).take(3)
                 months = m.filter(Char::isDigit).take(2)
-                val sum = (years.toLongOrNull() ?: 0) * 12 + (months.toLongOrNull() ?: 0)
+                // older than any pet: a finger that slipped
+                val sum = ((years.toLongOrNull() ?: 0) * 12 + (months.toLongOrNull() ?: 0)).coerceAtMost(200 * 12)
                 pet = if (years.isEmpty() && months.isEmpty()) pet.copy(birthday = null, birthdayGuess = false) else pet.copy(birthday = today.minusMonths(sum), birthdayGuess = true)
             }
             Field(years, { change(it, months) }, "Years", Modifier.weight(1f), typed = Typed.NUMBER, now = true)

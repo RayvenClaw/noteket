@@ -22,6 +22,7 @@ import at.linuxio.noteket.data.Library
 import at.linuxio.noteket.data.Plan
 import at.linuxio.noteket.data.Store
 import at.linuxio.noteket.logic.Moment
+import at.linuxio.noteket.logic.current
 import at.linuxio.noteket.logic.headline
 import at.linuxio.noteket.logic.isUp
 import at.linuxio.noteket.logic.moments
@@ -30,6 +31,7 @@ import at.linuxio.noteket.logic.now
 import at.linuxio.noteket.logic.ofWall
 import at.linuxio.noteket.logic.text
 import at.linuxio.noteket.logic.toMillis
+import at.linuxio.noteket.logic.told
 import at.linuxio.noteket.logic.toWall
 import at.linuxio.noteket.logic.turn
 import kotlinx.coroutines.launch
@@ -103,7 +105,7 @@ class Notices(private val context: Context, private val store: Store) : Reminder
         for (moment in due.associateBy { it.tag }.values) {
             // the phone may have been off since: what was "today" then may be yesterday by now
             val plan = library.plan(moment.planId)?.takeIf { moment.tag.startsWith("plan-") }
-            show(library, if (plan == null) moment else moment.copy(text = library.text(plan, now)))
+            show(library, if (plan == null) moment else plan.told(moment, now).let { moment.copy(text = library.text(it, now, plan), turn = it.turn) })
         }
         told(now)
         schedule(library, now)
@@ -140,7 +142,7 @@ class Notices(private val context: Context, private val store: Store) : Reminder
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(NotificationCompat.Builder(context, DUE).setSmallIcon(R.drawable.notification).setColor(0xff0b6e6a.toInt()).setContentTitle("Something is due").build())
         if (reminder) {
-            notice.addAction(0, "Done", if (needsForm(plan.kind)) page(MainActivity.TICK, plan.id) else order(DONE, plan.id, plan.turn))
+            notice.addAction(0, "Done", if (needsForm(plan.kind)) page(MainActivity.TICK, plan.id) else order(DONE, plan.id, moment.turn ?: plan.turn))
             notice.addAction(0, "In an hour", order(LATER, plan.id))
         }
         notify(moment.tag, notice)
@@ -169,8 +171,10 @@ class Notices(private val context: Context, private val store: Store) : Reminder
         if (planId in store.memory.value.later) store.memory { it.copy(later = it.later - planId) }
     }
 
-    fun again(library: Library, plan: Plan) =
-        show(library, Moment(LocalDateTime.now(), "plan-${plan.id}", library.headline(plan), library.text(plan, LocalDateTime.now()), plan.petId, plan.id))
+    fun again(library: Library, plan: Plan, now: LocalDateTime = LocalDateTime.now()) {
+        val turn = plan.current(now)
+        show(library, Moment(now, "plan-${plan.id}", library.headline(plan), library.text(turn, now, plan), plan.petId, plan.id, turn.turn))
+    }
 
     /** Only after some days: a card may just have been taken out. */
     fun backupTrouble() {

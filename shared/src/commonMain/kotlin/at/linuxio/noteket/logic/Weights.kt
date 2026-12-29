@@ -25,16 +25,16 @@ enum class WeightUnit(val label: String, val grams: Double) {
     }
 }
 
-/** "4.35 kg", "820 g". */
+/** "4.35 kg", "820 g", and "34.6 g": of a budgie half a gram counts. */
 fun weight(grams: Double, imperial: Boolean = false, locale: Locale = phoneLocale()): String {
     val unit = WeightUnit.fitting(grams, imperial)
-    return number(grams / unit.grams, if (unit == WeightUnit.GRAM) 0 else if (unit == WeightUnit.OUNCES) 1 else 2, locale) + " " + unit.label
+    return number(grams / unit.grams, if (unit == WeightUnit.GRAM) (if (grams < 100) 1 else 0) else if (unit == WeightUnit.OUNCES) 1 else 2, locale) + " " + unit.label
 }
 
 /** A difference, always with its sign: "+120 g", "−0.4 kg". It is told in the unit of the weight itself if that says enough. */
 fun weightChange(grams: Double, imperial: Boolean = false, locale: Locale = phoneLocale()): String {
     val size = abs(grams)
-    val sign = if (size < 0.5) "±" else if (grams > 0) "+" else "−"
+    val sign = if (size < if (imperial) OUNCE / 20 else 0.05) "±" else if (grams > 0) "+" else "−"
     return sign + weight(size, imperial, locale)
 }
 
@@ -62,8 +62,8 @@ fun Library.trend(pet: Pet, today: LocalDate): Trend? {
 
 /**
  * A pet that gets lighter without a diet is the sign of many illnesses, and it is easily missed when one sees it every day.
- * So 5 % within about a month and 10 % within about a quarter are told; a pet that shall lose weight is left alone until it
- * weighs too little.
+ * So 5 % within about a month and 10 % within about a quarter are told. A pet that shall lose weight is left alone as long as
+ * it does: only what it loses once it weighs no more than it should counts.
  */
 private fun concern(pet: Pet, all: List<Entry>, today: LocalDate): String? {
     val latest = all.last()
@@ -71,10 +71,9 @@ private fun concern(pet: Pet, all: List<Entry>, today: LocalDate): String? {
     val min = pet.weightMin
     val max = pet.weightMax
     if (min != null && now < min) return "Below its target weight"
-    val shallLose = max != null && all.any { it.value!! > max }
-    if (!shallLose && daysBetween(latest.date, today) <= 45) {
+    if (daysBetween(latest.date, today) <= 45) {
         for ((days, share) in listOf(40L to 5.0, 100L to 10.0)) {
-            val most = all.filter { it.date < latest.date && daysBetween(it.date, latest.date) <= days }.maxByOrNull { it.value!! } ?: continue
+            val most = all.filter { it.date < latest.date && daysBetween(it.date, latest.date) <= days && (max == null || it.value!! <= max) }.maxByOrNull { it.value!! } ?: continue
             val lost = (1 - now / most.value!!) * 100
             if (lost >= share) return "Lost ${number(lost, 0)} % since ${most.date.text()}. Worth asking a vet."
         }

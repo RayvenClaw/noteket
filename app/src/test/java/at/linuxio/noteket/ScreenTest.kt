@@ -206,6 +206,37 @@ class ScreenTest {
         assertEquals(plan, library.plan(plan.id))
     }
 
+    @Test fun `a new tablet for the morning does not begin with being late`() {
+        open(example = true, Page.PlanForm(Kind.MEDICINE))
+        tap("Mimi")
+        type("Which medicine", "Antibiotic")
+        tap("Mornings")
+        tap("Save")
+        waitFor("the plan") { library.plans.any { it.title == "Antibiotic" } }
+        // it is half past two
+        assertEquals(LocalDate.of(2026, 12, 26) to LocalTime.of(8, 0), library.plans.first { it.title == "Antibiotic" }.let { it.due to it.dueTime })
+    }
+
+    @Test fun `several measurements of one day follow each other`() {
+        open(example = true)
+        val pet = library.pets.first { it.name == "Mimi" }.id
+        runBlocking {
+            for ((hour, value) in listOf(8 to 39.9, 13 to 39.4, 19 to 38.6)) app.repo.save(
+                Entry(kind = Kind.MEASURE, measure = Measure.TEMPERATURE, date = LocalDate.of(2026, 12, 24), time = LocalTime.of(hour, 0), value = value), listOf(pet), emptyList(), null, Example.now,
+            )
+        }
+        go(Page.OnePet(pet, 3))
+        rule.onNodeWithText("Add a measurement").performScrollTo()
+        see("38,6 °C")
+        see("24 Dec 2026  ·  19:00")
+        shot("14b-fever")
+        // and an axis with round numbers in pounds
+        app.store.settings { it.copy(imperial = true) }
+        go(Page.OnePet(library.pets.first { it.name == "Rex" }.id, 2))
+        see("63,71 lb")
+        shot("14c-pounds")
+    }
+
     @Test fun `another package of a medicine`() {
         open(example = true)
         see("Running low")
@@ -520,6 +551,15 @@ class ScreenTest {
         waitFor("the pet") { library.pets.isNotEmpty() }
         assertEquals(LocalDate.of(2023, 6, 25) to true, library.pets.single().let { it.birthday to it.birthdayGuess })
         see("about 3 years 6 months")
+        // a finger that slipped must not make a day that no backup may hold
+        go(Page.PetForm())
+        type("Name", "Methuselah")
+        tap("I only know how old it is")
+        type("Years", "999")
+        tap("Save")
+        waitFor("the pet") { library.pets.size == 2 }
+        assertEquals(null, at.linuxio.noteket.backup.Archive.flaw(library))
+        assertEquals(1826, library.pets.last().birthday!!.year)
     }
 
     @Test fun `a face in the circle`() {

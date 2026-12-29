@@ -1,6 +1,7 @@
 package at.linuxio.noteket.data
 
 import at.linuxio.noteket.logic.advance
+import at.linuxio.noteket.logic.at
 import at.linuxio.noteket.logic.heading
 import at.linuxio.noteket.logic.headline
 import at.linuxio.noteket.logic.minusDays
@@ -196,8 +197,12 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
         val plan = from ?: all.plans.firstOrNull {
             it.petId == entry.petId && it.kind == entry.kind && !it.done && plain(it.name) == plain(entry.title.ifBlank { entry.kind.label })
         }
+        // what was given long ago and is written down only now does not move what was planned after a later one
+        if (from == null && plan != null && entry.kind != Kind.VET && all.entriesOf(entry.petId).any { it.kind == entry.kind && it.date > entry.date && plain(it.title) == plain(entry.title) }) return plan.id
+        // a check-up every year goes on every year, only from another day
+        val every = if (again.every > 0) again.every else plan?.every ?: 0
         val new = (plan ?: Plan(petId = entry.petId, kind = entry.kind, title = entry.title, dose = entry.dose, vetId = entry.vetId, before = usualReminders(entry.kind)))
-            .copy(due = again.due, dueTime = again.time, times = emptyList(), anchor = again.due, every = again.every, unit = again.unit, fromDone = again.every > 0, done = false, paused = false)
+            .copy(due = again.due, dueTime = again.time, times = emptyList(), anchor = again.due, every = every, unit = if (again.every > 0 || plan == null) again.unit else plan.unit, fromDone = again.every > 0 || every > 0 && plan?.fromDone == true, done = false, paused = false)
         return rowId(tables.put(new), new.id)
     }
 
@@ -220,18 +225,20 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
     }
 
     /**
-     * Done, today or on a [day] before: it becomes an entry, and the plan goes on. With a [turn] only as long as that one is
-     * still the next, so that a second tap on the same reminder does not count for the tablet after it.
+     * Done, today or on a [day] before: it becomes an entry, and the plan goes on. With a [turn] it is that one, and what
+     * was still open before it is left out; but only as long as it is not over, so that a second tap on the same reminder
+     * does not count for the tablet after it.
      */
     suspend fun tick(planId: Long, now: LocalDateTime = LocalDateTime.now(), day: LocalDate = now.toLocalDate(), turn: String? = null): Undo? = change { all ->
-        val plan = all.plan(planId)?.takeIf { !it.done && (turn == null || it.turn == turn) } ?: return@change null
+        val old = all.plan(planId)?.takeIf { !it.done } ?: return@change null
+        val plan = (if (turn == null) old else old.at(turn)) ?: return@change null
         val entry = Entry(
             petId = plan.petId, kind = plan.kind, date = day, time = if (day == now.toLocalDate()) now.toLocalTime().minute() else plan.dueTime,
             title = plan.title, dose = plan.dose, vetId = plan.vetId, planId = plan.id,
         )
         val id = tables.put(entry)
         tables.put(plan.tick(day, now))
-        undo(added = Library(entries = listOf(entry.copy(id = id))), old = Library(plans = listOf(plan)))
+        undo(added = Library(entries = listOf(entry.copy(id = id))), old = Library(plans = listOf(old)))
     }
 
     /** Another package of a medicine: what was left counts as well. */
@@ -244,7 +251,7 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
     /** Left out this time. */
     suspend fun skip(planId: Long, now: LocalDateTime = LocalDateTime.now()): Undo? = change { all ->
         val plan = all.plan(planId)?.takeIf { !it.done } ?: return@change null
-        tables.put(plan.advance(now))
+        tables.put(plan.advance(now, skipped = true))
         undo(old = Library(plans = listOf(plan)))
     }
 

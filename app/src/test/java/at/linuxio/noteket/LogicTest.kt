@@ -127,6 +127,21 @@ class LogicTest {
         assertEquals(day("2027-02-05"), next.anchor)
     }
 
+    @Test fun `leaving out the one of tomorrow does not lead to tomorrow again`() {
+        val daily = plan("2026-12-26").copy(fromDone = true)
+        assertEquals(day("2026-12-27"), daily.advance(at("2026-12-25T12:00"), skipped = true).due)
+        // done a day early is another thing
+        assertEquals(day("2026-12-26"), daily.advance(at("2026-12-25T12:00")).due)
+        // late, it counts from today
+        assertEquals(day("2027-01-01"), plan("2026-12-20", every = 7).copy(fromDone = true).advance(at("2026-12-25T12:00"), skipped = true).due)
+    }
+
+    @Test fun `what was put off beyond its last day is still in the calendar`() {
+        val plan = plan("2026-12-24").copy(last = day("2026-12-25"))
+        assertEquals(listOf(day("2026-12-24"), day("2026-12-25")), plan.days(day("2026-12-01"), day("2026-12-31")))
+        assertEquals(listOf(day("2026-12-28")), plan.copy(due = day("2026-12-28")).days(day("2026-12-01"), day("2026-12-31")))
+    }
+
     @Test fun `it ends after its last day`() {
         val plan = plan("2026-12-24").copy(last = day("2026-12-25"))
         val next = plan.advance(at("2026-12-24T12:00"))
@@ -289,6 +304,42 @@ class LogicTest {
         assertEquals(listOf(at("2026-12-25T21:00"), at("2026-12-25T22:00"), at("2026-12-25T23:00")), plan.moments(nine).filter { it.toLocalDate() == day("2026-12-25") })
     }
 
+    @Test fun `the tablet of this evening is told, also if nobody has ticked off the one of this morning`() {
+        val plan = plan("2026-12-25", "08:00").copy(times = listOf(clock("08:00"), clock("20:00")))
+        val library = Library(pets = listOf(mimi), plans = listOf(plan))
+        val all = library.moments(nine, true, at("2026-12-25T07:00"))
+        assertEquals(listOf("2026-12-25T08:00", "2026-12-25T20:00", "2026-12-26T08:00", "2026-12-26T20:00").map(::at), all.take(4).map { it.at })
+        assertEquals("Today at 08:00", all[0].text)
+        assertEquals("Today at 20:00  ·  open since today at 08:00", all[1].text)
+        assertEquals("Today at 08:00  ·  open since yesterday at 08:00", all[2].text)
+        assertEquals(listOf(false, true, true), all.take(3).map { it.ahead })
+        assertEquals(9, all.size)
+        // and it does not fall silent after some days
+        assertEquals(at("2027-02-01T20:00"), library.moments(nine, true, at("2027-02-01T12:00")).first().at)
+        // but it ends when the treatment does
+        val short = library.copy(plans = listOf(plan.copy(last = day("2026-12-26"))))
+        assertEquals(at("2026-12-29T09:00"), short.moments(nine, true, at("2026-12-25T07:00")).last().at)
+        assertTrue(short.moments(nine, true, at("2026-12-29T09:00")).isEmpty())
+    }
+
+    @Test fun `one that comes every week is told on the days after, until the next one`() {
+        val library = Library(pets = listOf(mimi), plans = listOf(plan("2026-12-21", every = 2)))
+        assertEquals(listOf("2026-12-21T09:00", "2026-12-22T09:00", "2026-12-23T09:00", "2026-12-24T09:00").map(::at), library.moments(nine, true, at("2026-12-20T12:00")).take(4).map { it.at })
+        // when the next one is due depends on when this one is done
+        val nails = plan("2026-12-21", every = 6, unit = Every.WEEK).copy(fromDone = true)
+        assertEquals(4, Library(pets = listOf(mimi), plans = listOf(nails)).moments(nine, true, at("2026-12-20T12:00")).size)
+    }
+
+    @Test fun `a turn is found by its name as long as it is not over`() {
+        val plan = plan("2026-12-25", "08:00").copy(times = listOf(clock("08:00"), clock("20:00")))
+        assertEquals(plan, plan.at("2026-12-25 08:00"))
+        assertEquals(day("2026-12-27") to clock("20:00"), plan.at("2026-12-27 20:00")!!.let { it.due to it.dueTime })
+        assertNull(plan.at("2026-12-24 20:00"))
+        assertNull(plan.at("2026-12-27 21:00"))
+        assertEquals(day("2026-12-28") to clock("08:00"), plan.current(at("2026-12-28T12:00")).let { it.due to it.dueTime })
+        assertEquals(plan, plan.current(at("2026-12-20T12:00")))
+    }
+
     @Test fun `birthdays and food are told as well`() {
         val pet = mimi.copy(birthday = day("2020-12-27"))
         val food = Food(id = 5, name = "Crunchies", stock = 1000.0, stockDay = day("2026-12-25"), warn = 5)
@@ -312,6 +363,10 @@ class LogicTest {
         assertEquals("+120 g", weightChange(120.0, locale = german))
         assertEquals("−1,2 kg", weightChange(-1200.0, locale = german))
         assertEquals("±0 g", weightChange(0.0, locale = german))
+        // a budgie
+        assertEquals("34,6 g", weight(34.6, locale = german))
+        assertEquals("+0,4 g", weightChange(0.4, locale = german))
+        assertEquals("±0 oz", weightChange(1.0, imperial = true, locale = Locale.US))
     }
 
     private fun weights(vararg all: Pair<String, Double>) = all.mapIndexed { i, (date, grams) -> Entry(id = i + 1L, petId = 1, kind = Kind.WEIGHT, date = day(date), value = grams) }
@@ -328,6 +383,8 @@ class LogicTest {
         assertEquals("Above its target weight", concern(fat, "2026-12-01" to 6000.0, "2026-12-24" to 5500.0))
         assertNull(concern(fat, "2026-12-01" to 5500.0, "2026-12-24" to 4900.0))
         assertEquals("Below its target weight", concern(fat, "2026-12-24" to 3900.0))
+        // that it was too heavy once does not hide that it is ill now
+        assertTrue(concern(fat, "2020-12-01" to 5500.0, "2026-12-01" to 4800.0, "2026-12-24" to 4400.0)!!.startsWith("Lost 8 %"))
         // an old one says nothing about today
         assertNull(concern(mimi, "2025-12-01" to 4000.0, "2025-12-24" to 3700.0))
         assertNull(Library(pets = listOf(mimi)).trend(mimi, today))
@@ -431,6 +488,10 @@ class LogicTest {
         assertEquals(listOf(1L), index.find("zahn december").entries.map { it.id })
         assertEquals(2, index.find("  ").entries.size)
         assertTrue(index.find("nothing").nothing)
+        // a weight as it is shown
+        val weighed = Library(pets = listOf(mimi), entries = listOf(Entry(1, 1, Kind.WEIGHT, day("2026-12-01"), value = 4535.9237)))
+        assertEquals(1, SearchIndex(weighed, imperial = true).find("10 lb").entries.size)
+        assertEquals(0, SearchIndex(weighed).find("10 lb").entries.size)
     }
 
     @Test fun `search finds more than entries`() {

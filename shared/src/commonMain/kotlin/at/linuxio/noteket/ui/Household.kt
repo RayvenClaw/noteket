@@ -146,7 +146,7 @@ fun FoodForm(id: Long, petId: Long) {
             Card {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Avatar(pet, 36.dp)
-                    Toggle(pet.name, diet != null, Modifier.weight(1f)) { on -> diets = if (on) diets + Diet(petId = pet.id, since = today) else diets.filter { it.petId != pet.id } }
+                    Toggle(pet.name, diet != null, Modifier.weight(1f)) { on -> diets = if (on) diets + (had.firstOrNull { it.petId == pet.id } ?: Diet(petId = pet.id, since = today)) else diets.filter { it.petId != pet.id } }
                 }
                 if (diet != null) {
                     fun change(new: Diet) { diets = diets.map { if (it.petId == pet.id) new else it } }

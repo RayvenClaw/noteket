@@ -157,7 +157,7 @@ object Archive {
         }
         return when {
             library.fileNames().any { !Files.isName(it) } -> "it names a file that is none of this app's"
-            days.any { it != null && it.year !in 1800..9999 } -> "it has an impossible day"
+            days.any { it != null && it.year !in 1000..9999 } -> "it has an impossible day"
             numbers.any { it != null && (!it.isFinite() || it < 0 || it > 1e12) } -> "it has an impossible number"
             library.plans.any { it.every !in 0..999 || it.before.size > 100 || it.times.size > 1440 || it.before.any { m -> m !in 0..525_600 } } -> "it has an impossible plan"
             library.foods.any { (it.warn ?: 0) !in 0..365 } -> "it has an impossible food"

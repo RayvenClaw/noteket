@@ -31,12 +31,15 @@ import androidx.compose.ui.unit.dp
 import at.linuxio.noteket.logic.daysBetween
 import at.linuxio.noteket.logic.inYear
 import at.linuxio.noteket.logic.inYears
+import at.linuxio.noteket.logic.parts
 import at.linuxio.noteket.logic.scale
 import at.linuxio.noteket.logic.text
 import kotlin.math.abs
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 
-data class Point(val day: LocalDate, val value: Double)
+/** Without a [time] it lies where its day begins. */
+data class Point(val day: LocalDate, val value: Double, val time: LocalTime? = null)
 
 /**
  * How one thing went over time. One series, so its name is the title above it. A finger on it reads single values; all
@@ -49,9 +52,14 @@ fun LineChart(points: List<Point>, text: (Double) -> String, modifier: Modifier 
     val measurer = rememberTextMeasurer()
     var picked by remember(points) { mutableStateOf<Int?>(null) }
     val first = points.first().day
-    val span = daysBetween(first, points.last().day).coerceAtLeast(1).toFloat()
-    // where each of them lies between the first and the last day, from 0 to 1
-    val shares = remember(points) { points.map { daysBetween(first, it.day) / span } }
+    val last = points.last().day
+    // where each of them lies between the first and the last one, from 0 to 1; without times those of one day lie side by side
+    val shares = remember(points) {
+        fun at(point: Point) = daysBetween(first, point.day) + (point.time?.toSecondOfDay() ?: 0) / 86_400f
+        val start = at(points.first())
+        val span = at(points.last()) - start
+        points.mapIndexed { i, point -> if (span > 0) (at(point) - start) / span else i / points.lastIndex.coerceAtLeast(1).toFloat() }
+    }
     val low = minOf(remember(points) { points.minOf { it.value } }, band?.start ?: Double.MAX_VALUE)
     val high = maxOf(remember(points) { points.maxOf { it.value } }, band?.endInclusive ?: -Double.MAX_VALUE)
     val scale = remember(low, high) { scale(low, high, if (bare) 2 else 4) }
@@ -62,7 +70,7 @@ fun LineChart(points: List<Point>, text: (Double) -> String, modifier: Modifier 
         if (!bare) {
             val shown = points[picked ?: points.lastIndex]
             Text(text(shown.value), color = look.text, style = Type.figure)
-            Muted(shown.day.text(), Modifier.padding(bottom = 10.dp))
+            Muted(parts(shown.day.text(), shown.time?.text()), Modifier.padding(bottom = 10.dp))
         }
         val touch = if (bare) Modifier else Modifier.pointerInput(points) {
             fun pick(x: Float) {
@@ -97,9 +105,12 @@ fun LineChart(points: List<Point>, text: (Double) -> String, modifier: Modifier 
                 drawText(label, topLeft = Offset(left - 8.dp.toPx() - label.size.width, y(value) - label.size.height / 2f))
             }
             if (!bare) {
-                fun name(day: LocalDate) = if (span > 300) day.inYears() else day.inYear()
-                val a = measurer.measure(name(points.first().day), style)
-                val b = measurer.measure(name(points.last().day), style)
+                // of a single day the hours say more
+                val hours = first == last && points.size > 1
+                val years = daysBetween(first, last) > 300
+                fun name(point: Point) = (if (hours) point.time?.text() else null) ?: if (years) point.day.inYears() else point.day.inYear()
+                val a = measurer.measure(name(points.first()), style)
+                val b = measurer.measure(name(points.last()), style)
                 if (points.size > 1) {
                     drawText(a, topLeft = Offset(left, size.height - a.size.height))
                     drawText(b, topLeft = Offset(right - b.size.width, size.height - b.size.height))

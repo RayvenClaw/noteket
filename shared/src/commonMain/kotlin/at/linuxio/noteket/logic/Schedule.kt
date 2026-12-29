@@ -53,10 +53,31 @@ private fun Plan.turnAfter(turn: Turn): Turn? {
 }
 
 /**
- * The plan after it was done, or left out, at [now]. Whoever comes back after a week does not have to tick off every day
- * of it: it goes on with the latest turn that has come already, or else with the next one.
+ * The same at the turn after this one, as if nobody had done anything; null if this is the last one, or if the next one
+ * depends on when this one is done.
  */
-fun Plan.advance(now: LocalDateTime): Plan {
+fun Plan.following(): Plan? {
+    if (every <= 0) return null
+    val turn = turnAfter(Turn(due, dueTime)) ?: return null
+    if (fromDone && turn.day != due || last != null && turn.day > last) return null
+    return copy(due = turn.day, dueTime = turn.time)
+}
+
+/** This turn and all that follow it. */
+fun Plan.turns(): Sequence<Plan> = generateSequence(this, Plan::following)
+
+/** At the latest turn that has come already: of a tablet that was not ticked off for days, the one of today. */
+fun Plan.current(now: LocalDateTime): Plan = turns().drop(1).takeWhile { !Turn(it.due, it.dueTime).after(now) }.lastOrNull() ?: this
+
+/** At that [turn]; null if it is over, or never was one. */
+fun Plan.at(turn: String): Plan? = turns().takeWhile { it.turn <= turn }.lastOrNull()?.takeIf { it.turn == turn }
+
+/**
+ * The plan after it was done, or left out, at [now]. Whoever comes back after a week does not have to tick off every day
+ * of it: it goes on with the latest turn that has come already, or else with the next one. One that is [skipped] before its
+ * day has come counts from that day, or else leaving out the one of tomorrow would lead to tomorrow again.
+ */
+fun Plan.advance(now: LocalDateTime, skipped: Boolean = false): Plan {
     if (every <= 0) return copy(done = true)
     val today = now.toLocalDate()
     val next: Turn
@@ -64,7 +85,7 @@ fun Plan.advance(now: LocalDateTime): Plan {
     val time = dueTime
     val laterToday = if (time == null) null else clocks.firstOrNull { it != null && it > time }
     if (fromDone && laterToday == null) {
-        next = Turn(today.plus(every.toLong(), unit.chrono), clocks.first())
+        next = Turn((if (skipped) maxOf(today, due) else today).plus(every.toLong(), unit.chrono), clocks.first())
         start = next.day
     } else {
         var turn = turnAfter(Turn(due, dueTime))!!
@@ -155,7 +176,9 @@ fun Plan.rhythm(): String {
 fun Plan.days(from: LocalDate, to: LocalDate): List<LocalDate> {
     if (!open || due > to) return emptyList()
     val all = mutableListOf<LocalDate>()
-    var day: LocalDate? = due
+    // it may have been put off beyond its last day
+    if (due >= from) all += due
+    var day = dayAfter(due)
     while (day != null && day <= to && (last == null || day <= last)) {
         if (day >= from) all += day
         day = dayAfter(day)

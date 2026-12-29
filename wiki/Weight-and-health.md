@@ -18,11 +18,11 @@ Pets hide it well when they are ill, and a falling weight is often the first sig
 * It has lost 10 % or more within 100 days.
 * It weighs less than its target, or more.
 
-A pet that was above its target is meant to lose weight, so the first two are not said about it.
+A pet above its target is meant to lose weight, so the first two are said only about what it loses once it is no longer above it.
 
 ## Vaccinations
 
-Give the day until which it protects, or tap 1, 2 or 3 years. With *Remind me before* the phone says so two weeks before that day and on the day itself. A pet's *Health* page shows the latest of each vaccination, and in another colour if it runs out within 30 days or has.
+Give the day until which it protects, or tap 1, 2 or 3 years. With *Remind me before* the phone says so two weeks before that day and on the day itself. An older vaccination that you write down later does not change that. A pet's *Health* page shows the latest of each vaccination, and in another colour if it runs out within 30 days or has.
 
 ## Parasite control
 
@@ -34,7 +34,7 @@ Say how bad it is: mild, moderate or severe. When it is over, tap *It is gone*. 
 
 ## Measurements
 
-Temperature, breaths at rest, heart rate, blood sugar, water drunk, height, length, chest, or something of your own. Each kind gets its own chart on the *Health* page.
+Temperature, breaths at rest, heart rate, blood sugar, water drunk, height, length, chest, or something of your own. Each kind gets its own chart on the *Health* page, and several of one day, such as a fever, follow each other by their time.
 
 ### Counting breaths
 
