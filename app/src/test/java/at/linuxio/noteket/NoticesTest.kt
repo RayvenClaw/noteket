@@ -26,6 +26,8 @@ import at.linuxio.noteket.logic.atTime
 import at.linuxio.noteket.logic.toLocalDate
 import at.linuxio.noteket.logic.toLocalTime
 import at.linuxio.noteket.logic.ofMillis
+import at.linuxio.noteket.logic.near
+import at.linuxio.noteket.logic.toWall
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
@@ -77,8 +79,8 @@ class NoticesTest {
         assertEquals(emptyList<String>(), shown)
         app.notices.tell(library, due)
         assertEquals(listOf("Mimi: Tablet"), shown)
-        // the next one is the reminder of the day after, in case nobody ticks it off
-        assertEquals(due.toLocalDate().plusDays(1).atTime(LocalTime.of(9, 0)), nextAlarm())
+        // the next one is the tablet of the day after, whether or not anybody ticks this one off
+        assertEquals(due.plusDays(1), nextAlarm())
         app.notices.done(1)
         app.notices.tell(library, due.plusMinutes(5))
         assertEquals(emptyList<String>(), shown)
@@ -109,6 +111,23 @@ class NoticesTest {
         app.notices.tell(app.repo.now(), due.plusHours(19))
         val text = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.single().extras.getString("android.text")
         assertEquals("Still open: Yesterday at 12:00", text)
+    }
+
+    @Test fun `whoever never ticks anything off is reminded each day, and what is done then is that one`() = runBlocking {
+        val first = now.minusDays(2)
+        tablet(first)
+        app.store.memory { it.copy(toldUntil = first.toWall()) }
+        app.notices.tell(app.repo.now(), now)
+        fun notice() = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.single()
+        assertEquals("Today at 12:00  ·  open since ${first.toLocalDate().near(now.toLocalDate())} at 12:00", notice().extras.getString("android.text"))
+        assertEquals(now.plusDays(1), nextAlarm())
+        val done = shadowOf(notice().actions.single { it.title == "Done" }.actionIntent).savedIntent
+        val turn = done.getStringExtra(Notices.TURN)
+        assertEquals("${now.toLocalDate()} 12:00", turn)
+        val id = app.repo.now().plans.single().id
+        app.repo.tick(id, now, turn = turn)
+        assertEquals(1, app.repo.now().entries.size)
+        assertEquals(now.toLocalDate().plusDays(1), app.repo.now().plans.single().due)
     }
 
     @Test fun `what was put off survives a restart`() {

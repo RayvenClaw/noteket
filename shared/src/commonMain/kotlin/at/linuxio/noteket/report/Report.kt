@@ -21,6 +21,7 @@ import at.linuxio.noteket.logic.plain
 import at.linuxio.noteket.logic.rhythm
 import at.linuxio.noteket.logic.scale
 import at.linuxio.noteket.logic.text
+import at.linuxio.noteket.logic.WeightUnit
 import at.linuxio.noteket.logic.weight
 import at.linuxio.noteket.logic.weightChange
 import at.linuxio.noteket.phone.OutputStream
@@ -94,7 +95,11 @@ fun drawReport(pages: Pages, library: Library, pet: Pet, chosen: Set<Part>, from
         val all = library.weights(pet.id).filter { from == null || it.date >= from }
         if (all.isNotEmpty()) {
             paper.heading("Weight", if (all.size > 1) 170f else 58f)
-            if (all.size > 1) paper.chart(all.map { it.date to it.value!! }) { weight(it, imperial) }
+            if (all.size > 1) {
+                // in the unit it is told in: round numbers beside the chart
+                val per = WeightUnit.fitting(all.maxOf { it.value!! }, imperial).grams
+                paper.chart(all.map { it.date to it.value!! / per }) { weight(it * per, imperial) }
+            }
             paper.rows(listOf("Day" to 0.2f, "Weight" to 0.18f, "Change" to 0.18f, "Notes" to 0.44f), all.withIndex().reversed().map { (i, it) ->
                 listOf(it.date.text(), weight(it.value!!, imperial), all.getOrNull(i - 1)?.let { old -> weightChange(it.value - old.value!!, imperial) }.orEmpty(), parts(it.fact(library), it.note))
             })

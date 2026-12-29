@@ -102,7 +102,7 @@ fun EntryForm(page: Page.EntryForm) {
     val previous = pet?.let { library.weightBefore(entry.copy(petId = it.id)) }
     val usual = previous ?: pet?.let { library.weights(it.id).lastOrNull() }
     var unit by rememberSaveable { mutableStateOf(WeightUnit.fitting(initial.value ?: usual?.value ?: if (pet?.species?.small == true) 100.0 else 4000.0, settings.imperial)) }
-    val startValue = remember { if (kind == Kind.WEIGHT) weightText(initial.value, unit) else initial.value?.let { number(it, 3) }.orEmpty() }
+    val startValue = remember { if (kind == Kind.WEIGHT) weightText(initial.value, unit) else initial.value?.let { number(it, 4) }.orEmpty() }
     var value by rememberSaveable { mutableStateOf(startValue) }
     var alone by rememberSaveable { mutableStateOf("") }
     var arm by rememberSaveable { mutableStateOf(false) }
@@ -123,6 +123,7 @@ fun EntryForm(page: Page.EntryForm) {
         kind == Kind.WEIGHT && grams == null -> if (arm && value.isNotBlank() && alone.isNotBlank()) "With the pet you must weigh more than alone." else "Type the weight first."
         kind == Kind.MEASURE && number == null -> "Type the value first."
         kind == Kind.NOTE && entry.title.isBlank() && entry.note.isBlank() && files.isEmpty() -> "Write something, or add a picture."
+        entry.until.let { it != null && it < entry.date } -> if (kind == Kind.VACCINE) "It cannot protect until a day before it was given." else "It cannot be over before it began."
         cost.isNotBlank() && cents == null -> "The cost is not an amount."
         else -> null
     }
@@ -134,7 +135,7 @@ fun EntryForm(page: Page.EntryForm) {
         onSave = {
             val again = when {
                 old != null -> null
-                kind == Kind.VACCINE && remind && entry.until != null -> Again(entry.until!!)
+                kind == Kind.VACCINE && remind && entry.until.let { it != null && it >= today } -> Again(entry.until!!)
                 kind == Kind.PARASITE && every > 0 -> Again(entry.date.plus(every.toLong(), unitOf.chrono), every = every, unit = unitOf)
                 kind == Kind.VET && next.isNotEmpty() -> Again(LocalDate.parse(next), nextTime.ifEmpty { null }?.let(LocalTime::parse))
                 else -> null
@@ -195,7 +196,7 @@ fun EntryForm(page: Page.EntryForm) {
             Kind.VACCINE -> {
                 DayField("Protects until", entry.until, clearable = true, from = entry.date) { entry = entry.copy(until = it) }
                 Chips { for (years in 1L..3L) Chip(if (years == 1L) "1 year" else "$years years", entry.until == entry.date.plusYears(years)) { entry = entry.copy(until = entry.date.plusYears(years)) } }
-                if (old == null && entry.until != null) Toggle("Remind me before", remind, hint = "Two weeks before it runs out, and on that day.") { remind = it }
+                if (old == null && entry.until.let { it != null && it >= today }) Toggle("Remind me before", remind, hint = "Two weeks before it runs out, and on that day.") { remind = it }
                 Field(entry.batch, { entry = entry.copy(batch = it) }, "Batch number", typed = Typed.CODE)
             }
             Kind.PARASITE -> if (old == null) Ask("Again in") {

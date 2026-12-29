@@ -62,6 +62,7 @@ import at.linuxio.noteket.logic.plusDays
 import at.linuxio.noteket.logic.stockLine
 import at.linuxio.noteket.logic.text
 import at.linuxio.noteket.logic.trend
+import at.linuxio.noteket.logic.WeightUnit
 import at.linuxio.noteket.logic.weight
 import at.linuxio.noteket.logic.weightChange
 import kotlinx.coroutines.launch
@@ -311,7 +312,10 @@ private fun WeightTab(pet: Pet) {
     }
     var range by rememberSaveable { mutableStateOf(2) }
     val from = listOf(today.minusMonths(3), today.minusYears(1), null)[range]
-    val points = remember(all, from) { all.filter { from == null || it.date >= from }.ifEmpty { all.takeLast(1) }.map { Point(it.date, it.value!!) } }
+    val some = remember(all, from) { all.filter { from == null || it.date >= from }.ifEmpty { all.takeLast(1) } }
+    // in the unit it is told in, so that the axis has round numbers in pounds too
+    val per = WeightUnit.fitting(some.maxOf { it.value!! }, imperial).grams
+    val points = remember(some, per) { some.map { Point(it.date, it.value!! / per, it.time) } }
     val trend = rememberTrend(pet)
     val back = remember(all) { all.reversed() }
     // weighed every day there are thousands of them: only what is seen is made
@@ -320,8 +324,8 @@ private fun WeightTab(pet: Pet) {
             Column(Modifier.padding(bottom = 12.dp), Arrangement.spacedBy(12.dp)) {
                 Card {
                     Segments(listOf("3 months", "1 year", "All"), range) { range = it }
-                    val band = if (pet.weightMin != null || pet.weightMax != null) (pet.weightMin ?: pet.weightMax!!)..(pet.weightMax ?: pet.weightMin!!) else null
-                    LineChart(points, { weight(it, imperial) }, band = band)
+                    val band = if (pet.weightMin != null || pet.weightMax != null) (pet.weightMin ?: pet.weightMax!!) / per..(pet.weightMax ?: pet.weightMin!!) / per else null
+                    LineChart(points, { weight(it * per, imperial) }, band = band)
                     if (band != null) Muted("The coloured band is the target: ${targetText(pet)}")
                 }
                 trend?.concern?.let { Notice(it, Icons.Weight) }
@@ -390,9 +394,10 @@ private fun HealthTab(pet: Pet) = TabPage {
         Lines(some, icon = true)
         remember(entries, pet, today) { library.nextHeat(pet, today) }?.let { Muted("The next heat is likely around ${it.text()}, going by the last ones.", Modifier.padding(top = 6.dp)) }
     }
+    // the entries are the newest first, also those of one day
     val charts = remember(entries) {
         entries.filter { it.kind == Kind.MEASURE && it.value != null }.groupBy { it.measure ?: Measure.OTHER }.flatMap { (measure, some) ->
-            (if (measure == Measure.OTHER) some.groupBy { it.title } else mapOf(measure.label to some)).map { (title, series) -> Triple(measure, title, series.sortedBy { it.date }.map { Point(it.date, it.value!!) }) }
+            (if (measure == Measure.OTHER) some.groupBy { it.title } else mapOf(measure.label to some)).map { (title, series) -> Triple(measure, title, series.asReversed().map { Point(it.date, it.value!!, it.time) }) }
         }
     }
     for ((measure, title, points) in charts) {

@@ -84,8 +84,8 @@ fun PlanForm(page: Page.PlanForm) {
     }
     var plan by rememberDraft { initial }
     var pets by rememberDraft { listOf(initial.petId).filter { it != 0L } }
-    var stock by rememberSaveable { mutableStateOf(initial.stock?.let { number(it, 3) }.orEmpty()) }
-    var perDose by rememberSaveable { mutableStateOf(initial.perDose?.let { number(it, 3) } ?: "1") }
+    var stock by rememberSaveable { mutableStateOf(initial.stock?.let { number(it, 4) }.orEmpty()) }
+    var perDose by rememberSaveable { mutableStateOf(initial.perDose?.let { number(it, 4) } ?: "1") }
     var everyText by rememberSaveable { mutableStateOf(initial.every.coerceAtLeast(1).toString()) }
     var custom by rememberSaveable { mutableStateOf(initial.every > 1) }
     val pet = library.pet(pets.firstOrNull())
@@ -109,8 +109,8 @@ fun PlanForm(page: Page.PlanForm) {
         )
     }
 
-    val dirty = plan != initial || pets != listOf(initial.petId).filter { it != 0L } || stock != initial.stock?.let { number(it, 3) }.orEmpty() ||
-        perDose != (initial.perDose?.let { number(it, 3) } ?: "1") || custom && everyText != plan.every.toString()
+    val dirty = plan != initial || pets != listOf(initial.petId).filter { it != 0L } || stock != initial.stock?.let { number(it, 4) }.orEmpty() ||
+        perDose != (initial.perDose?.let { number(it, 4) } ?: "1") || custom && everyText != plan.every.toString()
 
     FormPage(
         if (old == null) "Plan" else "Edit plan", dirty,
@@ -118,12 +118,14 @@ fun PlanForm(page: Page.PlanForm) {
             pets.isEmpty() -> "Choose for whom it is."
             needsTitle && plan.title.isBlank() -> "Say what is to be done."
             everyWrong -> "How often? A number from 1 to 999."
+            // one that was put off beyond its last day may stay there
+            plan.every > 0 && plan.last.let { it != null && it < plan.due } && (plan.last != initial.last || plan.due != initial.due) -> "The last day is before the first."
             stockWrong -> "What is in the package must be a number."
             else -> null
         },
         onSave = {
-            // several times a day: the next one that is still to come
-            val clocks = plan.times
+            // the next time that is still to come; also if a new one is only once a day, or it would begin with being late
+            val clocks = plan.times.ifEmpty { if (old == null && plan.every > 0) listOfNotNull(plan.dueTime) else emptyList() }
             val now = shell.clock()
             val first = if (clocks.isEmpty()) plan.dueTime else if (old != null && old.due == plan.due && old.dueTime in clocks) old.dueTime
             else if (plan.due == now.toLocalDate()) clocks.firstOrNull { it >= now.toLocalTime() } else clocks.first()

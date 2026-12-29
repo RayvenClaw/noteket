@@ -16,38 +16,66 @@ data class Moment(
     val text: String,
     val petId: Long? = null,
     val planId: Long? = null,
+    /** Which turn of the plan it is about, see [Plan.turn]. */
+    val turn: String? = null,
+    /** About a turn after the one that is open: it is told only if nobody ticks that off until then. */
+    val ahead: Boolean = false,
 )
+
+/** So many turns of a plan are looked at beyond the one that is open. An iPhone gets no more until the app runs again. */
+private const val AHEAD = 8
 
 /** What a plan is about in a few words: "Mimi: Heartworm tablet". */
 fun Library.headline(plan: Plan): String = listOfNotNull(pet(plan.petId)?.name, plan.name).joinToString(": ")
 
 val Plan.name get() = title.ifBlank { if (kind == Kind.VET) "Vet appointment" else kind.label }
 
-/** When a plan that is due now or soon is told about. */
+/** When this turn of a plan is told about. */
 fun Plan.moments(remindAt: LocalTime): List<LocalDateTime> {
     if (!open || before.isEmpty()) return emptyList()
     val base = due.atTime(dueTime ?: remindAt)
     val all = before.map { base.minusMinutes(it.toLong()) }.toMutableSet()
     if (nag) for (hour in 1L..6L) base.plusHours(hour).takeIf { it.toLocalDate() == due }?.let(all::add)
-    // nobody has ticked it off: once more on each of the next days
-    for (day in 1L..3L) all += due.plusDays(day).atTime(remindAt)
+    // nobody has ticked it off: once more on each of the next days, until its next turn speaks for itself
+    val next = following()?.due
+    for (day in 1L..3L) due.plusDays(day).let { if (next == null || it < next) all += it.atTime(remindAt) }
     return all.sorted()
 }
 
-fun Library.text(plan: Plan, at: LocalDateTime): String {
+private fun Plan.near(today: LocalDate) = dueTime?.let { due.atTime(it).near(today) } ?: due.near(today)
+
+/** What is said about a [plan] at that time. If it is about a later turn than the one that is [open], that is said too. */
+fun Library.text(plan: Plan, at: LocalDateTime, open: Plan = plan): String {
     val today = at.toLocalDate()
-    val time = plan.dueTime?.let { plan.due.atTime(it).near(today) } ?: plan.due.near(today)
-    return parts(if (plan.due < today) "Still open: $time" else time, plan.dose, vet(plan.vetId)?.name)
+    val time = plan.near(today)
+    val since = if (open.turn == plan.turn) null else open.near(today).let { if (open.due < today.minusDays(1)) it else it.replaceFirstChar(Char::lowercase) }
+    return parts(if (plan.due < today) "Still open: $time" else time, plan.dose, vet(plan.vetId)?.name, since?.let { "open since $it" })
 }
 
-/** All that is to be told after [after]: finitely many, because each plan is asked only about the time it is due next. */
+/** The turn that a [moment] is about if it is told only at [now]: another one may have come since. */
+fun Plan.told(moment: Moment, now: LocalDateTime): Plan {
+    val current = current(now)
+    return moment.turn?.takeIf { it > current.turn }?.let(::at) ?: current
+}
+
+/**
+ * All that is to be told after [after]. What comes again and again is told each time, also if nobody has ticked off the
+ * last one: whoever forgets that in the morning still needs the tablet in the evening. Finitely many, see [AHEAD].
+ */
 fun Library.moments(remindAt: LocalTime, birthdays: Boolean, after: LocalDateTime): List<Moment> {
     val here = pets.filter { it.present }.associateBy { it.id }
     val all = mutableListOf<Moment>()
     for (plan in plans) {
         if (plan.petId !in here) continue
-        for (at in plan.moments(remindAt)) if (at > after) {
-            all += Moment(at, "plan-${plan.id}", headline(plan), text(plan, at), plan.petId, plan.id)
+        if (plan.open && plan.before.isNotEmpty()) {
+            var ahead = 0
+            for (turn in plan.turns()) {
+                // long over, and all that was to be said about it
+                if (turn.due.plusDays(4) < after.toLocalDate()) continue
+                val coming = turn.moments(remindAt).filter { it > after }
+                coming.mapTo(all) { Moment(it, "plan-${plan.id}", headline(plan), text(turn, it, plan), plan.petId, plan.id, turn.turn, turn !== plan) }
+                if (coming.isNotEmpty() && turn !== plan && ++ahead == AHEAD) break
+            }
         }
         val left = plan.daysLeft()
         if (plan.open && left != null && !plan.lasts()) {

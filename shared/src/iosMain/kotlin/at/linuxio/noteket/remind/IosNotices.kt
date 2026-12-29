@@ -6,6 +6,7 @@ import at.linuxio.noteket.Reminders
 import at.linuxio.noteket.data.Library
 import at.linuxio.noteket.data.Store
 import at.linuxio.noteket.logic.Moment
+import at.linuxio.noteket.logic.current
 import at.linuxio.noteket.logic.headline
 import at.linuxio.noteket.logic.isUp
 import at.linuxio.noteket.logic.moments
@@ -87,7 +88,7 @@ class IosNotices(private val store: Store) : Reminders {
         // those about the same thing lie on each other
         setThreadIdentifier(moment.tag)
         setCategoryIdentifier(if (plan == null) OTHER else if (needsForm(plan.kind)) FORM else PLAN)
-        setUserInfo(mapOf<Any?, Any>("order" to order.name, "id" to id.toString(), "turn" to plan?.turn.orEmpty()))
+        setUserInfo(mapOf<Any?, Any>("order" to order.name, "id" to id.toString(), "turn" to (moment.turn ?: plan?.turn.orEmpty())))
     }
 
     private fun add(name: String, content: UNMutableNotificationContent, trigger: UNNotificationTrigger?) =
@@ -105,7 +106,8 @@ class IosNotices(private val store: Store) : Reminders {
     fun schedule(library: Library, now: LocalDateTime = LocalDateTime.now()) {
         val settings = store.settings.value
         val up = library.plans.filter { it.isUp(settings.remindAt, now) }.map { "plan-${it.id}" }.toSet()
-        val next = library.moments(settings.remindAt, settings.birthdays, now).take(MOST).associateBy { "${it.tag}@${it.at}" }
+        // what is only told if nobody ticks off the one before must not push out an appointment
+        val next = library.moments(settings.remindAt, settings.birthdays, now).sortedBy { it.ahead }.take(MOST).associateBy { "${it.tag}@${it.at}" }
         guard.hold {
             wanted = next.keys + up.map { AGAIN + it.removePrefix("plan-") }
             for ((name, moment) in next) add(name, content(library, moment), at(moment.at))
@@ -143,7 +145,8 @@ class IosNotices(private val store: Store) : Reminders {
     private fun tell(library: Library, planId: Long, trigger: UNNotificationTrigger?) {
         val plan = library.plan(planId) ?: return
         val at = LocalDateTime.now()
-        val moment = Moment(at, "plan-$planId", library.headline(plan), library.text(plan, at), plan.petId, planId)
+        val turn = plan.current(at)
+        val moment = Moment(at, "plan-$planId", library.headline(plan), library.text(turn, at, plan), plan.petId, planId, turn.turn)
         add("$AGAIN$planId", content(library, moment), trigger)
     }
 

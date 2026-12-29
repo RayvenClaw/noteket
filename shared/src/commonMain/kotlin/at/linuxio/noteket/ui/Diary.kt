@@ -96,8 +96,9 @@ fun DiaryPage() = Column(Modifier.fillMaxSize()) {
         }
         return@Column
     }
+    val imperial = settings.imperial
     // all of it beside the screen, so that the keyboard never waits; until there is something new, what was found before stays
-    val index by produceState<SearchIndex?>(null, library, searching) { if (searching) value = withContext(Dispatchers.Default) { SearchIndex(library) } }
+    val index by produceState<SearchIndex?>(null, library, searching, imperial) { if (searching) value = withContext(Dispatchers.Default) { SearchIndex(library, imperial) } }
     val all = query.isBlank() && pet == 0L && kind == null
     val asked = if (all) "" else "$query $pet $kind"
     // whoever comes back finds the list as it was, without an empty page before

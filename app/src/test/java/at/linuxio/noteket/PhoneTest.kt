@@ -19,6 +19,8 @@ import at.linuxio.noteket.logic.plusDays
 import at.linuxio.noteket.logic.minusDays
 import at.linuxio.noteket.logic.plusYears
 import at.linuxio.noteket.logic.minusHours
+import at.linuxio.noteket.logic.plusHours
+import at.linuxio.noteket.logic.dayAfter
 import at.linuxio.noteket.logic.toLocalDate
 import at.linuxio.noteket.logic.turn
 import kotlinx.datetime.LocalDate
@@ -145,6 +147,37 @@ class PhoneTest {
         // another one is another plan
         repo.save(Entry(kind = Kind.VACCINE, title = "Leukaemia", date = today, until = until), listOf(pet), emptyList(), Again(until), now)
         assertEquals(2, repo.now().plans.size)
+    }
+
+    @Test fun `the evening's tablet from its reminder leaves out the morning's, and can be taken back`() = runBlocking {
+        val pet = pet()
+        val times = listOf(LocalTime.of(8, 0), LocalTime.of(20, 0))
+        val id = repo.save(Plan(kind = Kind.MEDICINE, title = "Tablet", due = today, anchor = today, dueTime = times[0], times = times, every = 1, stock = 5.0, perDose = 1.0), listOf(pet))
+        val before = repo.now()
+        val undo = repo.tick(id, now.plusHours(9), turn = "$today 20:00")!!
+        assertEquals(listOf(today.plusDays(1), times[0], 4.0), repo.now().plan(id)!!.let { listOf(it.due, it.dueTime, it.stock) })
+        assertEquals(1, repo.now().entries.size)
+        assertNull("a second tap", repo.tick(id, now.plusHours(9), turn = "$today 20:00"))
+        undo()
+        assertEquals(before, repo.now())
+    }
+
+    @Test fun `a vaccination of long ago does not move the next booster`() = runBlocking {
+        val pet = pet()
+        val until = today.plusYears(3)
+        repo.save(Entry(kind = Kind.VACCINE, title = "Rabies", date = today, until = until), listOf(pet), emptyList(), Again(until), now)
+        repo.save(Entry(kind = Kind.VACCINE, title = "Rabies", date = today.minusDays(700), until = today.plusDays(30)), listOf(pet), emptyList(), Again(today.plusDays(30)), now)
+        assertEquals(until, repo.now().plans.single().due)
+        assertEquals(2, repo.now().entries.size)
+    }
+
+    @Test fun `a check-up every year stays one when the next is on another day`() = runBlocking {
+        val pet = pet()
+        val id = repo.save(Plan(kind = Kind.VET, title = "Check-up", due = today, anchor = today, every = 1, unit = Every.YEAR), listOf(pet))
+        repo.save(Entry(kind = Kind.VET, title = "Check-up", date = today, planId = id), listOf(pet), emptyList(), Again(today.plusDays(300), LocalTime.of(10, 0)), now)
+        val plan = repo.now().plan(id)!!
+        assertEquals(listOf(today.plusDays(300), 1, Every.YEAR, LocalTime.of(10, 0)), listOf(plan.due, plan.every, plan.unit, plan.dueTime))
+        assertEquals(today.plusDays(300).plusYears(1), plan.copy().let { it.dayAfter(it.due) })
     }
 
     @Test fun `an appointment is over once the visit is written down`() = runBlocking {
