@@ -2,6 +2,8 @@
 
 package at.linuxio.noteket
 
+import androidx.sqlite.driver.NativeSQLiteDriver
+import androidx.sqlite.execSQL
 import at.linuxio.noteket.backup.Archive
 import at.linuxio.noteket.backup.BadBackup
 import at.linuxio.noteket.backup.Key
@@ -13,6 +15,8 @@ import at.linuxio.noteket.data.Kind
 import at.linuxio.noteket.data.Library
 import at.linuxio.noteket.data.Pet
 import at.linuxio.noteket.data.Settings
+import at.linuxio.noteket.data.Vet
+import at.linuxio.noteket.data.VetQuestion
 import at.linuxio.noteket.data.hex
 import at.linuxio.noteket.data.open
 import at.linuxio.noteket.data.sha256
@@ -32,6 +36,7 @@ import at.linuxio.noteket.phone.hmac
 import at.linuxio.noteket.phone.input
 import at.linuxio.noteket.phone.most
 import at.linuxio.noteket.phone.output
+import at.linuxio.noteket.phone.path
 import at.linuxio.noteket.phone.store
 import at.linuxio.noteket.phone.stretch
 import at.linuxio.noteket.phone.uri
@@ -51,6 +56,11 @@ import kotlinx.cinterop.toKString
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import platform.Foundation.NSLocale
 import platform.Foundation.NSTemporaryDirectory
 import platform.posix.getenv
@@ -118,6 +128,32 @@ class PhoneTest {
             assertEquals(before, db.tables().library())
         } finally {
             db.close()
+        }
+    }
+
+    @Test fun whatAnOlderVersionHasWrittenIsStillThere() = runBlocking {
+        val made = Json.parseToJsonElement(File(fixtures, "../schemas/at.linuxio.noteket.data.Db/1.json").input().use { it.most(Int.MAX_VALUE) }.decodeToString())
+            .jsonObject.getValue("database").jsonObject
+        val old = NativeSQLiteDriver().open(File(folder, Db.NAME).path)
+        try {
+            for (table in made.getValue("entities").jsonArray.map { it.jsonObject }) {
+                fun run(it: JsonObject) = old.execSQL(it.getValue("createSql").jsonPrimitive.content.replace("\${TABLE_NAME}", table.getValue("tableName").jsonPrimitive.content))
+                run(table)
+                table["indices"]?.jsonArray?.forEach { run(it.jsonObject) }
+            }
+            made.getValue("setupQueries").jsonArray.forEach { old.execSQL(it.jsonPrimitive.content) }
+            old.execSQL("INSERT INTO vet (id, name, role, phone, email, address, hours, note, emergency) VALUES (4, 'Dr. Huber', '', '', '', '', '', '', 1)")
+            old.execSQL("PRAGMA user_version = 1")
+        } finally {
+            old.close()
+        }
+        val new = Db.open(folder)
+        try {
+            assertEquals(Library(vets = listOf(Vet(4, "Dr. Huber", emergency = true))), new.tables().library())
+            new.tables().put(VetQuestion(petId = 1, text = "Why?", noted = LocalDate(2026, 12, 29)))
+            assertEquals("Why?", new.tables().questions().single().text)
+        } finally {
+            new.close()
         }
     }
 
