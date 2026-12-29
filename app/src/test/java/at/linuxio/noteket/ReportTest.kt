@@ -69,6 +69,22 @@ class ReportTest {
         }
     }
 
+    @Test fun `questions stand in the report, with room for the answers`() {
+        val pet = Pet(1, "Mimi")
+        fun words(questions: List<VetQuestion>) = StringBuilder().also { report(Library(pets = listOf(pet), questions = questions), pet, words = it) }.toString()
+        val open = VetQuestion(1, 1, "Why does she sneeze?", noted = today)
+        val told = VetQuestion(2, 1, "Which food?", "The dry one", noted = today, answered = today)
+        words(listOf(open, told, VetQuestion(3, 2, "Of somebody else", noted = today))).let {
+            assertTrue(it, "Question Answer Why does she sneeze?" in it && "Which food? The dry one" in it)
+            assertTrue(it, "Of somebody else" !in it)
+        }
+        assertTrue("Answer" !in words(emptyList()))
+        // so much room that few fit on a page, and none is lost
+        val many = (1L..40L).map { VetQuestion(it, 1, "Question$it", noted = today) }
+        assertTrue(report(Library(pets = listOf(pet), questions = many), pet).size in 3..5)
+        assertTrue(words(many).let { all -> many.all { it.text in all } })
+    }
+
     @Test fun `very long texts and very many entries end somewhere`() {
         val pet = Pet(1, "Very ".repeat(60), habits = "word ".repeat(6000), allergies = "everything ".repeat(60))
         val entries = (1L..900L).map { Entry(it, 1, if (it % 2 == 0L) Kind.WEIGHT else Kind.VET, LocalDate.of(2020, 1, 1).plusDays(it), title = "x", value = 4000.0 + it, note = if (it == 7L) "long ".repeat(9000) else "short") }

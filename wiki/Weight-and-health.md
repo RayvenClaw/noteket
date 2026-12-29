@@ -50,3 +50,13 @@ Choose *Breaths at rest* while the pet sleeps, and tap with every breath for 30 
 ## Heat
 
 After at least two heats of a dog, the *Health* page says when the next one is likely, going by the time between the last ones.
+
+## Questions for the vet
+
+Tap **+**, then *Question for the vet*, whenever something comes to mind. It waits for the next visit.
+
+* **On the day** of a vet appointment or a vaccination, the open questions are on the start page below *To do today*. They are also on the page of the appointment, and on the pet's *Overview* and *Health* pages.
+* **The answers** go into the form of the visit, below each question. You can also tap a question and answer it on the spot, for example after a call. If you enter the visit for that day later, the answer is there already.
+* What has **no answer** stays open for the next visit.
+* Answers are kept with the visit. *Answers so far* on the *Health* page shows all of them.
+* The [report](Contacts-expenses-and-reports#report) for the vet begins with the open questions, with room to write the answers by hand.

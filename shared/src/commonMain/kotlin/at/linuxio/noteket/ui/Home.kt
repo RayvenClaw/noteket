@@ -60,9 +60,11 @@ import at.linuxio.noteket.logic.parts
 import at.linuxio.noteket.logic.plusDays
 import at.linuxio.noteket.logic.stockLine
 import at.linuxio.noteket.logic.text
+import at.linuxio.noteket.logic.toAsk
 import at.linuxio.noteket.logic.toLocalDate
 import at.linuxio.noteket.logic.toLocalTime
 import at.linuxio.noteket.logic.trend
+import at.linuxio.noteket.logic.vetToday
 import at.linuxio.noteket.logic.weight
 import at.linuxio.noteket.phone.words
 import kotlinx.datetime.LocalDate
@@ -100,7 +102,7 @@ fun HomePage() = Column(Modifier.fillMaxSize()) {
         )
         for (part in settings.homeParts()) when (part) {
             HomePart.PETS -> PetCards(here)
-            HomePart.TODAY -> Today(open)
+            HomePart.TODAY -> { Today(open); AskToday(here) }
             HomePart.LOW -> if (settings.homeFood) Low(open)
             HomePart.WEIGHT -> if (settings.homeWeight) Concerns(here)
             HomePart.COMING -> if (settings.homeComing) Coming(here, open)
@@ -171,6 +173,15 @@ private fun Today(open: List<Plan>) {
         for (plan in due) PlanRow(plan, plain = true)
         if (open.isEmpty()) Button("Plan something", Modifier.fillMaxWidth().padding(top = 8.dp), Icons.Calendar) { shell.go(Page.PlanForm(Kind.VET)) }
     }
+}
+
+/** On the day of a visit: what one wanted to ask there. */
+@Composable
+private fun AskToday(pets: List<Pet>) {
+    val library = library
+    val today = today
+    val some = remember(library, pets, today) { pets.filter { library.vetToday(it.id, today) }.flatMap { library.toAsk(it.id) } }
+    if (some.isNotEmpty()) Card(side, 2.dp, "Ask the vet") { for (question in some) QuestionRow(question) }
 }
 
 @Composable
@@ -366,6 +377,7 @@ fun AddSheet() {
                 if (ahead && planning) add(plan)
                 if (past) for (kind in Kind.entries) add(Tile(kindIcon(kind), kind.label, kindHint(kind)) { go(Page.EntryForm(kind, petId = petId, day = day)) })
                 if (ahead && !planning) add(plan)
+                if (ahead) add(Tile(Icons.Ask, "Question for the vet", "Kept for the next visit") { go(Page.QuestionForm(petId = petId)) })
                 if (ahead && day.isEmpty()) add(Tile(Icons.Box, "Food", "What it gets, and how long it lasts") { go(Page.FoodForm(petId = petId)) })
             }
             if (shared.isEmpty() && day.isEmpty() && petId == 0L) add(Tile(Icons.Paw, "Pet", "Somebody new") { go(Page.PetForm()) })

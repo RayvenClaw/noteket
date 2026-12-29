@@ -49,7 +49,7 @@ fun Library.text(plan: Plan, at: LocalDateTime, open: Plan = plan): String {
     val today = at.toLocalDate()
     val time = plan.near(today)
     val since = if (open.turn == plan.turn) null else open.near(today).let { if (open.due < today.minusDays(1)) it else it.replaceFirstChar(Char::lowercase) }
-    return parts(if (plan.due < today) "Still open: $time" else time, plan.dose, vet(plan.vetId)?.name, since?.let { "open since $it" })
+    return parts(if (plan.due < today) "Still open: $time" else time, plan.dose, vet(plan.vetId)?.name, questionsLine(plan), since?.let { "open since $it" })
 }
 
 /** The turn that a [moment] is about if it is told only at [now]: another one may have come since. */

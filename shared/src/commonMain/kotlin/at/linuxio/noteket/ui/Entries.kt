@@ -37,6 +37,7 @@ import at.linuxio.noteket.logic.FEVER
 import at.linuxio.noteket.logic.MANY_BREATHS
 import at.linuxio.noteket.logic.WeightUnit
 import at.linuxio.noteket.logic.appetites
+import at.linuxio.noteket.logic.askedAt
 import at.linuxio.noteket.logic.away
 import at.linuxio.noteket.logic.chrono
 import at.linuxio.noteket.logic.conditions
@@ -50,6 +51,7 @@ import at.linuxio.noteket.logic.often
 import at.linuxio.noteket.logic.parts
 import at.linuxio.noteket.logic.plain
 import at.linuxio.noteket.logic.plusYears
+import at.linuxio.noteket.logic.questionsFor
 import at.linuxio.noteket.logic.readMoney
 import at.linuxio.noteket.logic.readNumber
 import at.linuxio.noteket.logic.severities
@@ -118,6 +120,10 @@ fun EntryForm(page: Page.EntryForm) {
     var next by rememberDraft { "" }
     var nextTime by rememberDraft { "" }
 
+    // what one wanted to ask; an answer that was changed here is kept apart until it is saved
+    var answers by rememberDraft { emptyMap<Long, String>() }
+    val asked = remember(library.questions, entry.id, entry.date, pets) { library.questionsFor(entry, pets) }
+
     val grams = if (arm) grams(value, unit)?.let { both -> grams(alone, unit)?.let { both - it } }?.takeIf { it > 0 } else grams(value, unit, initial.value)
     val number = readNumber(value)
     val cents = readMoney(cost, settings.currency)
@@ -130,7 +136,7 @@ fun EntryForm(page: Page.EntryForm) {
         cost.isNotBlank() && cents == null -> "The cost is not an amount."
         else -> null
     }
-    val dirty = entry != initial || files != had || value != startValue || cost != startCost || alone.isNotEmpty() || pets != listOf(initial.petId).filter { it != 0L } || next.isNotEmpty() ||
+    val dirty = entry != initial || files != had || value != startValue || cost != startCost || alone.isNotEmpty() || pets != listOf(initial.petId).filter { it != 0L } || next.isNotEmpty() || asked.any { q -> answers[q.id].let { it != null && it != q.answer } } ||
         old == null && kind == Kind.PARASITE && (every != (plan?.every ?: 0) || every > 0 && unitOf != plan?.unit)
 
     FormPage(
@@ -146,7 +152,7 @@ fun EntryForm(page: Page.EntryForm) {
                 }
                 shell.repo.save(
                     entry.copy(title = entry.title.trim(), note = entry.note.trim(), value = when (kind) { Kind.WEIGHT -> grams; Kind.MEASURE -> number; else -> entry.value }, cost = cents?.takeIf { it > 0 }),
-                    pets, files, again, shell.clock(),
+                    pets, files, again, shell.clock(), asked.associate { it.id to (answers[it.id] ?: it.answer) },
                 )
                 shell.leave(here)
                 shell.say(if (again != null) "Saved. The phone will remind you." else "Saved")
@@ -204,6 +210,16 @@ fun EntryForm(page: Page.EntryForm) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             DayField(if (kind == Kind.HEAT) "From" else "Day", entry.date, Modifier.weight(1.2f), to = today) { if (it != null) entry = entry.copy(date = it) }
             TimeField("Time", entry.time, Modifier.weight(1f)) { entry = entry.copy(time = it) }
+        }
+        if (asked.isNotEmpty()) {
+            Heading("Your questions")
+            for (question in asked) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Label(question.text)
+                if (pets.size > 1) library.pet(question.petId)?.let { Muted("about ${it.name}") }
+                Field(answers[question.id] ?: question.answer, { answers = answers + (question.id to it) }, "Answer", lines = 2)
+            }
+            Muted("What has no answer waits for the next visit.")
+            Heading("The visit")
         }
         when (kind) {
             Kind.VACCINE -> {
@@ -319,6 +335,10 @@ fun EntryPage(id: Long) {
                     entry.cost?.let { Fact("Cost", money(it, settings.currency)) }
                     library.vet(entry.vetId)?.let { vet -> NavRow(vet.name, vet.phone, Icons.Stethoscope) { shell.go(Page.VetForm(vet.id)) } }
                     library.plan(entry.planId)?.takeIf { it.open }?.let { plan -> NavRow("Next time", planWhen(plan), Icons.Calendar) { shell.go(Page.OnePlan(plan.id)) } }
+                }
+                val asked = library.askedAt(id)
+                if (asked.isNotEmpty()) Card(spacing = 2.dp, title = "What you asked") {
+                    for (question in asked) Fact(question.text, question.answer, { shell.go(Page.QuestionForm(question.id)) })
                 }
                 if (entry.kind == Kind.SYMPTOM && pet != null) HowOften(entry, pet.died ?: today)
             }

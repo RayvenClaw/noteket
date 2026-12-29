@@ -24,9 +24,10 @@ It has the same colours and the same controls everywhere, light and dark, and th
   forgotten. A tap ticks it off, in the notification too, and what was done some days ago can be ticked off for that day. Vaccinations and parasite control plan their next time by themselves.
 * **Breaths at rest** are counted by tapping along, without a clock. A **symptom** shows how often it came in the last twelve months, and a dog's **heat** when the next one is likely.
 * **Medicine** counts what is left in the package, **food** what is left in the cupboard, also if several pets eat from it, and the phone says so before it runs out.
-* **Report**: a PDF for the vet or for a sitter, with what you choose.
+* **Questions for the vet** are jotted down as they come to mind. They show up on the day of the visit, and what the vet says is kept with the visit.
+* **Report**: a PDF for the vet or for a sitter, with what you choose. The one for the vet begins with your questions, with room to write the answers.
 * **Contacts** for a call, the way or a mail, those for emergencies on top. **Expenses** by month, purpose and pet.
-* **Search** finds entries, pets, plans, contacts and food, by any words in them, also a chip number or a phone number, and forgives a typing mistake.
+* **Search** finds entries, pets, plans, questions, contacts and food, by any words in them, also a chip number or a phone number, and forgives a typing mistake.
 * **Quick**: push a plan to the right to tick it off or put it off to another day, swipe between the parts of a pet's page and from one entry to the next, enter the same thing again with one tap, plan or add
   something right from a day in the calendar. *Save* says what is missing.
 * **Pictures**: move and enlarge one until the face is in the frame, take any of them as the pet's picture, go from a picture to what it belongs to.

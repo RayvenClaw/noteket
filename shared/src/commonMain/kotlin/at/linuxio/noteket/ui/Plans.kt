@@ -22,6 +22,7 @@ import at.linuxio.noteket.data.Kind
 import at.linuxio.noteket.data.Plan
 import at.linuxio.noteket.logic.DAY
 import at.linuxio.noteket.logic.advance
+import at.linuxio.noteket.logic.atVet
 import at.linuxio.noteket.logic.count
 import at.linuxio.noteket.logic.daysLeft
 import at.linuxio.noteket.logic.headline
@@ -292,6 +293,7 @@ fun PlanPage(id: Long) {
                     }
                     if (plan.note.isNotBlank()) Fact("Notes", plan.note)
                 }
+                if (plan.open && plan.kind.atVet && pet != null) QuestionsCard(pet)
                 library.vet(plan.vetId)?.let { Card(spacing = 2.dp) { VetLines(it) } }
                 val before = remember(library.entries, id) { library.entries.filter { it.planId == id } }
                 if (before.isNotEmpty()) Card(spacing = 2.dp, title = "Done before") {

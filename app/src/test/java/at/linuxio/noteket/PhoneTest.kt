@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.ExifInterface
+import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -29,6 +30,7 @@ import kotlinx.datetime.LocalTime
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -121,6 +123,60 @@ class PhoneTest {
         assertEquals(1, taps.count { it != null })
         assertEquals(1, repo.now().entries.size)
         assertEquals(today.plusDays(1) to 4.0, repo.now().plan(id)!!.let { it.due to it.stock })
+    }
+
+    @Test fun `a question waits for a visit, and its answer belongs to that`() = runBlocking {
+        val pet = pet()
+        val other = pet("Rex")
+        val first = repo.save(VetQuestion(text = "Why?", noted = today), listOf(pet, other), today)
+        val second = repo.save(VetQuestion(text = "How?", noted = today), listOf(pet), today)
+        fun question(id: Long) = repo.library.value!!.questions.first { it.id == id }
+        assertEquals(3, repo.now().questions.size)
+        val visit = Entry(kind = Kind.VET, title = "Check-up", date = today)
+        val id = repo.save(visit, listOf(pet), emptyList(), null, now, mapOf(first to " So. ", second to " "))
+        assertEquals(Triple("So.", today, id), question(first).run { Triple(answer, answered, entryId) })
+        assertTrue(question(second).open)
+        // changed without a word about the questions: they stay as they are
+        repo.save(repo.now().entry(id)!!.copy(note = "x"), listOf(pet), emptyList(), null, now)
+        assertEquals("So.", question(first).answer)
+        // deleted and brought back with the visit
+        val before = repo.now()
+        val undo = repo.removeEntry(id)
+        assertEquals(2, repo.now().questions.size)
+        undo()
+        assertEquals(before, repo.now())
+        // without its answer it is open again
+        repo.save(repo.now().entry(id)!!, listOf(pet), emptyList(), null, now, mapOf(first to ""))
+        assertEquals(VetQuestion(first, pet, "Why?", noted = today), question(first))
+        repo.removeQuestion(second)()
+        repo.removePet(pet)()
+        assertEquals(3, repo.now().questions.size)
+        repo.removePet(pet)
+        assertEquals(listOf(other), repo.now().questions.map { it.petId })
+    }
+
+    @Test fun `what an older version has written is still there`() = runBlocking {
+        val file = context.getDatabasePath("old.db").apply { parentFile!!.mkdirs(); delete() }
+        val made = JSONObject(File("../shared/schemas/at.linuxio.noteket.data.Db/1.json").readText()).getJSONObject("database")
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
+            val tables = made.getJSONArray("entities")
+            for (i in 0 until tables.length()) tables.getJSONObject(i).let { table ->
+                fun run(sql: String) = old.execSQL(sql.replace("\${TABLE_NAME}", table.getString("tableName")))
+                run(table.getString("createSql"))
+                table.optJSONArray("indices")?.let { all -> for (at in 0 until all.length()) run(all.getJSONObject(at).getString("createSql")) }
+            }
+            made.getJSONArray("setupQueries").let { all -> for (i in 0 until all.length()) old.execSQL(all.getString(i)) }
+            old.execSQL("INSERT INTO vet (id, name, role, phone, email, address, hours, note, emergency) VALUES (4, 'Dr. Huber', '', '', '', '', '', '', 1)")
+            old.version = 1
+        }
+        val new = Db.open(context, "old.db")
+        try {
+            assertEquals(Library(vets = listOf(Vet(4, "Dr. Huber", emergency = true))), new.tables().library())
+            new.tables().put(VetQuestion(petId = 1, text = "Why?", noted = today))
+            assertEquals("Why?", new.tables().questions().single().text)
+        } finally {
+            new.close()
+        }
     }
 
     @Test fun `later is once, and what comes after it stays where it is`() = runBlocking {

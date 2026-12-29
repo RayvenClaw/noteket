@@ -508,7 +508,8 @@ fun CountRow(name: String, sum: String, share: Float? = null, leading: @Composab
 fun Fact(name: String, value: String, onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) = Row(
     Modifier.fillMaxWidth().then(if (onClick != null) Modifier.tap(onTap = onClick) else Modifier).padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
-    Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }) {
+    // what can be tapped is one thing already, and has to say these words itself
+    Column(Modifier.weight(1f).then(if (onClick == null) Modifier.semantics(mergeDescendants = true) { } else Modifier)) {
         Text(name, color = look.muted, style = Type.small.copy(fontWeight = FontWeight.SemiBold))
         Label(value)
     }

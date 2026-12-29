@@ -84,5 +84,9 @@ object Example {
         repo.save(Food(name = "Light & Fit", brand = "Hundeglück", type = FoodType.DRY, kcal = 345.0, pack = 12000.0, stock = 1400.0, stockDay = today, warn = 5), listOf(Diet(petId = rex, perDay = 340.0, meals = "Half at 7:00, half at 18:00", since = today.minusDays(200), verdict = Verdict.EATS)), today)
         repo.save(Food(name = "Salmon pâté", brand = "Miez", type = FoodType.WET, kcal = 92.0, pack = 85.0, stock = 4080.0, stockDay = today), listOf(Diet(petId = mimi, perDay = 170.0, meals = "One bowl in the morning, one in the evening", since = today.minusDays(60), verdict = Verdict.LOVES)), today)
         repo.addPapers(mimi, listOf(sofa))
+        repo.save(VetQuestion(text = "Is limping after a long walk normal at his age?", noted = today.minusDays(2)), listOf(rex), today)
+        repo.save(VetQuestion(text = "Can the tablets be given for longer than a month?", noted = today.minusDays(1)), listOf(rex), today)
+        val teeth = repo.now().entries.first { it.title == "Teeth" }
+        repo.save(VetQuestion(text = "How often should her teeth be brushed?", answer = "Every second day, with a soft brush", noted = today.minusDays(40), answered = teeth.date, entryId = teeth.id), listOf(mimi), today)
     }
 }

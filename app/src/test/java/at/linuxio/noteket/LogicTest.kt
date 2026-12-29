@@ -515,6 +515,22 @@ class LogicTest {
         assertEquals("Crunchies", index.find("miez").foods.single().name)
     }
 
+    @Test fun `questions are found, and named when it is time for the vet`() {
+        val visit = Plan(id = 7, petId = 1, kind = Kind.VET, due = day("2026-12-30"), dueTime = clock("10:30"), before = listOf(120))
+        val questions = listOf(
+            VetQuestion(1, 1, "Why does she sneeze?", noted = day("2026-12-20")), VetQuestion(2, 1, "Which food?", "The dry one", day("2026-12-01"), day("2026-12-02")), VetQuestion(3, 2, "Another pet", noted = day("2026-12-01")),
+        )
+        val library = Library(pets = listOf(mimi), plans = listOf(visit, visit.copy(id = 8, kind = Kind.CARE)), questions = questions)
+        val told = library.moments(nine, false, at("2026-12-30T07:00"))
+        assertEquals("Today at 10:30  ·  1 question to ask", told.first { it.planId == 7L }.text)
+        assertEquals("Today at 10:30", told.first { it.planId == 8L }.text)
+        assertEquals(listOf(false, true, false), listOf(library.vetToday(1, day("2026-12-29")), library.vetToday(1, day("2026-12-30")), library.vetToday(2, day("2026-12-30"))))
+        assertEquals(listOf(2L), SearchIndex(library).find("dry food").questions.map { it.id })
+        // a visit of long ago is not asked what came to mind later; one of that day takes what was answered already
+        fun of(date: String, kind: Kind = Kind.VET) = library.questionsFor(Entry(kind = kind, date = day(date)), listOf(1L)).map { it.id }
+        assertEquals(listOf(emptyList(), listOf(2L), listOf(1L), emptyList()), listOf(of("2026-12-01"), of("2026-12-02"), of("2026-12-25"), of("2026-12-25", Kind.NOTE)))
+    }
+
     @Test fun `expenses by month and kind`() {
         val entries = listOf(
             Entry(1, 1, Kind.VET, day("2026-01-10"), cost = 8000), Entry(2, 2, Kind.PURCHASE, day("2026-01-31"), cost = 2000), Entry(3, 1, Kind.VET, day("2026-03-01"), cost = 500), Entry(4, 1, Kind.VET, day("2025-12-31"), cost = 999),

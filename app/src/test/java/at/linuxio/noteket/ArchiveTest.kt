@@ -39,6 +39,7 @@ class ArchiveTest {
             plans = listOf(Plan(1, 1, Kind.MEDICINE, "Tablet", due = LocalDate.of(2026, 12, 26), times = listOf(LocalTime.of(8, 0), LocalTime.of(20, 0)), before = listOf(0, 60))),
             foods = listOf(Food(1, "Crunchies", stock = 100.0, stockDay = LocalDate.of(2026, 12, 1), warn = null)), diets = listOf(Diet(1, 1, 1, 50.0, since = LocalDate.of(2026, 1, 1))),
             vets = listOf(Vet(1, "Dr. Huber", emergency = true)), attachments = (1 until files).map { Attachment(it.toLong(), Owner.ENTRY, 1, name(it), size = 1, sha256 = file(name(it)).sha256()) },
+            questions = listOf(VetQuestion(1, 1, "Why?", noted = LocalDate.of(2026, 12, 1)), VetQuestion(2, 1, "How?", "So", LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 25), 1)),
         )
     }
 

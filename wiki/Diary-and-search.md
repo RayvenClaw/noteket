@@ -42,7 +42,7 @@ Open an entry, then swipe sideways for the next or the previous one, or use the 
 
 ## Search
 
-The search looks through entries, pets, plans, contacts and food. Every word you type must be somewhere in it, in any order. It also finds a microchip number, a phone number, a diagnosis, or a month such as "march 2026".
+The search looks through entries, pets, plans, questions for the vet, contacts and food. Every word you type must be somewhere in it, in any order. It also finds a microchip number, a phone number, a diagnosis, or a month such as "march 2026".
 
 If a word is nowhere, the search looks for words that are nearly the same: "vomitting" finds "vomiting". It then says which word it has used. Words with fewer than four letters, and numbers, have to be right.
 

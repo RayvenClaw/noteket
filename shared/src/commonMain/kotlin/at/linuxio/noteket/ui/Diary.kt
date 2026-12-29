@@ -115,7 +115,7 @@ fun DiaryPage() = Column(Modifier.fillMaxSize()) {
         }
     }
     val shown = listed ?: return@Column
-    if (shown.hits.nothing) Empty(Icons.Search, "Nothing found", if (query.isBlank()) "There is no entry like that." else "No entry, pet, plan, contact or food has these words.", modifier = Modifier.weight(1f))
+    if (shown.hits.nothing) Empty(Icons.Search, "Nothing found", if (query.isBlank()) "There is no entry like that." else "No entry, pet, plan, question, contact or food has these words.", modifier = Modifier.weight(1f))
     else EntryList(shown.hits.entries, Modifier.weight(1f), if (shown.asked.isNotEmpty() && shown.hits.entries.isNotEmpty()) count(shown.hits.entries.size, "entry", "entries") else null, top = shown.asked) { Others(shown.hits) }
 }
 
@@ -148,6 +148,8 @@ private fun LazyListScope.Others(hits: Hits) {
     rows(hits.pets.take(5), { "pet ${it.id}" }) { pet, first, last -> PetRow(pet, inList, first, last) }
     title("Planned", hits.plans.size)
     rows(hits.plans.take(5), { "plan ${it.id}" }) { plan, first, last -> PlanRow(plan, inList, first = first, last = last) }
+    title("Questions for the vet", hits.questions.size)
+    if (hits.questions.isNotEmpty()) item("questions") { Card(inList, 2.dp) { for (question in hits.questions.take(5)) QuestionRow(question) } }
     title("Contacts", hits.vets.size)
     items(hits.vets.take(5), { "vet ${it.id}" }) { Card(inList.padding(bottom = 10.dp), 2.dp) { VetLines(it) } }
     title("Food", hits.foods.size)
