@@ -1,5 +1,6 @@
 package at.linuxio.noteket.data
 
+import androidx.room.AutoMigration
 import androidx.room.ConstructedBy
 import androidx.room.Dao
 import androidx.room.Database
@@ -27,7 +28,7 @@ class Converters {
     @TypeConverter fun numbers(value: String): List<Int> = value.split(',').filter(String::isNotEmpty).map(String::toInt)
 }
 
-enum class Table { PETS, ENTRIES, PLANS, FOODS, DIETS, VETS, ATTACHMENTS }
+enum class Table { PETS, ENTRIES, PLANS, FOODS, DIETS, VETS, ATTACHMENTS, QUESTIONS }
 
 @Dao
 abstract class Tables {
@@ -38,10 +39,11 @@ abstract class Tables {
     @Query("SELECT * FROM diet ORDER BY since DESC, id DESC") abstract suspend fun diets(): List<Diet>
     @Query("SELECT * FROM vet ORDER BY name COLLATE NOCASE, id") abstract suspend fun vets(): List<Vet>
     @Query("SELECT * FROM attachment ORDER BY id") abstract suspend fun attachments(): List<Attachment>
+    @Query("SELECT * FROM question ORDER BY noted, id") abstract suspend fun questions(): List<VetQuestion>
 
     /** One transaction, so that the parts belong together. */
     @Transaction
-    open suspend fun library() = Library(pets(), entries(), plans(), foods(), diets(), vets(), attachments())
+    open suspend fun library() = Library(pets(), entries(), plans(), foods(), diets(), vets(), attachments(), questions())
 
     @Query("SELECT * FROM entry WHERE id IN (:ids)") abstract suspend fun entries(ids: Set<Long>): List<Entry>
 
@@ -51,7 +53,7 @@ abstract class Tables {
         if (Table.PETS in changed) pets() else old.pets,
         if (Table.ENTRIES !in changed) old.entries else if (ids == null || ids.size > MANY) entries() else old.entries.with(ids, entries(ids)), if (Table.PLANS in changed) plans() else old.plans,
         if (Table.FOODS in changed) foods() else old.foods, if (Table.DIETS in changed) diets() else old.diets, if (Table.VETS in changed) vets() else old.vets,
-        if (Table.ATTACHMENTS in changed) attachments() else old.attachments,
+        if (Table.ATTACHMENTS in changed) attachments() else old.attachments, if (Table.QUESTIONS in changed) questions() else old.questions,
     )
 
     @Upsert abstract suspend fun put(pet: Pet): Long
@@ -61,6 +63,7 @@ abstract class Tables {
     @Upsert abstract suspend fun put(diet: Diet): Long
     @Upsert abstract suspend fun put(vet: Vet): Long
     @Upsert abstract suspend fun put(attachment: Attachment): Long
+    @Upsert abstract suspend fun put(question: VetQuestion): Long
 
     @Upsert abstract suspend fun putPets(all: List<Pet>)
     @Upsert abstract suspend fun putEntries(all: List<Entry>)
@@ -69,6 +72,7 @@ abstract class Tables {
     @Upsert abstract suspend fun putDiets(all: List<Diet>)
     @Upsert abstract suspend fun putVets(all: List<Vet>)
     @Upsert abstract suspend fun putAttachments(all: List<Attachment>)
+    @Upsert abstract suspend fun putQuestions(all: List<VetQuestion>)
 
     @Delete abstract suspend fun removePets(all: List<Pet>)
     @Delete abstract suspend fun removeEntries(all: List<Entry>)
@@ -77,6 +81,7 @@ abstract class Tables {
     @Delete abstract suspend fun removeDiets(all: List<Diet>)
     @Delete abstract suspend fun removeVets(all: List<Vet>)
     @Delete abstract suspend fun removeAttachments(all: List<Attachment>)
+    @Delete abstract suspend fun removeQuestions(all: List<VetQuestion>)
 
     /** Puts back or takes away several things at once. */
     @Transaction
@@ -88,6 +93,7 @@ abstract class Tables {
         putDiets(some.diets)
         putVets(some.vets)
         putAttachments(some.attachments)
+        putQuestions(some.questions)
     }
 
     @Transaction
@@ -99,6 +105,7 @@ abstract class Tables {
         removeDiets(some.diets)
         removeVets(some.vets)
         removeAttachments(some.attachments)
+        removeQuestions(some.questions)
     }
 
     /** What a backup holds takes the place of everything, or nothing changes. */
@@ -110,8 +117,9 @@ abstract class Tables {
 }
 
 @Database(
-    entities = [Pet::class, Entry::class, Plan::class, Food::class, Diet::class, Vet::class, Attachment::class],
-    version = 1,
+    entities = [Pet::class, Entry::class, Plan::class, Food::class, Diet::class, Vet::class, Attachment::class, VetQuestion::class],
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 @TypeConverters(Converters::class)
 @ConstructedBy(DbMaker::class)

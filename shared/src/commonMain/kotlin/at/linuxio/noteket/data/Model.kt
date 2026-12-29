@@ -278,6 +278,24 @@ data class Attachment(
     val isImage get() = mime.startsWith("image/")
 }
 
+/** Something to ask the vet, written down when it comes to mind. */
+@Serializable
+@Entity(tableName = "question", indices = [Index("petId")])
+data class VetQuestion(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val petId: Long = 0,
+    val text: String = "",
+    /** What the vet said. As long as there is nothing it waits for the next visit. */
+    val answer: String = "",
+    /** The day it was written down. */
+    val noted: LocalDate = NO_DAY,
+    val answered: LocalDate? = null,
+    /** The visit at which it was answered; none if it was e.g. on the phone. */
+    val entryId: Long? = null,
+) {
+    val open get() = answer.isBlank()
+}
+
 /** All of it, as it is at one moment. */
 @Serializable
 data class Library(
@@ -288,6 +306,7 @@ data class Library(
     val diets: List<Diet> = emptyList(),
     val vets: List<Vet> = emptyList(),
     val attachments: List<Attachment> = emptyList(),
+    val questions: List<VetQuestion> = emptyList(),
 ) {
     val empty get() = pets.isEmpty() && vets.isEmpty() && foods.isEmpty()
 
@@ -308,7 +327,7 @@ data class Library(
     fun like(old: Library?) = if (old == null) this else Library(
         if (pets == old.pets) old.pets else pets, if (entries == old.entries) old.entries else entries, if (plans == old.plans) old.plans else plans,
         if (foods == old.foods) old.foods else foods, if (diets == old.diets) old.diets else diets, if (vets == old.vets) old.vets else vets,
-        if (attachments == old.attachments) old.attachments else attachments,
+        if (attachments == old.attachments) old.attachments else attachments, if (questions == old.questions) old.questions else questions,
     ).also {
         if (it.entries === old.entries) {
             it.entryById = old.entryById

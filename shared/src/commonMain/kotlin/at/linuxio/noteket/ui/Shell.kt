@@ -50,6 +50,9 @@ sealed interface Page {
     @Serializable data class EntryForm(val kind: Kind, val id: Long = 0, val petId: Long = 0, val planId: Long = 0, /** The day it was, if it was chosen before. */ val day: String = "", /** Another entry to begin with. */ val like: Long = 0) : Page
     @Serializable data class OnePlan(val id: Long) : Page
     @Serializable data class PlanForm(val kind: Kind, val id: Long = 0, val petId: Long = 0, val day: String = "") : Page
+    @Serializable data class QuestionForm(val id: Long = 0, val petId: Long = 0) : Page
+    /** What the vet has answered. */
+    @Serializable data class Answers(val petId: Long) : Page
     @Serializable data object Foods : Page
     @Serializable data class FoodForm(val id: Long = 0, val petId: Long = 0) : Page
     @Serializable data object Vets : Page

@@ -150,7 +150,7 @@ object Archive {
     fun flaw(library: Library): String? {
         val days = library.run {
             pets.flatMap { listOf(it.birthday, it.adopted, it.died) } + entries.flatMap { listOf(it.date, it.until) } + plans.flatMap { listOf(it.due, it.anchor, it.last) } +
-                diets.flatMap { listOf(it.since, it.until) } + foods.map { it.stockDay } + attachments.map { it.day }
+                diets.flatMap { listOf(it.since, it.until) } + foods.map { it.stockDay } + attachments.map { it.day } + questions.flatMap { listOf(it.noted, it.answered) }
         }
         val numbers = library.run {
             pets.flatMap { listOf(it.weightMin, it.weightMax) } + entries.map { it.value } + plans.flatMap { listOf(it.stock, it.perDose) } + foods.flatMap { listOf(it.kcal, it.pack, it.stock) } + diets.map { it.perDay }

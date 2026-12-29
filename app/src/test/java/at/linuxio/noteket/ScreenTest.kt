@@ -1222,6 +1222,67 @@ class ScreenTest {
         pages("-small")
     }
 
+    @Test fun `a question for the vet, from the thought to the answer`() {
+        open(example = true)
+        val rex = library.pets.first { it.name == "Rex" }.id
+        press("Add")
+        tap("Question for the vet")
+        tap("Save")
+        see("Choose for whom it is.")
+        tap("Rex")
+        tap("Save")
+        see("Write the question first.")
+        type("What do you want to ask", "Does he need another X-ray?")
+        shot("90-question")
+        tap("Save")
+        waitFor("the question") { library.questions.size == 4 }
+        see("Saved for the next visit")
+        // not yet the day of the visit
+        rule.onNodeWithText("Ask the vet").assertDoesNotExist()
+        val plan = library.plans.first { it.title == "Check-up" }
+        go(Page.OnePlan(plan.id))
+        rule.onNodeWithText("Does he need another X-ray?").performScrollTo()
+        shot("91-question-plan")
+        runBlocking { app.repo.save(plan.copy(due = LocalDate.of(2026, 12, 25)), listOf(rex)) }
+        go(Page.Home)
+        rule.onNodeWithText("Does he need another X-ray?").performScrollTo()
+        see("Ask the vet")
+        shot("92-question-today")
+        // one is answered on the spot, one in the form of the visit, and one not at all
+        tap("Does he need another X-ray?")
+        type("What the vet said", "Not now")
+        tap("Save")
+        waitFor("the answer") { library.questions.any { it.answer == "Not now" && it.entryId == null } }
+        go(Page.EntryForm(Kind.VET, petId = rex, planId = plan.id))
+        see("Your questions")
+        rule.onNodeWithText("Not now").assertExists()
+        rule.onAllNodes(hasSetTextAction() and hasContentDescription("Answer")).assertCountEquals(3)
+        rule.onAllNodes(hasSetTextAction() and hasContentDescription("Answer"))[0].performScrollTo().performTextReplacement("Yes, but shorter walks")
+        shot("93-question-visit")
+        press("Back")
+        see("Discard what you typed?")
+        tap("Keep writing")
+        tap("Save")
+        waitFor("the visit") { library.entries.any { it.planId == plan.id } }
+        val visit = library.entries.first { it.planId == plan.id }.id
+        assertEquals(setOf("Not now", "Yes, but shorter walks"), library.questions.filter { it.entryId == visit }.map { it.answer }.toSet())
+        assertEquals(1, library.questions.count { it.open })
+        go(Page.OneEntry(visit))
+        see("What you asked")
+        shot("94-question-answered")
+        go(Page.OnePet(rex, 3))
+        rule.onNodeWithText("2 answers so far").performScrollTo()
+        shot("95-question-health")
+        tap("2 answers so far")
+        see("Yes, but shorter walks")
+        shot("96-answers")
+        tap("Not now", all = true)
+        press("Delete the question")
+        waitFor("it to be gone") { library.questions.size == 3 }
+        tap("Undo")
+        waitFor("it to be back") { library.questions.size == 4 }
+    }
+
     @Test fun `each colour, light and dark`() {
         open(example = true)
         settle()

@@ -24,6 +24,7 @@ A PDF about one pet, made on the phone. Choose for whom it is and from when, the
 
 | Part | For the vet | For a sitter |
 |---|---|---|
+| Questions, with room for the answers | ✓ | |
 | Details and numbers | ✓ | ✓ |
 | Allergies and conditions | ✓ | ✓ |
 | Good to know | | ✓ |
@@ -37,6 +38,8 @@ A PDF about one pet, made on the phone. Choose for whom it is and from when, the
 | Contacts | | ✓ |
 
 Each part can be switched on or off.
+
+Your open [questions for the vet](Weight-and-health#questions-for-the-vet) come first, each with empty space beside it for writing the answer by hand. What was answered before stands with the vet visits.
 
 ## A table for other programs
 

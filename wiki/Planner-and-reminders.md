@@ -45,6 +45,8 @@ You choose this for each plan, and more than one is fine: when it is due, or hou
 
 The phone also tells you about [medicine and food that run low](Medicine-and-food), birthdays, and backups that have not worked for two days.
 
+If there are [questions for the vet](Weight-and-health#questions-for-the-vet), the reminder of an appointment or a vaccination says how many.
+
 ## Calendar
 
 A coloured dot is something to do, a grey one something that has happened. Tap a day to see it, and to plan or add something for it. Weeks begin on Monday. *To calendar* in an appointment hands it to your calendar app.

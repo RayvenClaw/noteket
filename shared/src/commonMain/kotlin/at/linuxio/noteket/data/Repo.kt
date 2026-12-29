@@ -1,6 +1,8 @@
 package at.linuxio.noteket.data
 
 import at.linuxio.noteket.logic.advance
+import at.linuxio.noteket.logic.answered
+import at.linuxio.noteket.logic.askedAt
 import at.linuxio.noteket.logic.at
 import at.linuxio.noteket.logic.heading
 import at.linuxio.noteket.logic.headline
@@ -71,6 +73,7 @@ private class Desk(private val tables: Tables) {
     suspend fun put(food: Food): Long { changed += Table.FOODS; return tables.put(food) }
     suspend fun put(diet: Diet): Long { changed += Table.DIETS; return tables.put(diet) }
     suspend fun put(vet: Vet): Long { changed += Table.VETS; return tables.put(vet) }
+    suspend fun put(question: VetQuestion): Long { changed += Table.QUESTIONS; return tables.put(question) }
     suspend fun putPets(all: List<Pet>) { changed += Table.PETS; tables.putPets(all) }
     suspend fun putAttachments(all: List<Attachment>) { if (all.isNotEmpty()) changed += Table.ATTACHMENTS; tables.putAttachments(all) }
     suspend fun removeDiets(all: List<Diet>) { changed += Table.DIETS; tables.removeDiets(all) }
@@ -88,6 +91,7 @@ private class Desk(private val tables: Tables) {
         if (some.diets.isNotEmpty()) changed += Table.DIETS
         if (some.vets.isNotEmpty()) changed += Table.VETS
         if (some.attachments.isNotEmpty()) changed += Table.ATTACHMENTS
+        if (some.questions.isNotEmpty()) changed += Table.QUESTIONS
     }
 }
 
@@ -143,7 +147,7 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
     suspend fun bringBack(gone: Gone) {
         val all = load()
         val pets = (all.pets + gone.what.pets).map { it.id }.toSet()
-        val needs = gone.what.run { entries.map { it.petId } + plans.map { it.petId } + diets.map { it.petId } + attachments.filter { it.owner == Owner.PET }.map { it.ownerId } }
+        val needs = gone.what.run { entries.map { it.petId } + plans.map { it.petId } + diets.map { it.petId } + attachments.filter { it.owner == Owner.PET }.map { it.ownerId } + questions.map { it.petId } }
         // a food goes on without a pet that is not there any more
         if (gone.what.foods.isEmpty() && needs.any { it !in pets }) throw IOException("The pet it belongs to is deleted as well. Bring that back first.")
         change { tables.put(gone.what.copy(diets = gone.what.diets.filter { it.petId in pets })) }
@@ -171,6 +175,7 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
             plans = all.plans.filter { it.petId == petId },
             diets = all.diets.filter { it.petId == petId },
             attachments = all.attachments.filter { if (it.owner == Owner.PET) it.ownerId == petId else it.ownerId in of },
+            questions = all.questions.filter { it.petId == petId },
         )
         discard(all.pet(petId)?.name.orEmpty(), gone)
     }
@@ -179,9 +184,10 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
 
     /**
      * Saves an entry with its pictures, for one pet or the same for several. If it was ticked off from a plan, the plan
-     * goes on; [again] makes or moves the plan for the next time.
+     * goes on; [again] makes or moves the plan for the next time. [answers] are what the vet said to the questions with these
+     * numbers; those without an answer wait for the next visit.
      */
-    suspend fun save(entry: Entry, pets: List<Long>, attachments: List<Attachment>, again: Again? = null, now: LocalDateTime = LocalDateTime.now()): Long =
+    suspend fun save(entry: Entry, pets: List<Long>, attachments: List<Attachment>, again: Again? = null, now: LocalDateTime = LocalDateTime.now(), answers: Map<Long, String> = emptyMap()): Long =
         change { all ->
             var first = 0L
             for ((i, petId) in pets.distinct().withIndex()) {
@@ -197,6 +203,13 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
                 tables.removeAttachments(had.filter { it.file !in keep })
                 val there = had.map { it.file }.toSet()
                 tables.putAttachments(attachments.filter { it.file !in there }.map { it.copy(id = 0, owner = Owner.ENTRY, ownerId = id) })
+                for (question in all.questions) {
+                    val here = old != null && question.entryId == old.id
+                    if (!here && (question.petId != petId || question.id !in answers)) continue
+                    val answer = (answers[question.id] ?: question.answer).trim()
+                    val new = question.copy(petId = petId).answered(answer, entry.date, id)
+                    if (new != question) tables.put(new)
+                }
             }
             first
         }
@@ -223,7 +236,25 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
     suspend fun removeEntry(entryId: Long): Undo = change { all ->
         val entry = all.entry(entryId)
         val title = listOfNotNull(all.pet(entry?.petId)?.name, entry?.heading(store.settings.value.imperial)).joinToString(": ")
-        discard(title, Library(entries = listOfNotNull(entry), attachments = all.files(Owner.ENTRY, entryId)))
+        discard(title, Library(entries = listOfNotNull(entry), attachments = all.files(Owner.ENTRY, entryId), questions = all.askedAt(entryId)))
+    }
+
+    // ---- questions for the vet ----
+
+    /** One for a pet, or the same for several. */
+    suspend fun save(question: VetQuestion, pets: List<Long>, today: LocalDate = LocalDate.now()): Long = change {
+        var first = 0L
+        for ((i, petId) in pets.distinct().withIndex()) {
+            val saved = question.copy(id = if (i == 0) question.id else 0, petId = petId).answered(question.answer.trim(), question.answered ?: today, question.entryId)
+            val id = rowId(tables.put(saved), saved.id)
+            if (i == 0) first = id
+        }
+        first
+    }
+
+    suspend fun removeQuestion(id: Long): Undo = change { all ->
+        val gone = all.questions.filter { it.id == id }
+        discard(listOfNotNull(all.pet(gone.firstOrNull()?.petId)?.name, gone.firstOrNull()?.text).joinToString(": "), Library(questions = gone))
     }
 
     // ---- plans ----

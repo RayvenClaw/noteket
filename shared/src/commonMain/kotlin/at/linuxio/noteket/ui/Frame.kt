@@ -183,6 +183,8 @@ private fun Content(page: Page) = when (page) {
     is Page.EntryForm -> EntryForm(page)
     is Page.OnePlan -> PlanPage(page.id)
     is Page.PlanForm -> PlanForm(page)
+    is Page.QuestionForm -> QuestionForm(page.id, page.petId)
+    is Page.Answers -> AnswersPage(page.petId)
     Page.Foods -> FoodsPage()
     is Page.FoodForm -> FoodForm(page.id, page.petId)
     Page.Vets -> VetsPage()

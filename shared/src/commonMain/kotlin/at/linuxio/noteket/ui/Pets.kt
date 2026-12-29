@@ -61,6 +61,7 @@ import at.linuxio.noteket.logic.plain
 import at.linuxio.noteket.logic.plusDays
 import at.linuxio.noteket.logic.stockLine
 import at.linuxio.noteket.logic.text
+import at.linuxio.noteket.logic.toAsk
 import at.linuxio.noteket.logic.trend
 import at.linuxio.noteket.logic.WeightUnit
 import at.linuxio.noteket.logic.weight
@@ -226,6 +227,7 @@ private fun Overview(pet: Pet, onWeight: () -> Unit) = TabPage {
         for (plan in plans.take(4)) PlanRow(plan, withPet = false, plain = true)
         if (plans.size > 4) TextButton("All ${plans.size} in the planner") { shell.go(Page.Planner) }
     }
+    if (pet.present && library.toAsk(pet.id).isNotEmpty()) QuestionsCard(pet)
     Facts(pet)
     val vet = library.vet(pet.vetId)
     if (vet != null) Card(spacing = 2.dp) { VetLines(vet) }
@@ -394,6 +396,7 @@ private fun HealthTab(pet: Pet) = TabPage {
         Lines(some, icon = true)
         remember(entries, pet, today) { library.nextHeat(pet, today) }?.let { Muted("The next heat is likely around ${it.text()}, going by the last ones.", Modifier.padding(top = 6.dp)) }
     }
+    if (pet.present || library.questions.any { it.petId == pet.id }) QuestionsCard(pet, answers = true)
     // the entries are the newest first, also those of one day
     val charts = remember(entries) {
         entries.filter { it.kind == Kind.MEASURE && it.value != null }.groupBy { it.measure ?: Measure.OTHER }.flatMap { (measure, some) ->

@@ -6,6 +6,7 @@ import at.linuxio.noteket.data.Library
 import at.linuxio.noteket.data.Pet
 import at.linuxio.noteket.data.Plan
 import at.linuxio.noteket.data.Vet
+import at.linuxio.noteket.data.VetQuestion
 
 /** What a search has found, in the order in which one usually looks for something. */
 data class Hits(
@@ -16,8 +17,9 @@ data class Hits(
     val entries: List<Entry> = emptyList(),
     /** Words that are nowhere, each with the ones that were looked for in its place because they look nearly the same. */
     val instead: Map<String, List<String>> = emptyMap(),
+    val questions: List<VetQuestion> = emptyList(),
 ) {
-    val nothing get() = pets.isEmpty() && plans.isEmpty() && vets.isEmpty() && foods.isEmpty() && entries.isEmpty()
+    val nothing get() = pets.isEmpty() && plans.isEmpty() && vets.isEmpty() && foods.isEmpty() && entries.isEmpty() && questions.isEmpty()
 }
 
 /**
@@ -34,6 +36,7 @@ class SearchIndex(private val library: Library, private val imperial: Boolean = 
     private val plans = library.plans.filter { !it.done }.map { it to text(it.name, it.kind.label, it.dose, it.note, library.pet(it.petId)?.name, library.vet(it.vetId)?.name) }
     private val vets = library.vets.map { it to text(it.name, it.role, it.phone, it.phone.filter(Char::isDigit), it.address, it.email, it.note) }
     private val foods = library.foods.map { it to text(it.name, it.brand, it.type.label, it.note) }
+    private val questions = library.questions.map { it to text(it.text, it.answer, library.pet(it.petId)?.name) }
     private val entries: List<Pair<Entry, String>> = old?.about(library, imperial) ?: old?.takeIf { it.fits(library, imperial) }?.entries.orEmpty().associateBy { it.first.id }.let { known ->
         library.entries.map { entry -> known[entry.id]?.takeIf { it.first == entry } ?: (entry to text(entry)) }
     }
@@ -52,7 +55,7 @@ class SearchIndex(private val library: Library, private val imperial: Boolean = 
     /** Every different word there is, without numbers. Only asked for when something is found nowhere. */
     private val words by lazy {
         val all = HashSet<String>()
-        for (some in listOf(pets, plans, vets, foods, entries)) for ((_, text) in some) {
+        for (some in listOf(pets, plans, vets, foods, questions, entries)) for ((_, text) in some) {
             var from = -1
             for (i in 0..text.length) {
                 if (i < text.length && text[i].isLetter()) { if (from < 0) from = i } else if (from >= 0) {
@@ -64,7 +67,7 @@ class SearchIndex(private val library: Library, private val imperial: Boolean = 
         all
     }
 
-    private fun known(word: String) = listOf(pets, plans, vets, foods, entries).any { some -> some.any { (_, text) -> word in text } }
+    private fun known(word: String) = listOf(pets, plans, vets, foods, questions, entries).any { some -> some.any { (_, text) -> word in text } }
 
     /** The words that [word] was probably meant to be: those that are the fewest slips away from it. */
     private fun near(word: String): List<String> {
@@ -89,7 +92,7 @@ class SearchIndex(private val library: Library, private val imperial: Boolean = 
     /** One of each of these must be in it. */
     private fun find(words: List<List<String>>): Hits {
         fun <T> List<Pair<T, String>>.hits() = filter { (_, text) -> words.all { some -> some.any { it in text } } }.map { it.first }
-        return Hits(pets.hits(), plans.hits(), vets.hits(), foods.hits(), entries.hits())
+        return Hits(pets.hits(), plans.hits(), vets.hits(), foods.hits(), entries.hits(), questions = questions.hits())
     }
 }
 

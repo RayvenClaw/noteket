@@ -21,6 +21,7 @@ import at.linuxio.noteket.logic.plain
 import at.linuxio.noteket.logic.rhythm
 import at.linuxio.noteket.logic.scale
 import at.linuxio.noteket.logic.text
+import at.linuxio.noteket.logic.toAsk
 import at.linuxio.noteket.logic.WeightUnit
 import at.linuxio.noteket.logic.weight
 import at.linuxio.noteket.logic.weightChange
@@ -30,11 +31,11 @@ import kotlinx.datetime.LocalDate
 
 /** What can stand in a report. */
 enum class Part(val label: String) {
-    DETAILS("Details and numbers"), HEALTH("Allergies and conditions"), HABITS("Good to know"), VACCINES("Vaccinations and parasite control"),
+    QUESTIONS("Questions, with room for the answers"), DETAILS("Details and numbers"), HEALTH("Allergies and conditions"), HABITS("Good to know"), VACCINES("Vaccinations and parasite control"),
     PLANS("Medicine and what is due"), FOOD("Food"), WEIGHT("Weight"), VISITS("Vet visits"), SYMPTOMS("Symptoms and measurements"), DIARY("Notes and care"), CONTACTS("Contacts"),
 }
 
-val forVet = setOf(Part.DETAILS, Part.HEALTH, Part.VACCINES, Part.PLANS, Part.FOOD, Part.WEIGHT, Part.VISITS, Part.SYMPTOMS)
+val forVet = setOf(Part.QUESTIONS, Part.DETAILS, Part.HEALTH, Part.VACCINES, Part.PLANS, Part.FOOD, Part.WEIGHT, Part.VISITS, Part.SYMPTOMS)
 val forSitter = setOf(Part.DETAILS, Part.HEALTH, Part.HABITS, Part.PLANS, Part.FOOD, Part.CONTACTS)
 
 /** Writes a PDF about one pet. Everything is made on the phone. */
@@ -55,6 +56,8 @@ fun drawReport(pages: Pages, library: Library, pet: Pet, chosen: Set<Part>, from
         if (pet.allergies.isNotBlank()) paper.warning("Allergies", pet.allergies)
         if (pet.conditions.isNotBlank()) paper.warning("Conditions", pet.conditions)
     }
+    // what somebody comes for is seen first, and what the vet says can be written beside it
+    if (Part.QUESTIONS in chosen) paper.table("Questions", listOf("Question" to 0.45f, "Answer" to 0.55f), library.toAsk(pet.id).map { listOf(it.text, "") }, ROOM)
     if (Part.DETAILS in chosen) paper.facts(
         "Details",
         listOf(
@@ -105,9 +108,14 @@ fun drawReport(pages: Pages, library: Library, pet: Pet, chosen: Set<Part>, from
             })
         }
     }
-    if (Part.VISITS in chosen) paper.table("Vet visits", listOf("Day" to 0.16f, "What for" to 0.24f, "Findings" to 0.3f, "Treatment and notes" to 0.3f), entries(Kind.VET).map {
-        listOf(it.date.text(), parts(it.heading(), library.vet(it.vetId)?.name), it.diagnosis, parts(it.treatment, it.note))
-    })
+    if (Part.VISITS in chosen) {
+        paper.table("Vet visits", listOf("Day" to 0.16f, "What for" to 0.24f, "Findings" to 0.3f, "Treatment and notes" to 0.3f), entries(Kind.VET).map {
+            listOf(it.date.text(), parts(it.heading(), library.vet(it.vetId)?.name), it.diagnosis, parts(it.treatment, it.note))
+        })
+        paper.table("Asked before", listOf("Day" to 0.16f, "Question" to 0.38f, "Answer" to 0.46f), library.questions.filter { it.petId == pet.id && !it.open && (from == null || it.answered.let { day -> day != null && day >= from }) }.sortedByDescending { it.answered }.map {
+            listOf(it.answered?.text().orEmpty(), it.text, it.answer)
+        })
+    }
     if (Part.SYMPTOMS in chosen) {
         paper.table("Symptoms", listOf("Day" to 0.2f, "What" to 0.28f, "How bad, and until when" to 0.24f, "Notes" to 0.28f), entries(Kind.SYMPTOM, Kind.HEAT).map { listOf(parts(it.date.text(), it.time?.text(), by = " "), it.heading(), it.fact(library), it.note) })
         for ((measure, some) in entries(Kind.MEASURE).filter { it.value != null }.groupBy { it.measure ?: Measure.OTHER }) {
@@ -129,6 +137,9 @@ fun drawReport(pages: Pages, library: Library, pet: Pet, chosen: Set<Part>, from
 
 /** Tablets for every day would fill page after page. */
 private const val MOST = 60
+
+/** Three lines by hand, in points. */
+private const val ROOM = 58f
 
 /** How much there would be to read, so that nobody sends an empty report. */
 fun Library.reportEntries(pet: Pet, from: LocalDate?) = count(entriesOf(pet.id).count { from == null || it.date >= from }, "entry", "entries")
@@ -228,20 +239,21 @@ private class Paper(private val pages: Pages, private val foot: String) {
         }
     }
 
-    fun table(title: String, head: List<Pair<String, Float>>, rows: List<List<String>>) {
+    /** Each row has at least the height [least], e.g. to write something into it. */
+    fun table(title: String, head: List<Pair<String, Float>>, rows: List<List<String>>, least: Float = 0f) {
         if (rows.isEmpty()) return
-        heading(title)
-        rows(head, rows)
+        heading(title, maxOf(58f, least + 24f))
+        rows(head, rows, least)
     }
 
-    fun rows(head: List<Pair<String, Float>>, rows: List<List<String>>) {
-        fun row(cells: List<String>, ink: Ink) {
+    fun rows(head: List<Pair<String, Float>>, rows: List<List<String>>, least: Float = 0f) {
+        fun row(cells: List<String>, ink: Ink, least: Float = 0f) {
             val some = cells.mapIndexed { i, text -> layout(text, ink, head[i].second * wide - 8f) }
             fun next() {
                 turn()
                 if (ink.color == TEXT) row(head.map { it.first }, ink(8.5f, MUTED, true))
             }
-            val height = some.maxOf { it.height } + 8f
+            val height = maxOf(some.maxOf { it.height } + 8f, least)
             if (height > bottom - 90f) {
                 // longer than a page: it goes on on the next one, line by line
                 if (y + 60f > bottom) next()
@@ -276,9 +288,9 @@ private class Paper(private val pages: Pages, private val foot: String) {
             y += height
             sheet.line(left, y, left + wide, y, 0.6f, LINE)
         }
-        room(50f)
+        room(maxOf(50f, least + 24f))
         row(head.map { it.first }, ink(8.5f, MUTED, true))
-        for (cells in rows) row(cells, ink(9.5f))
+        for (cells in rows) row(cells, ink(9.5f), least)
         y += 4f
     }
 

@@ -16,7 +16,7 @@ files/…           pictures (JPEG) and PDFs
 | `app` | Always `noteket` |
 | `format` | 1. An app that knows only a lower number refuses the backup |
 | `made` | When, in local time |
-| `library` | `pets`, `entries`, `plans`, `foods`, `diets`, `vets`, `attachments` |
+| `library` | `pets`, `entries`, `plans`, `foods`, `diets`, `vets`, `attachments`, `questions` |
 | `settings` | What was chosen in the settings |
 | `files` | Name, size and SHA-256 of each file in `files/` |
 | `lost` | Files that were missing on the phone already |
