@@ -3,6 +3,8 @@ package at.linuxio.noteket.logic
 import at.linuxio.noteket.data.Kind
 import at.linuxio.noteket.data.Library
 import at.linuxio.noteket.data.Species
+import kotlin.math.pow
+import kotlinx.datetime.LocalDate
 
 /** In minutes. */
 const val DAY = 24 * 60
@@ -37,13 +39,27 @@ fun presets(kind: Kind, species: Species?): List<String> = when (kind) {
     else -> emptyList()
 }
 
-/** Titles used before for this kind, most used first, then the usual ones. */
-fun Library.suggestions(kind: Kind, species: Species?): List<String> {
+/** After so many days a title counts half as much: the medicine of last year is not the one of today. */
+private const val HALF = 60.0
+
+/** What was written about this very pet counts so many times as much as what was written about another one of its kind. */
+private const val OWN = 4.0
+
+/** Titles used before for this kind, first those used often and lately, above all for the pet [petId]; then the usual ones. */
+fun Library.suggestions(kind: Kind, species: Species?, petId: Long?, today: LocalDate): List<String> {
     // each moment is another one
     if (kind == Kind.NOTE) return emptyList()
     val ids = pets.filter { species == null || it.species == species }.map { it.id }.toSet()
-    val used = (entries.filter { it.kind == kind && it.petId in ids }.map { it.title } + plans.filter { it.kind == kind && it.petId in ids }.map { it.title })
-        .filter(String::isNotBlank).groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }.take(6)
+    val counts = LinkedHashMap<String, Double>()
+    fun count(title: String, pet: Long, day: LocalDate) {
+        if (title.isBlank()) return
+        val age = daysBetween(day, today).coerceAtLeast(0)
+        counts[title] = (counts[title] ?: 0.0) + (if (pet == petId) OWN else 1.0) * 0.5.pow(age / HALF)
+    }
+    for (entry in entries) if (entry.kind == kind && entry.petId in ids) count(entry.title, entry.petId, entry.date)
+    // what is still planned is as good as written down today
+    for (plan in plans) if (plan.kind == kind && plan.petId in ids) count(plan.title, plan.petId, if (plan.open) today else plan.due)
+    val used = counts.entries.sortedByDescending { it.value }.map { it.key }.take(6)
     return (used + presets(kind, species)).distinctBy(::plain).take(10)
 }
 

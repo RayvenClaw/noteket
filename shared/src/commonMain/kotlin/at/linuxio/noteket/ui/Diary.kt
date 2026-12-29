@@ -98,7 +98,7 @@ fun DiaryPage() = Column(Modifier.fillMaxSize()) {
     }
     val imperial = settings.imperial
     // all of it beside the screen, so that the keyboard never waits; until there is something new, what was found before stays
-    val index by produceState<SearchIndex?>(null, library, searching, imperial) { if (searching) value = withContext(Dispatchers.Default) { SearchIndex(library, imperial) } }
+    val index by produceState<SearchIndex?>(null, library, searching, imperial) { if (searching) value = shell.index.let { old -> withContext(Dispatchers.Default) { SearchIndex(library, imperial, old) } }.also { shell.index = it } }
     val all = query.isBlank() && pet == 0L && kind == null
     val asked = if (all) "" else "$query $pet $kind"
     // whoever comes back finds the list as it was, without an empty page before
@@ -140,6 +140,10 @@ fun <T> LazyListScope.rows(all: List<T>, key: (T) -> Any, type: Any? = null, row
 /** What else a search has found, above the entries. */
 private fun LazyListScope.Others(hits: Hits) {
     fun title(name: String, n: Int) { if (n > 0) item("found $name") { Section(name) } }
+    if (hits.instead.isNotEmpty()) item("instead") {
+        val typed = hits.instead.keys.joinToString(" or ") { "“$it”" }
+        Muted("Nothing has $typed. This has ${hits.instead.values.joinToString(" and ") { some -> some.take(3).joinToString(" or ") { "“$it”" } }}.", inList.padding(horizontal = 6.dp, vertical = 8.dp))
+    }
     title("Pets", hits.pets.size)
     rows(hits.pets.take(5), { "pet ${it.id}" }) { pet, first, last -> PetRow(pet, inList, first, last) }
     title("Planned", hits.plans.size)

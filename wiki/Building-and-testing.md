@@ -40,5 +40,6 @@ They are in `app/src/test` and run without a phone, with Robolectric. Those that
 * `AccessTest` makes sure that everything that can be tapped is at least 48 dp large and has a name, and that every colour can be read.
 * `ArchiveTest` reads backups of older versions from `shared/fixtures`.
 * `BigTest` prints how long things take with 15,000 entries.
+* `SmartTest` prints how often warnings, the search and suggestions are right, with made-up pets.
 
 A test that fails only sometimes is looked into, not run again until it passes.

@@ -538,6 +538,37 @@ class ScreenTest {
         see("Nothing found")
     }
 
+    @Test fun `a word with a slip finds what was meant, and says so`() {
+        open(example = true)
+        press("Search")
+        rule.onNode(hasSetTextAction()).performTextInput("limpping")
+        see("Nothing has “limpping”. This has “limping”.")
+        see("Limping")
+        shot("15c-search-slip")
+        rule.onNode(hasSetTextAction()).performTextReplacement("limping")
+        rule.waitUntilDoesNotExist(hasText("Nothing has", substring = true), 5000)
+    }
+
+    @Test fun `a weight that cannot be is asked about before it is saved`() {
+        open(example = true)
+        val pet = library.pets.first { it.name == "Mimi" }
+        val before = library.weights(pet.id)
+        go(Page.EntryForm(Kind.WEIGHT, petId = pet.id))
+        type("Weight", "43,5")
+        tap("Save")
+        see("Is 43,5 kg right?")
+        shot("08b-weight-slip")
+        tap("Change it")
+        assertEquals(before, library.weights(pet.id))
+        // the page and what was typed are still there
+        type("Weight", "44")
+        tap("Save")
+        tap("Save it")
+        waitFor("the weight") { library.weights(pet.id).size == before.size + 1 }
+        assertEquals(44_000.0, library.weights(pet.id).last().value!!, 0.01)
+        assertEquals(Page.Home, shell.nav.top.page)
+    }
+
     @Test fun `out of the trash`() {
         open(example = true)
         go(Page.OneEntry(library.entries.first { it.title == "Limping" }.id))

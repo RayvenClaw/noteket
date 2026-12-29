@@ -23,7 +23,7 @@ Each of them can have a time, notes, and pictures or PDFs. Most can have a cost,
 
 ## Less typing
 
-* **Suggestions** below the title are what you have typed most, then what is usual for that animal.
+* **Suggestions** below the title are what you have typed often and lately, above all for this pet, then what is usual for that animal.
 * **Several pets at once**: choose more than one, and each gets the entry. Weights and measurements are for one pet.
 * **Again**: an opened entry about medicine, care, parasites, appetite, a symptom or a purchase can be entered again for today.
 * **From the calendar**: choose a day in the planner, and what you add is for that day.
@@ -43,6 +43,8 @@ Open an entry, then swipe sideways for the next or the previous one, or use the 
 ## Search
 
 The search looks through entries, pets, plans, contacts and food. Every word you type must be somewhere in it, in any order. It also finds a microchip number, a phone number, a diagnosis, or a month such as "march 2026".
+
+If a word is nowhere, the search looks for words that are nearly the same: "vomitting" finds "vomiting". It then says which word it has used. Words with fewer than four letters, and numbers, have to be right.
 
 ## Changing and deleting
 

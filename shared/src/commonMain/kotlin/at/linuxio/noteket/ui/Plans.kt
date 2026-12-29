@@ -154,7 +154,7 @@ fun PlanForm(page: Page.PlanForm) {
     ) {
         Ask("What is it?") { Chips { for (kind in planKinds) Chip(planLabel(kind), plan.kind == kind, kindIcon(kind)) { setKind(kind) } } }
         PetsField(pets, many = old == null) { pets = it }
-        TitleField(plan.kind, plan.title, pet?.species, rememberSuggestions(plan.kind, pet?.species)) { plan = plan.copy(title = it) }
+        TitleField(plan.kind, plan.title, pet?.species, rememberSuggestions(plan.kind, pet)) { plan = plan.copy(title = it) }
         if (plan.kind == Kind.MEDICINE || plan.kind == Kind.PARASITE) Field(plan.dose, { plan = plan.copy(dose = it) }, "How much", placeholder = if (plan.kind == Kind.MEDICINE) "Half a tablet, with food" else "One pipette")
         Heading("When")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

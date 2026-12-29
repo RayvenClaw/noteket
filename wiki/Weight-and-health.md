@@ -16,9 +16,14 @@ Pets hide it well when they are ill, and a falling weight is often the first sig
 
 * The pet has lost 5 % or more within 40 days.
 * It has lost 10 % or more within 100 days.
+* It has lost 8 % or more within a year, slowly, and still gets lighter. This needs at least three weights in the last 100 days.
 * It weighs less than its target, or more.
 
-A pet above its target is meant to lose weight, so the first two are said only about what it loses once it is no longer above it.
+A pet above its target is meant to lose weight, so the first three are said only about what it loses once it is no longer above it.
+
+A single weight that is higher than the ones before and after it, while those two agree, does not count: the pet probably did not hold still.
+
+If you type a weight that is far from the last one, such as 45 kg instead of 4.5 kg, the app asks whether it is right before it saves it. Young pets may grow without being asked about.
 
 ## Vaccinations
 

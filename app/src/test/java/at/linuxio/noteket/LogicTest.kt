@@ -379,6 +379,13 @@ class LogicTest {
         assertTrue(concern(mimi, "2026-12-01" to 4000.0, "2026-12-24" to 3680.0)!!.startsWith("Lost 8 % since 1 Dec 2026"))
         // slowly, over three months
         assertTrue(concern(mimi, "2026-09-20" to 4000.0, "2026-11-01" to 3800.0, "2026-12-24" to 3590.0)!!.startsWith("Lost"))
+        // very slowly, but it goes on
+        assertTrue(concern(mimi, "2026-01-10" to 4000.0, "2026-04-10" to 3950.0, "2026-08-01" to 3800.0, "2026-10-20" to 3700.0, "2026-11-20" to 3640.0, "2026-12-20" to 3640.0)!!.startsWith("Lost 9 % since 10 Jan 2026"))
+        // it was lighter once, and has stayed as it is since
+        assertNull(concern(mimi, "2026-01-10" to 4000.0, "2026-04-10" to 3650.0, "2026-08-01" to 3660.0, "2026-10-20" to 3650.0, "2026-11-20" to 3660.0, "2026-12-20" to 3640.0))
+        // one that did not hold still in between was not heavier, but one that had grown was
+        assertNull(concern(mimi, "2026-11-20" to 4000.0, "2026-12-01" to 4400.0, "2026-12-24" to 3990.0))
+        assertTrue(concern(mimi, "2020-05-01" to 3700.0, "2026-12-01" to 4000.0, "2026-12-24" to 3690.0)!!.startsWith("Lost 8 %"))
         // it shall lose weight
         val fat = mimi.copy(weightMin = 4000.0, weightMax = 5000.0)
         assertEquals("Above its target weight", concern(fat, "2026-12-01" to 6000.0, "2026-12-24" to 5500.0))

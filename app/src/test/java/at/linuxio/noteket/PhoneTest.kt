@@ -201,6 +201,26 @@ class PhoneTest {
         assertEquals(1, repo.now().fileNames().size)
     }
 
+    @Test fun `entries that are written one by one lie where the database would put them`() = runBlocking {
+        val pet = pet()
+        val random = kotlin.random.Random(7)
+        val undos = mutableListOf<Undo>()
+        repeat(150) {
+            val some = repo.now().entries
+            val time = listOf(null, LocalTime.of(8, 0), LocalTime.of(8, 0, 30), LocalTime.of(20, 15)).random(random)
+            when (if (some.size < 5) 0 else random.nextInt(4)) {
+                0, 1 -> repo.save(Entry(kind = Kind.NOTE, title = "n$it", date = today.minusDays(random.nextInt(6)), time = time), listOf(pet), emptyList(), null, now)
+                2 -> some.random(random).let { old -> repo.save(old.copy(date = today.minusDays(random.nextInt(6)), time = time), listOf(pet), emptyList(), null, now) }
+                else -> if (undos.isNotEmpty() && random.nextBoolean()) undos.removeAt(random.nextInt(undos.size))() else undos += repo.removeEntry(some.random(random).id)
+            }
+            assertEquals(db.tables().library(), repo.now())
+        }
+        // those that were left alone are not even other objects
+        val before = repo.now()
+        val id = repo.save(Entry(kind = Kind.NOTE, title = "one more", date = today.minusDays(3)), listOf(pet), emptyList(), null, now)
+        assertTrue(before.entries.all { it === repo.now().entry(it.id) } && repo.now().entry(id) != null)
+    }
+
     @Test fun `what is read again after a change is what the database holds, and the rest stays what it was`() = runBlocking {
         suspend fun same() = assertEquals(db.tables().library(), repo.now())
         val pet = pet()

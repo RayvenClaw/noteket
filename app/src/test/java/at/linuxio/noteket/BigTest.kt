@@ -44,16 +44,21 @@ class BigTest {
         time("read all tables") { runBlocking { db.tables().library() } }
         val known = db.tables().library().ready()
         time("read after a plan has changed") { runBlocking { db.tables().library(known, setOf(Table.PLANS)).like(known).ready() } }
+        time("read after an entry has changed") { runBlocking { db.tables().library(known, setOf(Table.ENTRIES), setOf(7000L)).like(known).ready() } }
         val foods = Library(library.pets, foods = (1L..8L).map { Food(it, "Food $it", stock = 90_000.0, stockDay = today.minusDays(200)) }, diets = (1L..24L).map { Diet(it, 1 + it % 6, 1 + it % 8, 40.0, since = today.minusDays(300)) })
         time("how long 8 foods will do") { for (food in foods.foods) foods.stockLine(food, today) }
         time("make the search index") { SearchIndex(library) }
         val index = SearchIndex(library)
+        val more = library.copy(entries = listOf(Entry(20_000, 1, Kind.NOTE, today, title = "New")) + library.entries)
+        time("search index after an entry was added") { SearchIndex(more, false, index) }
+        time("search index when nothing has changed") { SearchIndex(library, false, index) }
+        time("search for a word with a slip") { index.find("hapenned") }
         time("search typing 8 letters") { for (i in 1..8) index.find("happened".take(i)) }
         time("40 rows: their files") { for (e in library.entries.take(40)) library.files(Owner.ENTRY, e.id) }
         time("trend of 6 pets") { for (p in library.pets) library.trend(p, today) }
         time("moments") { library.moments(LocalTime.of(9, 0), true, now) }
         time("group by month") { library.entries.groupBy { it.date.month() } }
-        time("suggestions") { library.suggestions(Kind.CARE, Species.CAT) }
+        time("suggestions") { library.suggestions(Kind.CARE, Species.CAT, 1, today) }
         time("costs of a year") { costs(library.entries, today.minusYears(1), today) }
         // what a change leaves alone stays the same list, so that nobody has to compare or group 15,000 entries again
         val old = db.tables().library()
