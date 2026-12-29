@@ -43,10 +43,13 @@ abstract class Tables {
     @Transaction
     open suspend fun library() = Library(pets(), entries(), plans(), foods(), diets(), vets(), attachments())
 
-    /** The same if nothing but [changed] is another than in [old]: only that is read. */
+    @Query("SELECT * FROM entry WHERE id IN (:ids)") abstract suspend fun entries(ids: Set<Long>): List<Entry>
+
+    /** The same if nothing but [changed] is another than in [old]: only that is read, and of the entries only those with these [ids] if they are known. */
     @Transaction
-    open suspend fun library(old: Library, changed: Set<Table>) = Library(
-        if (Table.PETS in changed) pets() else old.pets, if (Table.ENTRIES in changed) entries() else old.entries, if (Table.PLANS in changed) plans() else old.plans,
+    open suspend fun library(old: Library, changed: Set<Table>, ids: Set<Long>? = null) = Library(
+        if (Table.PETS in changed) pets() else old.pets,
+        if (Table.ENTRIES !in changed) old.entries else if (ids == null || ids.size > MANY) entries() else old.entries.with(ids, entries(ids)), if (Table.PLANS in changed) plans() else old.plans,
         if (Table.FOODS in changed) foods() else old.foods, if (Table.DIETS in changed) diets() else old.diets, if (Table.VETS in changed) vets() else old.vets,
         if (Table.ATTACHMENTS in changed) attachments() else old.attachments,
     )
@@ -124,6 +127,31 @@ abstract class Db : RoomDatabase() {
 @Suppress("KotlinNoActualForExpect")
 expect object DbMaker : RoomDatabaseConstructor<Db> {
     override fun initialize(): Db
+}
+
+/** More than so many are not asked for one by one: SQLite takes only so many numbers in one question. */
+private const val MANY = 500
+
+/** The order in which the database gives the entries: newest first, and those without a time at the end of their day. */
+internal val newestFirst: Comparator<Entry> = Comparator { a, b ->
+    val day = b.date.compareTo(a.date)
+    if (day != 0) return@Comparator day
+    val time = if (a.time == null || b.time == null) (a.time == null).compareTo(b.time == null) else b.time.compareTo(a.time)
+    if (time != 0) time else b.id.compareTo(a.id)
+}
+
+/** These entries with what is [now] in the place of those with the numbers [ids]. All others are the very same ones as before. */
+internal fun List<Entry>.with(ids: Set<Long>, now: List<Entry>): List<Entry> {
+    val new = now.sortedWith(newestFirst)
+    val all = ArrayList<Entry>(size + new.size)
+    var next = 0
+    for (entry in this) {
+        if (entry.id in ids) continue
+        while (next < new.size && newestFirst.compare(new[next], entry) < 0) all += new[next++]
+        all += entry
+    }
+    while (next < new.size) all += new[next++]
+    return all
 }
 
 /** One transaction: all of [work] or nothing. */

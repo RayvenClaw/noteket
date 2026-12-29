@@ -22,6 +22,7 @@ import at.linuxio.noteket.data.Settings
 import at.linuxio.noteket.data.Start
 import at.linuxio.noteket.data.Undo
 import at.linuxio.noteket.data.databaseTrouble
+import at.linuxio.noteket.logic.SearchIndex
 import at.linuxio.noteket.logic.now
 import at.linuxio.noteket.logic.toLocalDate
 import at.linuxio.noteket.phone.IOException
@@ -179,6 +180,8 @@ class Shell(val app: Core, val nav: Nav, private val scope: CoroutineScope, val 
         while (months.size > 4) months.removeLast()
     }
 
+    /** All texts as they were searched last: the next search needs only those that are new. */
+    internal var index: SearchIndex? = null
     /** What the diary has found last. */
     internal var listed: Listed? = null
     fun say(text: String) { toast = Toast(text) }

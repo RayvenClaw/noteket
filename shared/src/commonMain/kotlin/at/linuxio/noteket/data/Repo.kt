@@ -38,22 +38,35 @@ typealias Undo = suspend () -> Unit
 data class Again(val due: LocalDate, val time: LocalTime? = null, val every: Int = 0, val unit: Every = Every.MONTH)
 
 /**
- * All that is written goes through here, so that only the tables it went to are read again: somebody who ticks off a tablet
- * does not wait for ten years of entries. Used by one at a time.
+ * All that is written goes through here, so that only the tables it went to are read again, and of the entries only those that
+ * were written: somebody who ticks off a tablet does not wait for ten years of them. Used by one at a time.
  */
 private class Desk(private val tables: Tables) {
     /** Where something was written since the last state was read. It stays if that was taken back or could not be read. */
-    val changed = mutableSetOf<Table>()
+    private val changed = mutableSetOf<Table>()
+
+    /** Which entries those were; null if it could be any. */
+    private var entries: MutableSet<Long>? = mutableSetOf()
+
+    /** What was written has been read. */
+    fun known() {
+        changed.clear()
+        entries = mutableSetOf()
+    }
 
     /** Everything as it is now. [old] is the last state that was read, if there is one. */
     suspend fun library(old: Library?): Library = when {
         old == null -> tables.library()
         changed.isEmpty() -> old
-        else -> tables.library(old, changed)
+        else -> tables.library(old, changed, entries)
     }
 
     suspend fun put(pet: Pet): Long { changed += Table.PETS; return tables.put(pet) }
-    suspend fun put(entry: Entry): Long { changed += Table.ENTRIES; return tables.put(entry) }
+    suspend fun put(entry: Entry): Long {
+        changed += Table.ENTRIES
+        // Room answers -1 if the row was there already
+        return tables.put(entry).also { entries?.add(if (it == -1L) entry.id else it) }
+    }
     suspend fun put(plan: Plan): Long { changed += Table.PLANS; return tables.put(plan) }
     suspend fun put(food: Food): Long { changed += Table.FOODS; return tables.put(food) }
     suspend fun put(diet: Diet): Long { changed += Table.DIETS; return tables.put(diet) }
@@ -64,11 +77,12 @@ private class Desk(private val tables: Tables) {
     suspend fun removeAttachments(all: List<Attachment>) { if (all.isNotEmpty()) changed += Table.ATTACHMENTS; tables.removeAttachments(all) }
     suspend fun put(some: Library) { note(some); tables.put(some) }
     suspend fun remove(some: Library) { note(some); tables.remove(some) }
-    suspend fun replace(all: Library) { changed += Table.entries; tables.replace(all) }
+    suspend fun replace(all: Library) { changed += Table.entries; entries = null; tables.replace(all) }
 
     private fun note(some: Library) {
         if (some.pets.isNotEmpty()) changed += Table.PETS
         if (some.entries.isNotEmpty()) changed += Table.ENTRIES
+        some.entries.forEach { entries?.add(it.id) }
         if (some.plans.isNotEmpty()) changed += Table.PLANS
         if (some.foods.isNotEmpty()) changed += Table.FOODS
         if (some.diets.isNotEmpty()) changed += Table.DIETS
@@ -97,7 +111,7 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
     private suspend fun refresh(): Library {
         val old = _library.value
         val new = withContext(diskThreads) { tables.library(old).like(old).ready() }
-        tables.changed.clear()
+        tables.known()
         _library.value = new
         // alarms and the widget: nothing the screen should wait for
         withContext(Dispatchers.Default) { onChange(new) }

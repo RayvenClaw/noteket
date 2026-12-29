@@ -31,6 +31,7 @@ import at.linuxio.noteket.data.Every
 import at.linuxio.noteket.data.Kind
 import at.linuxio.noteket.data.Measure
 import at.linuxio.noteket.data.Owner
+import at.linuxio.noteket.data.Pet
 import at.linuxio.noteket.data.Species
 import at.linuxio.noteket.logic.FEVER
 import at.linuxio.noteket.logic.MANY_BREATHS
@@ -56,6 +57,7 @@ import at.linuxio.noteket.logic.short
 import at.linuxio.noteket.logic.suggestions
 import at.linuxio.noteket.logic.text
 import at.linuxio.noteket.logic.toLocalTime
+import at.linuxio.noteket.logic.unlikely
 import at.linuxio.noteket.logic.weight
 import at.linuxio.noteket.logic.weightBefore
 import at.linuxio.noteket.logic.weightChange
@@ -134,19 +136,27 @@ fun EntryForm(page: Page.EntryForm) {
     FormPage(
         if (old == null) kind.add else "Edit ${kind.label.lowercase()}", dirty, missing,
         onSave = {
-            val again = when {
-                old != null -> null
-                kind == Kind.VACCINE && remind && entry.until.let { it != null && it >= today } -> Again(entry.until!!)
-                kind == Kind.PARASITE && every > 0 -> Again(entry.date.plus(every.toLong(), unitOf.chrono), every = every, unit = unitOf)
-                kind == Kind.VET && next.isNotEmpty() -> Again(LocalDate.parse(next), nextTime.ifEmpty { null }?.let(LocalTime::parse))
-                else -> null
+            suspend fun save() {
+                val again = when {
+                    old != null -> null
+                    kind == Kind.VACCINE && remind && entry.until.let { it != null && it >= today } -> Again(entry.until!!)
+                    kind == Kind.PARASITE && every > 0 -> Again(entry.date.plus(every.toLong(), unitOf.chrono), every = every, unit = unitOf)
+                    kind == Kind.VET && next.isNotEmpty() -> Again(LocalDate.parse(next), nextTime.ifEmpty { null }?.let(LocalTime::parse))
+                    else -> null
+                }
+                shell.repo.save(
+                    entry.copy(title = entry.title.trim(), note = entry.note.trim(), value = when (kind) { Kind.WEIGHT -> grams; Kind.MEASURE -> number; else -> entry.value }, cost = cents?.takeIf { it > 0 }),
+                    pets, files, again, shell.clock(),
+                )
+                shell.leave(here)
+                shell.say(if (again != null) "Saved. The phone will remind you." else "Saved")
             }
-            shell.repo.save(
-                entry.copy(title = entry.title.trim(), note = entry.note.trim(), value = when (kind) { Kind.WEIGHT -> grams; Kind.MEASURE -> number; else -> entry.value }, cost = cents?.takeIf { it > 0 }),
-                pets, files, again, shell.clock(),
-            )
-            shell.leave(here)
-            shell.say(if (again != null) "Saved. The phone will remind you." else "Saved")
+            // a point in the wrong place would be the reason for a wrong warning, or hide a true one
+            val odd = pet != null && kind == Kind.WEIGHT && grams != null && grams != old?.value && previous != null && pet.unlikely(grams, entry.date, previous)
+            if (!odd) save()
+            else shell.question = Question(
+                "Is ${weight(grams, settings.imperial)} right?", "On ${previous.date.text()} ${pet.name} weighed ${weight(previous.value!!, settings.imperial)}. Look at the point and at the unit.", "Save it", "Change it",
+            ) { shell.run { save() } }
         },
     ) {
         PetsField(pets, many = old == null && plan == null && kind != Kind.WEIGHT && kind != Kind.MEASURE) { pets = it }
@@ -182,7 +192,7 @@ fun EntryForm(page: Page.EntryForm) {
                     if (number != null && number > MANY_BREATHS && pet?.species in setOf(Species.DOG, Species.CAT)) Notice("More than $MANY_BREATHS a minute while it rests is a lot for a dog or a cat. Count again later, and ask your vet if it stays like that.", Icons.Pulse)
                 }
             }
-            else -> TitleField(kind, entry.title, pet?.species, rememberSuggestions(kind, pet?.species)) { entry = entry.copy(title = it) }
+            else -> TitleField(kind, entry.title, pet?.species, rememberSuggestions(kind, pet)) { entry = entry.copy(title = it) }
         }
         when (kind) {
             Kind.SYMPTOM -> Ask("How bad?") { Segments(severities, (entry.score ?: 0) - 1) { entry = entry.copy(score = if (entry.score == it + 1) null else it + 1) } }
@@ -233,9 +243,10 @@ fun EntryForm(page: Page.EntryForm) {
 
 /** What was typed before goes through all entries: once, not with every letter. */
 @Composable
-fun rememberSuggestions(kind: Kind, species: Species?): List<String> {
+fun rememberSuggestions(kind: Kind, pet: Pet?): List<String> {
     val library = library
-    return remember(library.entries, library.plans, library.pets, kind, species) { library.suggestions(kind, species) }
+    val today = today
+    return remember(library.entries, library.plans, library.pets, kind, pet?.id, pet?.species, today) { library.suggestions(kind, pet?.species, pet?.id, today) }
 }
 
 /** A title with what is usual to tap on. */

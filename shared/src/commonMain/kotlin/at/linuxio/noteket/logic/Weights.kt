@@ -60,10 +60,33 @@ fun Library.trend(pet: Pet, today: LocalDate): Trend? {
     return Trend(latest, all.dropLast(1).lastOrNull(), concern(pet, all, today))
 }
 
+/** So much more or less than [before] is more likely a slip, such as 45 kg for 4.5 kg, than what [grams] says about the pet. */
+fun Pet.unlikely(grams: Double, on: LocalDate, before: Entry): Boolean {
+    val was = before.value ?: return false
+    val grown = birthday != null && daysBetween(birthday, before.date) > 550 && daysBetween(before.date, on) < 730
+    // a young one, or one of which nobody knows, may well weigh twice as much by now
+    return grams < was / 1.4 || grams > was * if (grown) 1.4 else 3.0
+}
+
+/**
+ * What each weight counts as when they are compared. One that stands out while those before and after it agree was a restless
+ * pet or a slip, and says nothing about how it was: the one in the middle of the three is taken. The latest is what it is.
+ */
+private fun steady(all: List<Entry>): List<Double> = all.mapIndexed { i, entry ->
+    val before = all.getOrNull(i - 1)
+    val after = all.getOrNull(i + 1)
+    val own = entry.value!!
+    if (before == null || after == null || daysBetween(before.date, after.date) > 100) return@mapIndexed own
+    val low = minOf(before.value!!, after.value!!)
+    val high = maxOf(before.value, after.value)
+    if (high > low * 1.03) own else own.coerceIn(low, high)
+}
+
 /**
  * A pet that gets lighter without a diet is the sign of many illnesses, and it is easily missed when one sees it every day.
- * So 5 % within about a month and 10 % within about a quarter are told. A pet that shall lose weight is left alone as long as
- * it does: only what it loses once it weighs no more than it should counts.
+ * So 5 % within about a month and 10 % within about a quarter are told, and 8 % within a year if it still goes on: cats with
+ * ill kidneys lose about that much in the year before anybody knows (Freeman and others, J Vet Intern Med 2016). A pet that
+ * shall lose weight is left alone as long as it does: only what it loses once it weighs no more than it should counts.
  */
 private fun concern(pet: Pet, all: List<Entry>, today: LocalDate): String? {
     val latest = all.last()
@@ -72,10 +95,23 @@ private fun concern(pet: Pet, all: List<Entry>, today: LocalDate): String? {
     val max = pet.weightMax
     if (min != null && now < min) return "Below its target weight"
     if (daysBetween(latest.date, today) <= 45) {
+        val steady = steady(all)
+        /** The most it weighed in the [days] before, with its day. */
+        fun most(days: Long) = all.indices.filter { all[it].date < latest.date && daysBetween(all[it].date, latest.date) <= days && (max == null || steady[it] <= max) }.maxByOrNull { steady[it] }
+        fun told(lost: Double, at: Int) = "Lost ${number(lost, 0)} % since ${all[at].date.text()}. Worth asking a vet."
         for ((days, share) in listOf(40L to 5.0, 100L to 10.0)) {
-            val most = all.filter { it.date < latest.date && daysBetween(it.date, latest.date) <= days && (max == null || it.value!! <= max) }.maxByOrNull { it.value!! } ?: continue
-            val lost = (1 - now / most.value!!) * 100
-            if (lost >= share) return "Lost ${number(lost, 0)} % since ${most.date.text()}. Worth asking a vet."
+            val at = most(days) ?: continue
+            val lost = (1 - now / steady[at]) * 100
+            if (lost >= share) return told(lost, at)
+        }
+        // slowly: here one weight alone says too little, so it is the middle one of the last three
+        val last = all.takeLast(3)
+        val at = most(365)
+        if (at != null && last.size == 3 && daysBetween(last.first().date, latest.date) <= 100) {
+            val level = last.map { it.value!! }.sorted()[1]
+            val lost = (1 - level / steady[at]) * 100
+            val before = all.indices.lastOrNull { daysBetween(all[it].date, latest.date) >= 90 }
+            if (lost >= 8 && before != null && level < steady[before] * 0.985) return told(lost, at)
         }
     }
     if (max != null && now > max) return "Above its target weight"
