@@ -33,6 +33,7 @@ import at.linuxio.noteket.logic.money
 import at.linuxio.noteket.logic.moneyShort
 import at.linuxio.noteket.logic.number
 import at.linuxio.noteket.logic.of
+import at.linuxio.noteket.logic.pace
 import at.linuxio.noteket.logic.parts
 import at.linuxio.noteket.logic.perDay
 import at.linuxio.noteket.logic.plusMonths
@@ -264,6 +265,7 @@ fun CostsPage() = SubPage("Expenses") {
     val some = remember(library.entries, pet) { library.entries.filter { pet == 0L || it.petId == pet } }
     val all = remember(some, year) { costs(some, LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31)) }
     val part = month?.let { m -> remember(some, year, m) { LocalDate.of(year, m + 1, 1).let { costs(some, it, it.plusMonths(1).minusDays(1)) } } } ?: all
+    val pace = remember(some, year, today) { pace(some, year, today) }
     fun name(m: Int) = LocalDate.of(year, m + 1, 1).month.full
     if (years.size > 1) Chips { for (y in years) Chip("$y", y == year) { year = y; month = null } }
     if (library.pets.size > 1) Chips {
@@ -277,6 +279,10 @@ fun CostsPage() = SubPage("Expenses") {
     Card {
         Text(money(part.total, settings.currency), color = look.text, style = Type.figure)
         Muted(month?.let { "in ${name(it)} $year" } ?: "in $year, tap a month to see it alone")
+        if (month == null) {
+            pace.monthly?.let { Muted("About ${moneyShort(it, settings.currency)} a month") }
+            pace.before?.let { Muted("${if (year == today.year) "By this day in ${year - 1}" else "In ${year - 1}"} it was ${money(it, settings.currency)}") }
+        }
         BarChart(all.months.map { (m, sum) -> m.month.short to sum.toDouble() }, { moneyShort(it.toLong(), settings.currency) }, picked = month) { month = it }
     }
     if (part.kinds.isNotEmpty()) Card(spacing = 2.dp, title = "What for") {

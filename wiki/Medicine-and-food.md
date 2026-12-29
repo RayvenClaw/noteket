@@ -7,7 +7,7 @@ noteket counts what is left, and tells you before it runs out.
 ## Medicine
 
 1. Tap **+**, then *Appointment or reminder*, then *Medicine*.
-2. Choose how often and at which times.
+2. Choose how often, at which times, and for how many days if it ends.
 3. Under *Package*, type how much is left and how much is taken each time, in tablets, millilitres or drops.
 
 Each time you tick it off, that amount is taken from the package. The app says for how many days there is enough, and reminds you about five days before the end. If there is enough until the last day of the treatment, it says nothing.

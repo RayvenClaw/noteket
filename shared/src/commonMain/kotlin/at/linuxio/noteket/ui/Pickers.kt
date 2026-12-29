@@ -82,10 +82,10 @@ fun AttachmentsField(files: List<Attachment>, onChange: (List<Attachment>) -> Un
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             for (file in files) Box {
                 Thumb(file, 92.dp) { shell.go(Page.Viewer(files.map { it.file }, files.indexOf(file))) }
-                Box(
-                    Modifier.align(Alignment.TopEnd).padding(4.dp).size(28.dp).tap(CircleShape, look.surface) { onChange(files - file) }.semantics { contentDescription = "Remove picture" },
-                    Alignment.Center,
-                ) { Pic(Icons.Close, look.text, 18.dp) }
+                // larger than it looks: beside it a tap opens the picture
+                Box(Modifier.align(Alignment.TopEnd).size(48.dp).tap(CircleShape) { onChange(files - file) }.semantics { contentDescription = "Remove picture" }.padding(4.dp), Alignment.TopEnd) {
+                    Box(Modifier.size(28.dp).background(look.surface, CircleShape), Alignment.Center) { Pic(Icons.Close, look.text, 18.dp) }
+                }
             }
             if (taking.busy) Box(Modifier.size(92.dp).background(look.surface2, Shapes.radius), Alignment.Center) { Muted("…") }
             TakeTile(Icons.Camera, "Camera", taking.camera)

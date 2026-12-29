@@ -52,7 +52,7 @@ class AccessTest {
         val pet = library.pets.first().id
         val pages = listOf(
             Page.Home, Page.Diary, Page.Planner, Page.Pets, Page.OnePet(pet), Page.OnePet(pet, 2), Page.OnePet(pet, 3), Page.OnePet(pet, 4), Page.OnePet(pet, 5), Page.PetForm(pet), Page.OneEntry(library.entries.first().id),
-            Page.EntryForm(Kind.WEIGHT, petId = pet), Page.EntryForm(Kind.VET, petId = pet), Page.EntryForm(Kind.PARASITE, petId = pet), Page.EntryForm(Kind.MEASURE, like = library.entries.first { it.kind == Kind.MEASURE }.id), *library.plans.map { Page.OnePlan(it.id) }.toTypedArray(), Page.PlanForm(Kind.MEDICINE), Page.Foods, Page.FoodForm(library.foods.first().id), Page.Vets,
+            Page.EntryForm(Kind.WEIGHT, petId = pet), Page.EntryForm(Kind.VET, petId = pet), Page.EntryForm(Kind.PARASITE, petId = pet), Page.EntryForm(Kind.MEASURE, like = library.entries.first { it.kind == Kind.MEASURE }.id), Page.EntryForm(Kind.NOTE, id = library.entries.first { it.title == "First snow" }.id), *library.plans.map { Page.OnePlan(it.id) }.toTypedArray(), Page.PlanForm(Kind.MEDICINE), Page.Foods, Page.FoodForm(library.foods.first().id), Page.Vets,
             Page.VetForm(), Page.Viewer(library.attachments.filter { it.isImage }.map { it.file }), Page.Costs, Page.Report(pet), Page.Setup, Page.Reminders, Page.Security, Page.Lists, Page.Taste, Page.BackupPage, Page.About, Page.OneLicence(0),
         )
         val faults = mutableListOf<String>()

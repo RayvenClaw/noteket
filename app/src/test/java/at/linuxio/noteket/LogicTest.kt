@@ -16,6 +16,7 @@ import at.linuxio.noteket.ui.Lens
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size as Area
 import kotlin.math.abs
+import kotlin.math.roundToLong
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -516,6 +517,24 @@ class LogicTest {
         assertEquals(listOf(Kind.VET to 8500L, Kind.PURCHASE to 2000L), all.kinds)
         assertEquals(12, all.months.size)
         assertEquals(listOf(10000L, 0L, 500L), all.months.take(3).map { it.second })
+    }
+
+    @Test fun `what a year costs a month, and what it cost the year before`() {
+        fun paid(vararg some: Pair<String, Long>) = some.map { (on, sum) -> Entry(petId = 1, kind = Kind.VET, date = day(on), cost = sum) }
+        val some = paid("2025-01-10" to 6000L, "2025-06-30" to 4000L, "2025-07-01" to 2000L, "2026-02-01" to 9000L, "2026-06-30" to 3000L, "2026-09-01" to 7777L)
+        // this year up to today: what is still to come does not count
+        val now = pace(some, 2026, day("2026-06-30"))
+        assertEquals((12000 * (365.25 / 12) / 181).roundToLong(), now.monthly)
+        assertEquals(10000L, now.before)
+        val whole = pace(some, 2025, day("2026-06-30"))
+        assertEquals((12000 * (365.25 / 12) / 365).roundToLong(), whole.monthly)
+        assertNull(whole.before)
+        // written down from November on: the months before that were not free
+        assertEquals((6100 * (365.25 / 12) / 61).roundToLong(), pace(paid("2025-11-20" to 6100L), 2025, day("2026-06-30")).monthly)
+        assertNull(pace(paid("2026-06-02" to 500L), 2026, day("2026-06-30")).monthly)
+        assertNull(pace(emptyList(), 2026, day("2026-06-30")).monthly)
+        // the last day of February has none in the year before
+        assertEquals(700L, pace(paid("2027-02-28" to 700L), 2028, day("2028-02-29")).before)
     }
 
     @Test fun `a table that no spreadsheet mistakes for a formula`() {
