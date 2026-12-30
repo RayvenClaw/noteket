@@ -47,6 +47,22 @@ object Example {
         canvas.drawOval(425f, 480f, 475f, 512f, paint)
     }
 
+    /** A package as it stands in the cupboard. */
+    fun parcel(ground: Int, label: Int, word: String): Bitmap = Bitmap.createBitmap(900, 900, Bitmap.Config.ARGB_8888).also { bitmap ->
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        canvas.drawColor(Color.rgb(226, 220, 210))
+        paint.color = ground
+        canvas.drawRoundRect(220f, 110f, 680f, 830f, 30f, 30f, paint)
+        paint.color = label
+        canvas.drawRect(220f, 330f, 680f, 600f, paint)
+        paint.color = ground
+        paint.textSize = 110f
+        paint.isFakeBoldText = true
+        paint.textAlign = Paint.Align.CENTER
+        canvas.drawText(word, 450f, 505f, paint)
+    }
+
     suspend fun fill(app: App) {
         val repo = app.repo
         val files = app.files
@@ -78,10 +94,10 @@ object Example {
         for (i in 0..5) add(Entry(kind = Kind.PURCHASE, title = "Food", date = today.minusDays(20L + i * 45), cost = 5490L + i * 310), listOf(rex))
         add(Entry(kind = Kind.FOOD, title = "Treat", score = 2, date = today.minusDays(6)), listOf(rex))
         for (i in 0..6) add(Entry(kind = Kind.MEASURE, measure = Measure.BREATHS, value = 22.0 + i % 3 * 2, date = today.minusDays(30L - i * 4), time = LocalTime.of(21, 0)), listOf(mimi))
-        repo.save(Plan(kind = Kind.MEDICINE, title = "Meloxicam", dose = "1 tablet with food", due = today, anchor = today, dueTime = LocalTime.of(8, 0), times = listOf(LocalTime.of(8, 0), LocalTime.of(20, 0)), every = 1, stock = 11.0, perDose = 1.0, nag = true), listOf(rex))
+        repo.save(Plan(kind = Kind.MEDICINE, title = "Meloxicam", dose = "1 tablet with food", due = today, anchor = today, dueTime = LocalTime.of(8, 0), times = listOf(LocalTime.of(8, 0), LocalTime.of(20, 0)), every = 1, stock = 11.0, perDose = 1.0, nag = true), listOf(rex), listOf(files.keep(parcel(Color.rgb(40, 96, 150), Color.WHITE, "Melox"), today)))
         repo.save(Plan(kind = Kind.VET, title = "Check-up", due = today.plusDays(5), dueTime = LocalTime.of(10, 30), before = listOf(120, 1440), vetId = huber, note = "Bring a stool sample"), listOf(rex))
         repo.save(Plan(kind = Kind.CARE, title = "Nails", due = today, anchor = today, every = 6, unit = Every.WEEK, fromDone = true), listOf(mimi))
-        repo.save(Food(name = "Light & Fit", brand = "Hundeglück", type = FoodType.DRY, kcal = 345.0, pack = 12000.0, stock = 1400.0, stockDay = today, warn = 5), listOf(Diet(petId = rex, perDay = 340.0, meals = "Half at 7:00, half at 18:00", since = today.minusDays(200), verdict = Verdict.EATS)), today)
+        repo.save(Food(name = "Light & Fit", brand = "Hundeglück", type = FoodType.DRY, kcal = 345.0, pack = 12000.0, stock = 1400.0, stockDay = today, warn = 5), listOf(Diet(petId = rex, perDay = 340.0, meals = "Half at 7:00, half at 18:00", since = today.minusDays(200), verdict = Verdict.EATS)), today, listOf(files.keep(parcel(Color.rgb(150, 60, 40), Color.rgb(250, 226, 170), "Light"), today)))
         repo.save(Food(name = "Salmon pâté", brand = "Miez", type = FoodType.WET, kcal = 92.0, pack = 85.0, stock = 4080.0, stockDay = today), listOf(Diet(petId = mimi, perDay = 170.0, meals = "One bowl in the morning, one in the evening", since = today.minusDays(60), verdict = Verdict.LOVES)), today)
         repo.addPapers(mimi, listOf(sofa))
         repo.save(VetQuestion(text = "Is limping after a long walk normal at his age?", noted = today.minusDays(2)), listOf(rex), today)

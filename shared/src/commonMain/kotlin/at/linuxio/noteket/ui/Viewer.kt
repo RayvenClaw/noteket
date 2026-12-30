@@ -85,13 +85,15 @@ fun ViewerPage(names: List<String>, start: Int) {
     if (names.isEmpty()) return
     val pager = rememberPagerState(start.coerceIn(names.indices)) { names.size }
     val name = names[pager.currentPage.coerceIn(names.indices)]
-    // papers of the pet itself can be deleted here; what belongs to an entry is changed there
-    val paper = library.attachments.firstOrNull { it.file == name && it.owner == Owner.PET }
+    // the same file can belong to several things
+    fun of(owner: Owner) = library.attachments.firstOrNull { it.file == name && it.owner == owner }
+    // papers of the pet itself can be deleted here; what belongs to anything else is changed there
+    val paper = of(Owner.PET)
     var zoomed by remember { mutableStateOf(false) }
     val today = today
     val file = library.attachments.firstOrNull { it.file == name }
-    val entry = library.attachments.firstOrNull { it.file == name && it.owner == Owner.ENTRY }?.let { library.entry(it.ownerId) }
-    val pet = library.pet(entry?.petId ?: paper?.ownerId)
+    val entry = of(Owner.ENTRY)?.let { library.entry(it.ownerId) }
+    val pet = library.pet(entry?.petId ?: paper?.ownerId ?: of(Owner.PLAN)?.let { library.plan(it.ownerId)?.petId })
     var cutting by rememberSaveable { mutableStateOf<String?>(null) }
     CropDialog(cutting, { cutting = null }) { made ->
         cutting = null

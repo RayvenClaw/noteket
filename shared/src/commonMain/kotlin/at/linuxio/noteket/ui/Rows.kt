@@ -131,7 +131,8 @@ fun PlanRow(plan: Plan, modifier: Modifier = Modifier, withPet: Boolean = true, 
             .divided(!plain && !last, 68.dp).padding(start = if (plain) 0.dp else 14.dp, end = if (plain) 0.dp else 6.dp, top = 8.dp, bottom = 8.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
-        if (withPet && library.pets.size > 1) Avatar(pet, 40.dp) else Hued(pet?.hue ?: 0) { IconTile(kindIcon(plan.kind)) }
+        // the name of the pet stands beside it, and a picture of the package tells more than its face
+        Cover(Owner.PLAN, plan.id) { if (withPet && library.pets.size > 1) Avatar(pet, 40.dp) else Hued(pet?.hue ?: 0) { IconTile(kindIcon(plan.kind)) } }
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
             Text(plan.name, color = look.text, style = Type.row, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(

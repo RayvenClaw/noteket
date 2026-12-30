@@ -30,11 +30,13 @@ Each of them can have a time, notes, and pictures or PDFs. Most can have a cost,
 
 ## Pictures and PDFs
 
+Every entry can have them, and also every [food](Medicine-and-food#food), [plan](Planner-and-reminders#planning-something), [question for the vet](Weight-and-health#questions-for-the-vet) and [contact](Contacts-expenses-and-reports#contacts). In the form tap *Camera*, *Pictures* or *PDF*. The cross on a picture takes it out again.
+
 Pictures are stored with at most 2560 pixels on the longer side, and without the place and the camera they came from. PDFs may have up to 50 MB.
 
 Tap one to see it on the whole screen. Two fingers or a double tap make a picture or a page of a PDF larger, and then one finger moves it. A picture that is not enlarged closes when you push it down.
 
-On Android you can also share a picture or a PDF from another app: choose noteket, *Add to a pet*, and then what it is about. On an iPhone it is *Open in noteket*.
+On Android you can also share a picture or a PDF from another app: choose noteket, *Add to a pet*, and then what it is about: an entry, a reminder, a question for the vet or a food. On an iPhone it is *Open in noteket*.
 
 ## Reading
 

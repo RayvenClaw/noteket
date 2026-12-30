@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import at.linuxio.noteket.data.Diet
 import at.linuxio.noteket.data.Food
 import at.linuxio.noteket.data.FoodType
+import at.linuxio.noteket.data.Owner
 import at.linuxio.noteket.data.Verdict
 import at.linuxio.noteket.data.Vet
 import at.linuxio.noteket.logic.active
@@ -71,7 +72,7 @@ fun FoodsPage() = SubPage("Food cupboard", { val shell = shell; IconButton(Icons
         for (food in foods) Card(spacing = 6.dp, onClick = { shell.go(Page.FoodForm(food.id)) }) {
             val stock = remember(library, food, today) { library.stockLine(food, today) }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconTile(Icons.Bowl)
+                Cover(Owner.FOOD, food.id, 52.dp) { IconTile(Icons.Bowl, 52.dp) }
                 Column(Modifier.weight(1f)) {
                     Text(food.name, color = look.text, style = Type.row)
                     Text(parts(food.brand, food.type.label), color = look.muted, style = Type.small)
@@ -105,6 +106,9 @@ fun FoodForm(id: Long, petId: Long) {
     val initial = remember { old ?: Food() }
     val had = remember { if (old == null) (if (petId != 0L) listOf(Diet(petId = petId, since = today)) else emptyList()) else library.diets.filter { it.foodId == id && it.active(today) } }
     var food by rememberDraft { initial }
+    val pictures = remember { if (old == null) emptyList() else library.files(Owner.FOOD, old.id) }
+    var files by rememberDraft { pictures }
+    TakeShared { files = files + it }
     var diets by rememberDraft { had }
     var kcal by rememberSaveable { mutableStateOf(initial.kcal?.let(::exact).orEmpty()) }
     var pack by rememberSaveable { mutableStateOf(initial.pack?.let(::exact).orEmpty()) }
@@ -117,7 +121,7 @@ fun FoodForm(id: Long, petId: Long) {
     val before = remember { Triple(initial, had, listOf(initial.kcal?.let(::exact).orEmpty(), initial.pack?.let(::exact).orEmpty(), startLeft)) }
 
     FormPage(
-        if (old == null) "New food" else "Edit food", now != before || diets.any { amounts[it.petId].orEmpty() != it.perDay?.let(::exact).orEmpty() }, missing,
+        if (old == null) "New food" else "Edit food", now != before || files != pictures || diets.any { amounts[it.petId].orEmpty() != it.perDay?.let(::exact).orEmpty() }, missing,
         actions = {
             if (old != null) IconButton(Icons.Trash, "Delete ${old.name}") {
                 shell.back()
@@ -132,7 +136,7 @@ fun FoodForm(id: Long, petId: Long) {
                     name = food.name.trim(), kcal = readNumber(kcal), pack = readNumber(pack)?.takeIf { it > 0 },
                     stock = if (counted) readNumber(left) else food.stock, stockDay = if (counted) today.takeIf { left.isNotBlank() } else food.stockDay,
                 ),
-                diets.map { it.copy(perDay = readNumber(amounts[it.petId].orEmpty())?.takeIf { g -> g > 0 }) }, today,
+                diets.map { it.copy(perDay = readNumber(amounts[it.petId].orEmpty())?.takeIf { g -> g > 0 }) }, today, files,
             )
             shell.leave(here)
             shell.say("Saved")
@@ -141,6 +145,7 @@ fun FoodForm(id: Long, petId: Long) {
         Field(food.name, { food = food.copy(name = it) }, "Name", placeholder = "Chicken and rice")
         Field(food.brand, { food = food.copy(brand = it) }, "Brand", typed = Typed.NAME)
         Ask("What kind?") { Chips { for (type in FoodType.entries) Chip(type.label, food.type == type) { food = food.copy(type = type) } } }
+        AttachmentsField(files) { files = it }
         Heading("Who gets it?")
         for (pet in library.pets.filter { it.present || diets.any { d -> d.petId == it.id } }) {
             val diet = diets.firstOrNull { it.petId == pet.id }
@@ -186,7 +191,9 @@ fun VetsPage() = SubPage("Vets and contacts", { val shell = shell; IconButton(Ic
 @Composable
 fun VetLines(vet: Vet) {
     val shell = shell
-    NavRow(vet.name, parts(vet.role, if (vet.emergency) "for emergencies" else null, vet.hours), if (vet.emergency) Icons.Alert else Icons.Stethoscope, if (vet.emergency) look.danger else look.accent) { shell.go(Page.VetForm(vet.id)) }
+    NavRow(vet.name, parts(vet.role, if (vet.emergency) "for emergencies" else null, vet.hours), leading = {
+        Cover(Owner.VET, vet.id) { IconTile(if (vet.emergency) Icons.Alert else Icons.Stethoscope, tint = if (vet.emergency) look.danger else look.accent) }
+    }) { shell.go(Page.VetForm(vet.id)) }
     if (vet.note.isNotBlank()) Muted(vet.note, Modifier.padding(bottom = 6.dp))
     if (vet.phone.isNotBlank() || vet.address.isNotBlank() || vet.email.isNotBlank()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (vet.phone.isNotBlank()) Button("Call", Modifier.weight(1f), Icons.Call) { shell.open("This phone cannot call.") { call(vet.phone) } }
@@ -204,8 +211,10 @@ fun VetForm(id: Long) {
     if (id != 0L && old == null) return
     val initial = remember { old ?: Vet(role = if (library.vets.isEmpty()) "Vet" else "") }
     var vet by rememberDraft { initial }
+    val had = remember { if (old == null) emptyList() else library.files(Owner.VET, old.id) }
+    var files by rememberDraft { had }
     FormPage(
-        if (old == null) "New contact" else "Edit contact", vet != initial, if (vet.name.isBlank()) "Give it a name first." else null,
+        if (old == null) "New contact" else "Edit contact", vet != initial || files != had, if (vet.name.isBlank()) "Give it a name first." else null,
         actions = {
             if (old != null) IconButton(Icons.Trash, "Delete ${old.name}") {
                 shell.back()
@@ -213,7 +222,7 @@ fun VetForm(id: Long) {
             }
         },
         onSave = {
-            val saved = shell.repo.save(vet.copy(name = vet.name.trim()))
+            val saved = shell.repo.save(vet.copy(name = vet.name.trim()), files)
             if (id == 0L) shell.newVet = saved
             shell.leave(here)
             shell.say("Saved")
@@ -228,6 +237,7 @@ fun VetForm(id: Long) {
         Field(vet.address, { vet = vet.copy(address = it) }, "Address", lines = 2, typed = Typed.NAME)
         Field(vet.hours, { vet = vet.copy(hours = it) }, "Opening hours", lines = 2, placeholder = "Mon to Fri 8 to 12, 15 to 18")
         Field(vet.note, { vet = vet.copy(note = it) }, "Notes", lines = 2)
+        AttachmentsField(files) { files = it }
     }
 }
 

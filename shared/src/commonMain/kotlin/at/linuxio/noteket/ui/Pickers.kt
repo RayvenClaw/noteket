@@ -11,11 +11,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -33,6 +35,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import at.linuxio.noteket.data.Attachment
 import at.linuxio.noteket.data.Files
+import at.linuxio.noteket.data.Owner
 import at.linuxio.noteket.data.Pet
 import at.linuxio.noteket.phone.Picture
 import at.linuxio.noteket.phone.image
@@ -102,6 +105,36 @@ private fun TakeTile(icon: ImageVector, text: String, onClick: () -> Unit) = Col
 ) {
     Pic(icon, look.accent)
     Text(text, color = look.text, style = Type.small)
+}
+
+/** Pictures that were shared from another app belong to what they were shared for: the form that was chosen takes them. */
+@Composable
+fun TakeShared(onTaken: (List<Attachment>) -> Unit) {
+    val shell = shell
+    LaunchedEffect(Unit) {
+        if (shell.shared.isEmpty()) return@LaunchedEffect
+        onTaken(shell.shared)
+        shell.shared = emptyList()
+    }
+}
+
+/** The first picture of something, in the shape of the icon that otherwise stands there. */
+@Composable
+fun Cover(owner: Owner, id: Long, size: Dp = 40.dp, otherwise: @Composable () -> Unit) {
+    val cover = library.cover(owner, id) ?: return otherwise()
+    Photo(cover.file, 320, Modifier.size(size).clip(Shapes.tile))
+}
+
+/** All pictures on the page of what they belong to: one large, several side by side. */
+@Composable
+fun Pictures(files: List<Attachment>) {
+    if (files.isEmpty()) return
+    val shell = shell
+    val names = files.map { it.file }
+    if (files.size == 1) Box(Modifier.fillMaxWidth().height(260.dp).tap(Shapes.round, look.surface2) { shell.go(Page.Viewer(names)) }) { Photo(names[0], 1280, Modifier.fillMaxSize(), "Picture") }
+    else for (line in files.withIndex().chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((i, file) in line) Box(Modifier.weight(1f).height(170.dp).tap(Shapes.radius, look.surface2) { shell.go(Page.Viewer(names, i)) }) { ThumbContent(file) }
+    }
 }
 
 /** A small square picture; a PDF says so. */

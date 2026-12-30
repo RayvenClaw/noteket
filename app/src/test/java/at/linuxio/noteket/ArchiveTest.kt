@@ -60,6 +60,14 @@ class ArchiveTest {
         }
     }
 
+    @Test fun `only a backup with pictures of a food or a plan needs this version`() {
+        val library = library()
+        fun format(library: Library) = Archive.read(ByteArrayInputStream(write(library)), noKey).also { assertEquals(library, it.library) }.format
+        // older versions read this one, and would hang a picture of food 1 on entry 1
+        assertEquals(1, format(library))
+        for (owner in listOf(Owner.PLAN, Owner.FOOD, Owner.VET, Owner.QUESTION)) assertEquals(2, format(library.copy(attachments = library.attachments.map { it.copy(owner = owner) })))
+    }
+
     @Test fun `without a passphrase it is an ordinary ZIP file that can be read without the app`() {
         ZipInputStream(ByteArrayInputStream(write(library()))).use { zip ->
             assertEquals("noteket.json", zip.nextEntry!!.name)

@@ -10,6 +10,8 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import at.linuxio.noteket.backup.*
+import at.linuxio.noteket.data.Owner
+import at.linuxio.noteket.data.VetQuestion
 import at.linuxio.noteket.data.*
 import at.linuxio.noteket.ui.cut
 import java.io.File
@@ -349,6 +351,48 @@ class PhoneTest {
         assertEquals(listOf(1, 0, 0, 1), listOf(left.entries.size, left.plans.size, left.diets.size, left.attachments.size))
         undo()
         assertEquals(before, repo.now())
+    }
+
+    @Test fun `food, plans, contacts and questions have pictures, which go and come back with them`() = runBlocking {
+        val pets = listOf(pet(), pet("Rex"))
+        val (a, b) = listOf(files.take(picture()), files.take(picture("b.jpg")))
+        val food = repo.save(Food(name = "Crunchies"), emptyList(), today, listOf(a, b))
+        val vet = repo.save(Vet(name = "Dr. Huber"), listOf(a))
+        val plan = repo.save(Plan(title = "Nails", due = today), pets, listOf(a))
+        val question = repo.save(VetQuestion(text = "Is that normal?"), pets.take(1), today, listOf(b))
+        val entry = repo.save(Entry(kind = Kind.VET, title = "Teeth", date = today), pets.take(1), listOf(b), null, now)
+        val all = repo.now()
+        fun names(library: Library, owner: Owner, id: Long) = library.files(owner, id).map { it.file }
+        assertEquals(listOf(a.file, b.file), names(all, Owner.FOOD, food))
+        assertEquals("one for each pet", 2, all.plans.count { names(all, Owner.PLAN, it.id) == listOf(a.file) })
+        assertEquals(listOf(a.file), names(all, Owner.VET, vet))
+        assertEquals(listOf(b.file), names(all, Owner.QUESTION, question))
+        assertEquals(all, db.tables().library())
+
+        // whoever only pauses a plan or adds a package says nothing about pictures
+        repo.save(all.plan(plan)!!.copy(paused = true), pets.take(1))
+        repo.save(all.food(food)!!.copy(stock = 5.0), emptyList(), today)
+        assertEquals(all.attachments, repo.now().attachments)
+        // one is taken away, the other stays the same row
+        repo.save(all.food(food)!!, emptyList(), today, listOf(b))
+        assertEquals(all.files(Owner.FOOD, food).drop(1), repo.now().files(Owner.FOOD, food))
+
+        // with its answer the question goes with the visit
+        repo.save(all.entry(entry)!!, pets.take(1), listOf(b), null, now, mapOf(question to "Yes"))
+        val before = repo.now()
+        for ((what, remove) in listOf<Pair<Owner, suspend () -> Undo>>(
+            Owner.FOOD to { repo.removeFood(food) }, Owner.VET to { repo.removeVet(vet) }, Owner.PLAN to { repo.removePlan(plan) }, Owner.QUESTION to { repo.removeQuestion(question) },
+            Owner.QUESTION to { repo.removeEntry(entry) }, Owner.PLAN to { repo.removePet(pets[0]) },
+        )) {
+            val undo = remove()
+            assertTrue("$what", repo.now().attachments.count { it.owner == what } < before.attachments.count { it.owner == what })
+            undo()
+            assertEquals("$what", before, repo.now())
+        }
+        // of a deleted pet nothing is left, and the files wait in the trash
+        repo.removePet(pets[0])
+        assertEquals(listOf(Owner.FOOD, Owner.PLAN, Owner.VET), repo.now().attachments.map { it.owner }.sortedBy { it.name })
+        assertEquals(setOf(a.file, b.file), repo.trash.fileNames())
     }
 
     @Test fun `another amount of food keeps what was before`() = runBlocking {

@@ -13,6 +13,7 @@ Tap **+**, then *Appointment or reminder*.
 * **Times of the day**: as many as you need, for tablets twice a day.
 * **For how long**: 5, 7, 10 or 14 days with one tap, for what is done every day. The first day counts.
 * **Last day**: for a treatment that ends on another day.
+* **Pictures and papers**: a photo of the medicine, a letter from the vet as a PDF. The first picture stands beside the plan in lists, all of them are on its page.
 * **Count from the day it was done**: for things like nails. If you are late once, the next time moves as well. Without it, the next time stays where it was.
 
 Vaccinations, parasite control and vet visits can make their next plan by themselves when you enter them.

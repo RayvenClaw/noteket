@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
+import at.linuxio.noteket.data.Owner
 import at.linuxio.noteket.data.Pet
 import at.linuxio.noteket.data.VetQuestion
 import at.linuxio.noteket.logic.count
@@ -29,8 +30,11 @@ fun QuestionForm(id: Long, petId: Long) {
     }
     var question by rememberDraft { initial }
     var pets by rememberDraft { listOf(initial.petId).filter { it != 0L } }
+    val had = remember { if (old == null) emptyList() else library.files(Owner.QUESTION, old.id) }
+    var files by rememberDraft { had }
+    TakeShared { files = files + it }
     FormPage(
-        if (old == null) "Question for the vet" else "Edit question", question != initial || pets != listOf(initial.petId).filter { it != 0L },
+        if (old == null) "Question for the vet" else "Edit question", question != initial || files != had || pets != listOf(initial.petId).filter { it != 0L },
         if (pets.isEmpty()) "Choose for whom it is." else if (question.text.isBlank()) "Write the question first." else null,
         actions = {
             if (old != null) IconButton(Icons.Trash, "Delete the question") {
@@ -39,7 +43,7 @@ fun QuestionForm(id: Long, petId: Long) {
             }
         },
         onSave = {
-            shell.repo.save(question.copy(text = question.text.trim()), pets, shell.clock().toLocalDate())
+            shell.repo.save(question.copy(text = question.text.trim()), pets, shell.clock().toLocalDate(), files)
             shell.leave(here)
             shell.say(if (old == null) "Saved for the next visit" else "Saved")
         },
@@ -49,6 +53,7 @@ fun QuestionForm(id: Long, petId: Long) {
         Field(question.text, { question = question.copy(text = it) }, "What do you want to ask", lines = 3, now = old == null, placeholder = "Is it normal that…")
         if (old == null) Muted("You see it again on the day of the visit, and in the report for the vet.")
         else Field(question.answer, { question = question.copy(answer = it) }, "What the vet said", lines = 3)
+        AttachmentsField(files) { files = it }
     }
 }
 
@@ -59,7 +64,7 @@ fun QuestionRow(question: VetQuestion, withPet: Boolean = true) {
     val library = library
     val pet = library.pet(question.petId)
     Hued(pet?.hue ?: 0) {
-        NavRow(question.text, parts(pet?.name?.takeIf { withPet && library.pets.size > 1 }, question.answer.lineSequence().first()), Icons.Ask) { shell.go(Page.QuestionForm(question.id)) }
+        NavRow(question.text, parts(pet?.name?.takeIf { withPet && library.pets.size > 1 }, question.answer.lineSequence().first()), leading = { Cover(Owner.QUESTION, question.id) { IconTile(Icons.Ask) } }) { shell.go(Page.QuestionForm(question.id)) }
     }
 }
 

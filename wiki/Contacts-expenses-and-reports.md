@@ -8,6 +8,8 @@ All of these are on the page *Pets*, under *Around your pets*.
 
 Your vet, the clinic that is open at night, the groomer, the sitter. *Call*, *Map* and *Mail* open another app on your phone. Contacts *For emergencies* stand on top.
 
+A contact can have pictures and PDFs, such as a business card or the opening hours on the door.
+
 A contact can be chosen as a pet's vet, and in visits, vaccinations and appointments.
 
 ## Expenses

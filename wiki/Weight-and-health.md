@@ -57,6 +57,7 @@ Tap **+**, then *Question for the vet*, whenever something comes to mind. It wai
 
 * **On the day** of a vet appointment or a vaccination, the open questions are on the start page below *To do today*. They are also on the page of the appointment, and on the pet's *Overview* and *Health* pages.
 * **The answers** go into the form of the visit, below each question. You can also tap a question and answer it on the spot, for example after a call. If you enter the visit for that day later, the answer is there already.
+* **Pictures** can go with a question, such as one of the spot you want to ask about. They are also in the form of the visit, below the question.
 * What has **no answer** stays open for the next visit.
 * Answers are kept with the visit. *Answers so far* on the *Health* page shows all of them.
 * The [report](Contacts-expenses-and-reports#report) for the vet begins with the open questions, with room to write the answers by hand.

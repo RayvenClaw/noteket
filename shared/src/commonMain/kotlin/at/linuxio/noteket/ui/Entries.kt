@@ -1,5 +1,6 @@
 package at.linuxio.noteket.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -97,13 +97,7 @@ fun EntryForm(page: Page.EntryForm) {
     var files by rememberDraft { had }
     var pets by rememberDraft { listOf(initial.petId).filter { it != 0L } }
     val pet = library.pet(pets.firstOrNull())
-    // a picture shared from another app belongs to the entry it was shared for
-    LaunchedEffect(Unit) {
-        if (shell.shared.isNotEmpty()) {
-            files = files + shell.shared
-            shell.shared = emptyList()
-        }
-    }
+    TakeShared { files = files + it }
     val previous = pet?.let { library.weightBefore(entry.copy(petId = it.id)) }
     val usual = previous ?: pet?.let { library.weights(it.id).lastOrNull() }
     var unit by rememberSaveable { mutableStateOf(WeightUnit.fitting(initial.value ?: usual?.value ?: if (pet?.species?.small == true) 100.0 else 4000.0, settings.imperial)) }
@@ -216,6 +210,11 @@ fun EntryForm(page: Page.EntryForm) {
             for (question in asked) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Label(question.text)
                 if (pets.size > 1) library.pet(question.petId)?.let { Muted("about ${it.name}") }
+                // what one wanted to show the vet is at hand there
+                val shown = library.files(Owner.QUESTION, question.id)
+                if (shown.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                    for ((i, file) in shown.withIndex()) Thumb(file, 92.dp) { shell.go(Page.Viewer(shown.map { it.file }, i)) }
+                }
                 Field(answers[question.id] ?: question.answer, { answers = answers + (question.id to it) }, "Answer", lines = 2)
             }
             Muted("What has no answer waits for the next visit.")
@@ -308,14 +307,7 @@ fun EntryPage(id: Long) {
                         Muted(parts(entry.date.text(), entry.time?.text(), entry.date.away(today).takeIf { entry.date != today }))
                     }
                 }
-                if (files.isNotEmpty()) {
-                    val names = files.map { it.file }
-                    // one picture large, several side by side
-                    if (files.size == 1) Box(Modifier.fillMaxWidth().height(260.dp).tap(Shapes.round, look.surface2) { shell.go(Page.Viewer(names)) }) { Photo(files[0].file, 1280, Modifier.fillMaxSize(), "Picture") }
-                    else for (line in files.withIndex().chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for ((i, file) in line) Box(Modifier.weight(1f).height(170.dp).tap(Shapes.radius, look.surface2) { shell.go(Page.Viewer(names, i)) }) { ThumbContent(file) }
-                    }
-                }
+                Pictures(files)
                 Card(spacing = 2.dp) {
                     if (pet != null) NavRow(pet.name, leading = { Avatar(pet, 40.dp) }) { shell.go(Page.OnePet(pet.id)) }
                     if (entry.note.isNotBlank()) Fact("Notes", entry.note)
@@ -333,7 +325,7 @@ fun EntryPage(id: Long) {
                     if (entry.diagnosis.isNotBlank()) Fact("What the vet found", entry.diagnosis)
                     if (entry.treatment.isNotBlank()) Fact("Treatment and advice", entry.treatment)
                     entry.cost?.let { Fact("Cost", money(it, settings.currency)) }
-                    library.vet(entry.vetId)?.let { vet -> NavRow(vet.name, vet.phone, Icons.Stethoscope) { shell.go(Page.VetForm(vet.id)) } }
+                    library.vet(entry.vetId)?.let { vet -> NavRow(vet.name, vet.phone, leading = { Cover(Owner.VET, vet.id) { IconTile(Icons.Stethoscope) } }) { shell.go(Page.VetForm(vet.id)) } }
                     library.plan(entry.planId)?.takeIf { it.open }?.let { plan -> NavRow("Next time", planWhen(plan), Icons.Calendar) { shell.go(Page.OnePlan(plan.id)) } }
                 }
                 val asked = library.askedAt(id)

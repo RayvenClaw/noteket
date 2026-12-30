@@ -14,7 +14,7 @@ files/…           pictures (JPEG) and PDFs
 | Field | What it is |
 |---|---|
 | `app` | Always `noteket` |
-| `format` | 1. An app that knows only a lower number refuses the backup |
+| `format` | 1, or 2 if a plan, a food, a contact or a question has a picture. An app that knows only a lower number refuses the backup |
 | `made` | When, in local time |
 | `library` | `pets`, `entries`, `plans`, `foods`, `diets`, `vets`, `attachments`, `questions` |
 | `settings` | What was chosen in the settings |
@@ -24,6 +24,7 @@ files/…           pictures (JPEG) and PDFs
 The fields inside of `library` are the classes in [`data/Model.kt`](https://github.com/RayvenClaw/noteket/blob/main/shared/src/commonMain/kotlin/at/linuxio/noteket/data/Model.kt). Good to know:
 
 * **What has its default value is left out**, so a missing field is not an error.
+* Each of the `attachments` says with `owner` and `ownerId` what it belongs to: `PET`, `ENTRY`, `PLAN`, `FOOD`, `VET` or `QUESTION`, and the `id` of that.
 * Weights are in grams, costs in the smallest unit of the currency, e.g. cents.
 * Days are `2026-12-25`, times `08:00`.
 

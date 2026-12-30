@@ -193,7 +193,7 @@ private fun Low(open: List<Plan>) {
     val used = remember(open, today) { open.mapNotNull { plan -> plan.stockLine(today)?.let { plan to it } } }
     if (low.isNotEmpty() || used.isNotEmpty()) Card(side, 2.dp, "Running low") {
         for ((plan, line) in used) NavRow(library.headline(plan), line, Icons.Pill, look.warn) { shell.go(Page.OnePlan(plan.id)) }
-        for ((food, line) in low) NavRow(food.name, line, Icons.Bowl, look.warn) { shell.go(Page.FoodForm(food.id)) }
+        for ((food, line) in low) NavRow(food.name, line, leading = { Cover(Owner.FOOD, food.id) { IconTile(Icons.Bowl, tint = look.warn) } }) { shell.go(Page.FoodForm(food.id)) }
     }
 }
 
@@ -368,7 +368,7 @@ fun AddSheet() {
         { shell.adding = null; shell.addingDay = ""; shell.shared = emptyList() },
     ) { (petId, day, shared) ->
         val past = day.isEmpty() || LocalDate.parse(day) <= today
-        val ahead = shared.isEmpty() && (day.isEmpty() || LocalDate.parse(day) >= today)
+        val ahead = day.isEmpty() || LocalDate.parse(day) >= today
         val plan = Tile(Icons.Calendar, "Appointment or reminder", "Once, or again and again") { go(Page.PlanForm(Kind.VET, petId = petId, day = day)) }
         // what somebody looks at the planner for comes first there
         val planning = shell.nav.top.page == Page.Planner
