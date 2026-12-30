@@ -50,7 +50,7 @@ data class Contents(
 class BadBackup(message: String, cause: Throwable? = null) : IOException(message, cause)
 
 object Archive {
-    const val FORMAT = 1
+    const val FORMAT = 2
     private const val INDEX = "noteket.json"
     private const val LARGEST_INDEX = 64 * 1024 * 1024
 
@@ -68,6 +68,7 @@ object Archive {
         // As the files are now, not as they should be: one that the phone has damaged must not stop all backups.
         val (there, lost) = library.fileNames().sorted().partition { file(it).isFile }
         return Contents(
+            format = library.format,
             made = made,
             library = library,
             settings = settings.copy(backupFolder = null),

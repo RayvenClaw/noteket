@@ -218,6 +218,7 @@ data class Food(
     val note: String = "",
     /** So many days before it runs out the phone says so; null: never. */
     val warn: Int? = 5,
+    /** Never written: its pictures are attachments, as those of everything else. */
     val photo: String? = null,
 )
 
@@ -256,9 +257,10 @@ data class Vet(
     val emergency: Boolean = false,
 )
 
-enum class Owner { PET, ENTRY }
+/** What can have pictures. Those that came later than the first two are not known to older versions, see [Library.format]. */
+enum class Owner { PET, ENTRY, PLAN, FOOD, VET, QUESTION }
 
-/** A picture or a PDF that belongs to an entry, or to the pet itself (its papers). */
+/** A picture or a PDF that belongs to an entry, a plan, a food, a contact or a question, or to the pet itself (its papers). */
 @Serializable
 @Entity(tableName = "attachment", indices = [Index("ownerId")])
 data class Attachment(
@@ -347,6 +349,15 @@ data class Library(
     fun food(id: Long?) = foods.firstOrNull { it.id == id }
     fun vet(id: Long?) = vets.firstOrNull { it.id == id }
     fun files(owner: Owner, id: Long): List<Attachment> = filesByOwner.value[owner to id].orEmpty()
+
+    /** The first of them stands for the thing itself in lists. */
+    fun cover(owner: Owner, id: Long): Attachment? = files(owner, id).firstOrNull()
+
+    /**
+     * Which format of a backup this needs. A version that knows only pictures of pets and entries would take one of a food for
+     * one of the entry with the same number, so it must refuse that. Without such a picture it can still read everything.
+     */
+    val format get() = if (attachments.any { it.owner != Owner.PET && it.owner != Owner.ENTRY }) 2 else 1
 
     /** Every file something here refers to. */
     fun fileNames(): Set<String> =

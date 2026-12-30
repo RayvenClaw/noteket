@@ -437,7 +437,7 @@ private fun FoodTab(pet: Pet) = TabPage {
             val stock = remember(library, food, today) { library.stockLine(food, today) }
             NavRow(
                 parts(food.name, food.brand), parts(diet.perDay?.let { "${number(it, 1)} g a day" }, diet.meals, diet.verdict?.label, stock?.first),
-                Icons.Bowl, if (stock?.second == true) look.warn else look.accent,
+                hintColor = if (stock?.second == true) look.warn else look.muted, leading = { Cover(Owner.FOOD, food.id) { IconTile(Icons.Bowl, tint = if (stock?.second == true) look.warn else look.accent) } },
             ) { shell.go(Page.FoodForm(food.id)) }
         }
         library.kcalPerDay(pet.id, today)?.let { Muted("$it kcal a day in all", Modifier.padding(top = 6.dp)) }
@@ -445,7 +445,7 @@ private fun FoodTab(pet: Pet) = TabPage {
     if (past.isNotEmpty()) Card(spacing = 2.dp, title = "Before") {
         for (diet in past) {
             val food = library.food(diet.foodId)!!
-            NavRow(parts(food.name, food.brand), parts(diet.perDay?.let { "${number(it, 1)} g a day" }, "${diet.since.text()} to ${diet.until?.text() ?: "today"}", diet.verdict?.label), Icons.History, look.muted) { shell.go(Page.FoodForm(food.id)) }
+            NavRow(parts(food.name, food.brand), parts(diet.perDay?.let { "${number(it, 1)} g a day" }, "${diet.since.text()} to ${diet.until?.text() ?: "today"}", diet.verdict?.label), leading = { Cover(Owner.FOOD, food.id) { IconTile(Icons.History, tint = look.muted) } }) { shell.go(Page.FoodForm(food.id)) }
         }
     }
     val notes = library.entriesOf(pet.id).let { all -> remember(all) { all.filter { it.kind == Kind.FOOD }.take(6) } }

@@ -156,6 +156,16 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
 
     private fun undo(added: Library = Library(), old: Library = Library()): Undo = { change { tables.remove(added); tables.put(old) } }
 
+    /** From now on something has these pictures and no others; null leaves them as they are. */
+    private suspend fun pictures(all: Library, owner: Owner, id: Long, now: List<Attachment>?) {
+        if (now == null) return
+        val had = all.files(owner, id)
+        val keep = now.map { it.file }.toSet()
+        tables.removeAttachments(had.filter { it.file !in keep })
+        val there = had.map { it.file }.toSet()
+        tables.putAttachments(now.filter { it.file !in there }.map { it.copy(id = 0, owner = owner, ownerId = id) })
+    }
+
     // ---- pets ----
 
     suspend fun save(pet: Pet): Long = change { all ->
@@ -168,14 +178,15 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
     /** With all that is about it. */
     suspend fun removePet(petId: Long): Undo = change { all ->
         val entries = all.entries.filter { it.petId == petId }
-        val of = entries.map { it.id }.toSet()
+        val plans = all.plans.filter { it.petId == petId }
+        val questions = all.questions.filter { it.petId == petId }
         val gone = Library(
             pets = all.pets.filter { it.id == petId },
             entries = entries,
-            plans = all.plans.filter { it.petId == petId },
+            plans = plans,
             diets = all.diets.filter { it.petId == petId },
-            attachments = all.attachments.filter { if (it.owner == Owner.PET) it.ownerId == petId else it.ownerId in of },
-            questions = all.questions.filter { it.petId == petId },
+            attachments = all.files(Owner.PET, petId) + entries.flatMap { all.files(Owner.ENTRY, it.id) } + plans.flatMap { all.files(Owner.PLAN, it.id) } + questions.flatMap { all.files(Owner.QUESTION, it.id) },
+            questions = questions,
         )
         discard(all.pet(petId)?.name.orEmpty(), gone)
     }
@@ -198,11 +209,7 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
                 val saved = entry.copy(id = old?.id ?: 0, petId = petId, planId = planId)
                 val id = rowId(tables.put(saved), saved.id)
                 if (i == 0) first = id
-                val had = if (old == null) emptyList() else all.files(Owner.ENTRY, id)
-                val keep = attachments.map { it.file }.toSet()
-                tables.removeAttachments(had.filter { it.file !in keep })
-                val there = had.map { it.file }.toSet()
-                tables.putAttachments(attachments.filter { it.file !in there }.map { it.copy(id = 0, owner = Owner.ENTRY, ownerId = id) })
+                pictures(all, Owner.ENTRY, id, attachments)
                 for (question in all.questions) {
                     val here = old != null && question.entryId == old.id
                     if (!here && (question.petId != petId || question.id !in answers)) continue
@@ -236,17 +243,19 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
     suspend fun removeEntry(entryId: Long): Undo = change { all ->
         val entry = all.entry(entryId)
         val title = listOfNotNull(all.pet(entry?.petId)?.name, entry?.heading(store.settings.value.imperial)).joinToString(": ")
-        discard(title, Library(entries = listOfNotNull(entry), attachments = all.files(Owner.ENTRY, entryId), questions = all.askedAt(entryId)))
+        val asked = all.askedAt(entryId)
+        discard(title, Library(entries = listOfNotNull(entry), attachments = all.files(Owner.ENTRY, entryId) + asked.flatMap { all.files(Owner.QUESTION, it.id) }, questions = asked))
     }
 
     // ---- questions for the vet ----
 
     /** One for a pet, or the same for several. */
-    suspend fun save(question: VetQuestion, pets: List<Long>, today: LocalDate = LocalDate.now()): Long = change {
+    suspend fun save(question: VetQuestion, pets: List<Long>, today: LocalDate = LocalDate.now(), attachments: List<Attachment>? = null): Long = change { all ->
         var first = 0L
         for ((i, petId) in pets.distinct().withIndex()) {
             val saved = question.copy(id = if (i == 0) question.id else 0, petId = petId).answered(question.answer.trim(), question.answered ?: today, question.entryId)
             val id = rowId(tables.put(saved), saved.id)
+            pictures(all, Owner.QUESTION, id, attachments)
             if (i == 0) first = id
         }
         first
@@ -254,16 +263,18 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
 
     suspend fun removeQuestion(id: Long): Undo = change { all ->
         val gone = all.questions.filter { it.id == id }
-        discard(listOfNotNull(all.pet(gone.firstOrNull()?.petId)?.name, gone.firstOrNull()?.text).joinToString(": "), Library(questions = gone))
+        discard(listOfNotNull(all.pet(gone.firstOrNull()?.petId)?.name, gone.firstOrNull()?.text).joinToString(": "), Library(questions = gone, attachments = all.files(Owner.QUESTION, id)))
     }
 
     // ---- plans ----
 
-    suspend fun save(plan: Plan, pets: List<Long>): Long = change { all ->
+    /** For one pet, or the same for several. Without [attachments] its pictures stay what they are. */
+    suspend fun save(plan: Plan, pets: List<Long>, attachments: List<Attachment>? = null): Long = change { all ->
         var first = 0L
         for ((i, petId) in pets.distinct().withIndex()) {
             val saved = plan.copy(id = if (i == 0) plan.id else 0, petId = petId)
             val id = rowId(tables.put(saved), saved.id)
+            pictures(all, Owner.PLAN, id, attachments)
             if (i == 0) first = id
         }
         first
@@ -308,14 +319,15 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
     }
 
     suspend fun removePlan(planId: Long): Undo = change { all ->
-        discard(all.plan(planId)?.let(all::headline).orEmpty(), Library(plans = all.plans.filter { it.id == planId }))
+        discard(all.plan(planId)?.let(all::headline).orEmpty(), Library(plans = all.plans.filter { it.id == planId }, attachments = all.files(Owner.PLAN, planId)))
     }
 
     // ---- food ----
 
     /** Saves a food and who gets it: [diets] are all of its diets that run now, those that are missing end. */
-    suspend fun save(food: Food, diets: List<Diet>, today: LocalDate = LocalDate.now()): Long = change { all ->
+    suspend fun save(food: Food, diets: List<Diet>, today: LocalDate = LocalDate.now(), attachments: List<Attachment>? = null): Long = change { all ->
         val id = rowId(tables.put(food), food.id)
+        pictures(all, Owner.FOOD, id, attachments)
         val before = all.diets.filter { it.foodId == id && (it.until == null || it.until >= today) }
         for (diet in diets) {
             val old = before.firstOrNull { it.id == diet.id }
@@ -336,15 +348,15 @@ class Repo(private val db: Db, private val files: Files, private val store: Stor
     suspend fun save(diet: Diet): Long = change { rowId(tables.put(diet), diet.id) }
 
     suspend fun removeFood(foodId: Long): Undo = change { all ->
-        discard(all.food(foodId)?.name.orEmpty(), Library(foods = all.foods.filter { it.id == foodId }, diets = all.diets.filter { it.foodId == foodId }))
+        discard(all.food(foodId)?.name.orEmpty(), Library(foods = all.foods.filter { it.id == foodId }, diets = all.diets.filter { it.foodId == foodId }, attachments = all.files(Owner.FOOD, foodId)))
     }
 
     // ---- contacts and papers ----
 
-    suspend fun save(vet: Vet): Long = change { rowId(tables.put(vet), vet.id) }
+    suspend fun save(vet: Vet, attachments: List<Attachment>? = null): Long = change { all -> rowId(tables.put(vet), vet.id).also { pictures(all, Owner.VET, it, attachments) } }
 
     suspend fun removeVet(vetId: Long): Undo = change { all ->
-        discard(all.vet(vetId)?.name.orEmpty(), Library(vets = all.vets.filter { it.id == vetId }))
+        discard(all.vet(vetId)?.name.orEmpty(), Library(vets = all.vets.filter { it.id == vetId }, attachments = all.files(Owner.VET, vetId)))
     }
 
     suspend fun addPapers(petId: Long, papers: List<Attachment>) =

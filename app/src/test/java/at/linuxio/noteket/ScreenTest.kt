@@ -11,18 +11,21 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.swipe
 import androidx.core.view.WindowCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import at.linuxio.noteket.data.*
 import at.linuxio.noteket.data.HomePart
+import at.linuxio.noteket.data.Owner
 import at.linuxio.noteket.data.Start
 import at.linuxio.noteket.data.homeParts
 import at.linuxio.noteket.logic.minusDays
@@ -1074,6 +1077,57 @@ class ScreenTest {
         val food = library.foods.first { it.name == "Crunchies" }
         assertEquals(listOf(1500.0, 1500.0, LocalDate.of(2026, 12, 25)), listOf(food.pack, food.stock, food.stockDay))
         assertEquals(50.0, library.diets.first { it.foodId == food.id }.perDay)
+    }
+
+    /** Shares a picture as another app does, and says what it is about. */
+    private fun share(what: String) {
+        val picture = app.files.file(library.attachments.first { it.isImage }.file)
+        rule.runOnUiThread { shell.run { shell.receive(listOf(Uri.fromFile(picture))) } }
+        waitFor("the sheet") { shell.adding != null }
+        settle()
+        tap(what)
+        settle()
+        rule.onAllNodesWithContentDescription("Remove picture").assertCountEquals(1)
+    }
+
+    @Test fun `a picture for a new food, a reminder and a question`() {
+        open(example = true)
+        share("What it gets, and how long it lasts")
+        type("Name", "Crunchies")
+        shot("16b-food-picture")
+        tap("Save")
+        waitFor("the food") { library.foods.any { f -> f.name == "Crunchies" && library.files(Owner.FOOD, f.id).size == 1 } }
+        share("Appointment or reminder")
+        tap("Rex")
+        tap("Care")
+        type("What", "Brush")
+        tap("Save")
+        waitFor("the plan") { library.plans.any { p -> p.title == "Brush" && library.files(Owner.PLAN, p.id).size == 1 } }
+        share("Question for the vet")
+        tap("Rex")
+        type("What do you want to ask", "What is this spot?")
+        tap("Save")
+        waitFor("the question") { library.questions.any { q -> q.text == "What is this spot?" && library.files(Owner.QUESTION, q.id).size == 1 } }
+        go(Page.EntryForm(Kind.VET, petId = library.pets.first { it.name == "Rex" }.id))
+        rule.onNodeWithText("What is this spot?").performScrollTo()
+        shot("93b-question-picture")
+
+        // from the page of a plan to its picture and back, and out of its form again
+        val plan = library.plans.first { it.title == "Brush" }
+        go(Page.OnePlan(plan.id))
+        shot("60b-plan-picture")
+        press("Picture")
+        assertTrue(shell.nav.top.page is Page.Viewer)
+        press("Back")
+        go(Page.PlanForm(plan.kind, plan.id))
+        // below the edge: scrolling to it would move only the line of pictures
+        rule.onNodeWithContentDescription("Remove picture").performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
+        press("Back")
+        see("Discard what you typed?")
+        tap("Keep writing")
+        tap("Save")
+        waitFor("no picture") { library.files(Owner.PLAN, plan.id).isEmpty() }
     }
 
     @Test fun `small amounts of food stay as they were typed`() {

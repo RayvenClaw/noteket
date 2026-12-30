@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import at.linuxio.noteket.data.Every
 import at.linuxio.noteket.data.Kind
+import at.linuxio.noteket.data.Owner
 import at.linuxio.noteket.data.Plan
 import at.linuxio.noteket.logic.DAY
 import at.linuxio.noteket.logic.advance
@@ -96,6 +97,9 @@ fun PlanForm(page: Page.PlanForm) {
     var perDose by rememberSaveable { mutableStateOf(initial.perDose?.let { number(it, 4) } ?: "1") }
     var everyText by rememberSaveable { mutableStateOf(initial.every.coerceAtLeast(1).toString()) }
     var custom by rememberSaveable { mutableStateOf(initial.every > 1) }
+    val had = remember { if (old == null) emptyList() else library.files(Owner.PLAN, old.id) }
+    var files by rememberDraft { had }
+    TakeShared { files = files + it }
     val pet = library.pet(pets.firstOrNull())
     val times = plan.times.ifEmpty { listOfNotNull(plan.dueTime) }
     // only medicine has these fields
@@ -117,7 +121,7 @@ fun PlanForm(page: Page.PlanForm) {
         )
     }
 
-    val dirty = plan != initial || pets != listOf(initial.petId).filter { it != 0L } || stock != initial.stock?.let { number(it, 4) }.orEmpty() ||
+    val dirty = plan != initial || files != had || pets != listOf(initial.petId).filter { it != 0L } || stock != initial.stock?.let { number(it, 4) }.orEmpty() ||
         perDose != (initial.perDose?.let { number(it, 4) } ?: "1") || custom && everyText != plan.every.toString()
 
     FormPage(
@@ -148,7 +152,7 @@ fun PlanForm(page: Page.PlanForm) {
             if (clocks.isNotEmpty() && first == null) saved = saved.copy(dueTime = clocks.last()).advance(now).let { if (it.done) saved else it }
             // another word in the notes of something finished does not begin it again; another day does
             if (old != null && old.done && plan.copy(every = every).sameTurns(old)) saved = saved.copy(due = old.due, dueTime = old.dueTime, anchor = old.anchor, done = true)
-            shell.repo.save(saved, pets)
+            shell.repo.save(saved, pets, files)
             shell.leave(here)
             shell.say("Saved")
         },
@@ -215,6 +219,7 @@ fun PlanForm(page: Page.PlanForm) {
         }
         if (plan.kind == Kind.VET || plan.kind == Kind.VACCINE) VetPicker("Where", plan.vetId) { plan = plan.copy(vetId = it) }
         Field(plan.note, { plan = plan.copy(note = it) }, "Notes", lines = 3, placeholder = if (plan.kind == Kind.VET) "Empty stomach, bring a stool sample" else "")
+        AttachmentsField(files) { files = it }
     }
 }
 
@@ -277,6 +282,7 @@ fun PlanPage(id: Long) {
                         DayDialog(choosing, maxOf(plan.due, today), today, null, { choosing = false }) { choosing = false; move(it) }
                     }
                 }
+                Pictures(library.files(Owner.PLAN, id))
                 Card(spacing = 2.dp) {
                     if (pet != null) NavRow(pet.name, leading = { Avatar(pet, 40.dp) }) { shell.go(Page.OnePet(pet.id)) }
                     Fact("How often", plan.rhythm() + if (plan.fromDone && plan.every > 0) ", counted from the day it was done" else "")

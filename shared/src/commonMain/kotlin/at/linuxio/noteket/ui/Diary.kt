@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import at.linuxio.noteket.data.Entry
 import at.linuxio.noteket.data.Kind
+import at.linuxio.noteket.data.Owner
 import at.linuxio.noteket.logic.Hits
 import at.linuxio.noteket.logic.SearchIndex
 import at.linuxio.noteket.logic.count
@@ -155,7 +156,7 @@ private fun LazyListScope.Others(hits: Hits) {
     title("Food", hits.foods.size)
     if (hits.foods.isNotEmpty()) item("foods") {
         val shell = shell
-        Card(inList, 2.dp) { for (food in hits.foods.take(5)) NavRow(food.name, parts(food.brand, library.stockLine(food, today)?.first), Icons.Bowl) { shell.go(Page.FoodForm(food.id)) } }
+        Card(inList, 2.dp) { for (food in hits.foods.take(5)) NavRow(food.name, parts(food.brand, library.stockLine(food, today)?.first), leading = { Cover(Owner.FOOD, food.id) { IconTile(Icons.Bowl) } }) { shell.go(Page.FoodForm(food.id)) } }
     }
 }
 
